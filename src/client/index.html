@@ -141,6 +141,7 @@
     .copy-row { display: flex; flex-wrap: wrap; gap: 8px; }
     .copy-row .btn { width: auto; flex: 1 1 140px; }
     .glist { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
+    .copy-help { margin: 8px 0 0; flex-basis: 100%; overflow-wrap: anywhere; user-select: text; }
     .glist li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; overflow-wrap: anywhere; }
     footer { color: var(--muted); font-size: 13px; text-align: center; padding-bottom: 24px; }
     @media (prefers-reduced-motion: no-preference) { .card { transition: opacity .15s; } }
@@ -363,7 +364,6 @@
       <section class="card" id="view-guide" aria-labelledby="h-guide" hidden>
         <h2 id="h-guide" tabindex="-1">Scripts, emails &amp; help</h2>
         <p class="note">Copy a script, make it your own, and send it from your phone or email.</p>
-        <p class="msg" id="msg-guide" role="status" aria-live="polite"></p>
         <div class="stack" id="guide-body"></div>
         <button type="button" class="btn btn-secondary" id="guide-back">Back</button>
       </section>
@@ -526,7 +526,6 @@
       state.guide = null;
       var guideBody = $('guide-body');
       while (guideBody.firstChild) guideBody.removeChild(guideBody.firstChild);
-      say('msg-guide', '');
       ['list-yes', 'list-wait', 'list-declined'].forEach(function (id) { var l = $(id); while (l.firstChild) l.removeChild(l.firstChild); });
       // Wipe every wizard and person screen too, so nothing about the last person stays in the page on a shared device.
       ['log-first', 'log-last', 'log-email', 'log-phone', 'log-notes', 'log-date', 'person-note', 'person-date'].forEach(function (id) { $(id).value = ''; });
@@ -926,16 +925,19 @@
     $('go-log').addEventListener('click', function () { startLog('welcome'); });
 
     // ---- Members' Guide (memberContent). Formatting from the sheet is rebuilt tag by tag, never inserted as HTML. ----
-    var RICH_TAGS = { P: 1, BR: 1, B: 1, STRONG: 1, I: 1, EM: 1, U: 1, UL: 1, OL: 1, LI: 1, H4: 1, A: 1 };
-    var DROP_TAGS = { SCRIPT: 1, STYLE: 1, TEMPLATE: 1, IFRAME: 1, OBJECT: 1, NOSCRIPT: 1 };
+    var RICH_TAGS = ['P', 'BR', 'B', 'STRONG', 'I', 'EM', 'U', 'UL', 'OL', 'LI', 'H4', 'A'];
+    // Dropped with everything inside them. Same list as src/shared/content.js (BLOCKED), so Copy matches the screen.
+    var DROP_TAGS = ['SCRIPT', 'STYLE', 'TEMPLATE', 'IFRAME', 'OBJECT', 'NOSCRIPT', 'SVG', 'MATH'];
 
     function copyNodes(from, to) {
       for (var n = from.firstChild; n; n = n.nextSibling) {
         if (n.nodeType === 3) { to.appendChild(document.createTextNode(n.nodeValue)); continue; }
-        if (n.nodeType !== 1 || DROP_TAGS[n.tagName]) continue;
-        if (!RICH_TAGS[n.tagName]) { copyNodes(n, to); continue; } // unknown tag: keep its text only
-        var el = document.createElement(n.tagName.toLowerCase());
-        if (n.tagName === 'A') {
+        if (n.nodeType !== 1) continue;
+        var tag = String(n.tagName).toUpperCase(); // tags inside svg or math keep lowercase names
+        if (DROP_TAGS.indexOf(tag) >= 0) continue;
+        if (RICH_TAGS.indexOf(tag) < 0) { copyNodes(n, to); continue; } // unknown tag: keep its text only
+        var el = document.createElement(tag.toLowerCase());
+        if (tag === 'A') {
           var href = n.getAttribute('href') || '';
           if (/^https:\/\/[^\s"'<>]+$/i.test(href)) { el.href = href; el.target = '_blank'; el.rel = 'noopener noreferrer'; }
           else el = document.createElement('span');
@@ -952,23 +954,35 @@
       return box;
     }
 
-    // Copies text; if the browser blocks it, says how to copy by hand. The button says "Copied!" for a moment.
-    function copyButton(label, value) {
+    // Copies text; the button says "Copied!" for a moment. If the browser blocks copying (common inside Apps Script),
+    // the help line right under the button says how to copy by hand and, for a link, shows it to press and hold.
+    function copyButton(label, value, help, showValue) {
       var b = document.createElement('button');
       b.type = 'button';
       b.className = 'btn btn-secondary';
       b.textContent = label;
       b.addEventListener('click', function () {
-        var manual = function () { say('msg-guide', 'Copying is blocked here. Press and hold the text to copy it.', 'error'); };
+        var manual = function () {
+          help.textContent = showValue ? 'Copying is blocked here. Press and hold to copy: ' + value
+            : 'Copying is blocked here. Press and hold the text above to copy it.';
+          help.hidden = false;
+        };
         try {
           navigator.clipboard.writeText(value).then(function () {
-            say('msg-guide', '');
+            help.hidden = true;
             b.textContent = 'Copied!';
             setTimeout(function () { b.textContent = label; }, 2000);
           }, manual);
         } catch (err) { manual(); }
       });
       return b;
+    }
+
+    function copyHelp() {
+      var p = text('p', '', 'note copy-help');
+      p.setAttribute('role', 'status');
+      p.hidden = true;
+      return p;
     }
 
     var GUIDE_SECTIONS = [
@@ -994,9 +1008,11 @@
           d.appendChild(richText(x.html));
           var row = document.createElement('div');
           row.className = 'copy-row';
-          if (x.subject) row.appendChild(copyButton('Copy subject', x.subject));
-          row.appendChild(copyButton(x.subject ? 'Copy email' : 'Copy text', x.text));
+          var help = copyHelp();
+          if (x.subject) row.appendChild(copyButton('Copy subject', x.subject, help, true));
+          row.appendChild(copyButton(x.subject ? 'Copy email' : 'Copy text', x.text, help, false));
           d.appendChild(row);
+          d.appendChild(help);
           body.appendChild(d);
         });
       });
@@ -1013,7 +1029,11 @@
           a.target = '_blank';
           a.rel = 'noopener noreferrer';
           li.appendChild(a);
-          if (sec[0] === 'video') li.appendChild(copyButton('Copy link', x.url));
+          if (sec[0] === 'video') {
+            var help = copyHelp();
+            li.appendChild(copyButton('Copy link', x.url, help, true));
+            li.appendChild(help);
+          }
           list.appendChild(li);
         });
         body.appendChild(list);
@@ -1021,13 +1041,12 @@
     }
 
     function showGuide(push) {
-      if (state.guide) { say('msg-guide', ''); show('guide', push); return; }
+      if (state.guide) { show('guide', push); return; }
       call('welcome', 'memberContent', [store.get(TOKEN_KEY)], function (r) {
         if (authFailed(r)) return;
         if (!r.ok || !r.guide) { say('msg-welcome', r.message || 'The guide didn\u2019t load. Please try again.', 'error'); return; }
         state.guide = r.guide;
         renderGuide(r.guide);
-        say('msg-guide', '');
         show('guide', push);
       });
     }

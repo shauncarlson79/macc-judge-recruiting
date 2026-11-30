@@ -64,22 +64,36 @@ var Content = (function () {
   }
 
   var ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', '#39': '\'', apos: '\'', nbsp: ' ' };
+  // Tags the browser drops with everything inside them (src/client/index.html, DROP_TAGS); Copy drops them too.
+  var BLOCKED = 'script|style|template|iframe|object|noscript|svg|math';
+  var TAG = /<\/?[a-z][^>]*>/gi; // a real tag starts with a letter, so text like "< 3 hours" is left alone
 
-  /** Plain text of a script, for the Copy button: line breaks kept, list items bulleted, links as "text (url)". */
+  function decode(s) {
+    return s.replace(/&(amp|lt|gt|quot|#39|apos|nbsp);/g, function (m, e) { return ENTITIES[e]; })
+      .replace(/&#(\d{1,6});/g, function (m, n) { return String.fromCharCode(Number(n) > 65535 ? 65533 : Number(n)); });
+  }
+
+  /**
+   * Plain text of a script, for the Copy button. Mirrors what the Guide shows: blocked tags are dropped with their
+   * contents, links keep only https addresses ("text (url)"), line breaks are kept, and list items are bulleted.
+   */
   function toPlain(html) {
-    return String(html == null ? '' : html)
-      .replace(/<a\b[^>]*href\s*=\s*"([^"]*)"[^>]*>([\s\S]*?)<\/a>/gi, function (m, url, label) {
-        var l = label.replace(/<[^>]*>/g, '').trim();
-        return l && l !== url ? l + ' (' + url + ')' : url;
+    var out = String(html == null ? '' : html)
+      .replace(/<!--[\s\S]*?(-->|$)/g, '')
+      .replace(new RegExp('<(' + BLOCKED + ')\\b[^>]*>[\\s\\S]*?</\\1\\s*>', 'gi'), '')
+      .replace(new RegExp('<(' + BLOCKED + ')\\b[\\s\\S]*$', 'i'), '') // an unclosed blocked tag hides the rest
+      .replace(/<a\b[^>]*?\bhref\s*=\s*(["'])(.*?)\1[^>]*>([\s\S]*?)<\/a\s*>/gi, function (m, q, href, label) {
+        var l = label.replace(TAG, '').trim(); // decoded with the rest of the text below
+        var url = httpsUrl(decode(href));
+        if (!url) return l;
+        return l && decode(l) !== url ? l + ' (' + url + ')' : url;
       })
       .replace(/<br\s*\/?>/gi, '\n')
       .replace(/<li\b[^>]*>/gi, '• ')
-      .replace(/<\/(p|li|h4|ul|ol)>/gi, '\n')
-      .replace(/<[^>]*>/g, '')
-      .replace(/&(amp|lt|gt|quot|#39|apos|nbsp);/g, function (m, e) { return ENTITIES[e]; })
-      .replace(/[ \t]+\n/g, '\n')
-      .replace(/\n{3,}/g, '\n\n')
-      .trim();
+      .replace(/<\/p\s*>/gi, '\n\n') // a blank line between paragraphs, as in an email
+      .replace(/<\/(li|h4|ul|ol)\s*>/gi, '\n')
+      .replace(TAG, '');
+    return decode(out).replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
   }
 
   function scripts(rows) {

@@ -107,7 +107,7 @@ const FAKE_SERVER = `
       if (!signedInAs) return { ok: false, signedIn: false };
       return { ok: true, guide: Content.guide(Content.DEFAULT_SCRIPTS.concat([{ id: 'sl-email', kind: 'email', title: 'Sample email', subject: 'Will you judge?', html: '<p>Hello <b>friend</b>,</p><ul><li>One round</li><li>About 3 hours</li></ul><p>Thanks!</p>' +
         // Unsafe markup a sheet cell could hold: the Guide must drop it (checked by scripts/ui-check.mjs).
-        '<img src=x onerror="window.__guideXss=1"><script>window.__guideXss=2<\\/script><a href="javascript:window.__guideXss=3">unsafe link</a>', sort: '3', active: 'TRUE' }]), []) };
+        '<img src=x onerror="window.__guideXss=1"><script>window.__guideXss=2<\\/script><a href="javascript:window.__guideXss=3">unsafe link</a><svg><style>SVG-STYLE-TEXT</style></svg>', sort: '3', active: 'TRUE' }]), []) };
     },
     publicStats: stats,
     hubData: function (token, actorId) {

@@ -52,8 +52,16 @@ test('Content.toPlain: keeps line breaks, bullets list items, shows links, and d
   const html = '<h4>Opening</h4><p>Hi <b>there</b> &amp; welcome.<br>Line two</p><ul><li>One</li><li>Two</li></ul>' +
     '<p><a href="https://ncfca.org/judge">NCFCA.org/judge</a> <a href="https://youtu.be/x">https://youtu.be/x</a></p>';
   assert.equal(Content.toPlain(html),
-    'Opening\nHi there & welcome.\nLine two\n• One\n• Two\n\nNCFCA.org/judge (https://ncfca.org/judge) https://youtu.be/x');
+    'Opening\nHi there & welcome.\nLine two\n\n• One\n• Two\n\nNCFCA.org/judge (https://ncfca.org/judge) https://youtu.be/x');
   assert.equal(Content.toPlain('Plain\n\n\n\ntext'), 'Plain\n\ntext');
+});
+
+test('Content.toPlain: copies only what the Guide shows (PR #14 review)', () => {
+  assert.equal(Content.toPlain('<p>Hi</p><script>evil()</script><style>p{}</style><svg><script>x()</script></svg><math>m</math>'), 'Hi');
+  assert.equal(Content.toPlain('<a href="javascript:alert(1)">unsafe</a> <a href=\'http://ncfca.org\'>plain</a>'), 'unsafe plain');
+  assert.equal(Content.toPlain('<a href="https://ncfca.org/judge?a=1&amp;b=2">Judge</a>'), 'Judge (https://ncfca.org/judge?a=1&b=2)');
+  assert.equal(Content.toPlain('takes < 3 hours and > 1 hour &amp;lt;b&amp;gt;'), 'takes < 3 hours and > 1 hour &lt;b&gt;');
+  assert.equal(Content.toPlain('Keep<!-- note --> this<iframe>and not this'), 'Keep this');
 });
 
 const ROSTER = [
