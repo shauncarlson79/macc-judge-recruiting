@@ -48,7 +48,12 @@ var Stats = (function () {
       list.push({ date: date, pct: pct, label: String(r.label || ''), slots: G.milestoneTargets(need, [{ date: date, pct: pct }])[0].slots });
     });
     list.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
-    return list.filter(function (m, i) { return i === 0 || (m.date !== list[i - 1].date && m.pct > list[i - 1].pct); });
+    var kept = [];
+    list.forEach(function (m) {
+      var prev = kept[kept.length - 1]; // compare with the last one kept, not a row that was dropped
+      if (!prev || (m.date !== prev.date && m.pct > prev.pct)) kept.push(m);
+    });
+    return kept;
   }
 
   function valueOn(points, date) {
@@ -102,7 +107,13 @@ var Stats = (function () {
         else status = valueOn(points, m.date) >= m.slots ? 'met' : 'missed';
         return { date: m.date, pct: m.pct, label: m.label, slots: m.slots, status: status };
       }),
-      chart: { start: start, end: end, points: points.map(function (p) { return { date: p.date, slots: p.slots }; }), pace: pacePoints }
+      // The chart runs to the first tournament day; later counts still count in slots and updated above.
+      chart: {
+        start: start,
+        end: end,
+        points: points.filter(function (p) { return p.date <= end; }).map(function (p) { return { date: p.date, slots: p.slots }; }),
+        pace: pacePoints
+      }
     };
   }
 

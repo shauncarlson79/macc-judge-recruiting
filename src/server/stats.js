@@ -50,6 +50,7 @@ var StatsApi = (function () {
     if (!Stats.realDate(date)) return refuse('Pick a date.');
     if (date > today) return refuse('The date can\'t be in the future.');
     if (date < cfg.recruiting_start) return refuse('The date is before recruiting started (' + cfg.recruiting_start + ').');
+    if (date > cfg.tournament_end) return refuse('The date is after the tournament ended (' + cfg.tournament_end + ').');
     var slots = Stats.count(e.slots);
     if (slots === null) return refuse('Slots filled must be a whole number, 0 or more.');
     var judgesText = String(e.judges == null ? '' : e.judges).trim();
@@ -58,7 +59,8 @@ var StatsApi = (function () {
 
     Db.withLock(function () {
       var row = { slots_filled: String(slots), judges: String(judges), source: 'manual' };
-      if (!Db.update('Snapshots', 'date', date, row)) {
+      // Replace every row for this day, so a duplicate pasted into the sheet can't hide the new count.
+      if (!Db.update('Snapshots', 'date', date, row, { all: true })) {
         Db.append('Snapshots', { date: date, slots_filled: row.slots_filled, judges: row.judges, asks: '', source: 'manual' });
       }
       Db.append('AuditLog', {

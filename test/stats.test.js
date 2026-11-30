@@ -173,3 +173,55 @@ test('publicStats: serves the cached copy for 5 minutes', () => {
   env.cache.delete(env.context.StatsApi.CACHE_KEY);
   assert.equal(env.context.publicStats().slots, 9);
 });
+
+// Review fixes (Gemini review on PR #8)
+test('Stats: a dropped milestone cannot let a lower one through (no crash)', () => {
+  const s = build([], '2026-11-30', {
+    milestones: [
+      { date: '2026-12-01', pct: '0.5', label: 'a', active: 'TRUE' },
+      { date: '2026-12-10', pct: '0.2', label: 'b', active: 'TRUE' },
+      { date: '2026-12-20', pct: '0.3', label: 'c', active: 'TRUE' },
+      { date: '2027-01-10', pct: '0.9', label: 'd', active: 'TRUE' },
+    ],
+  });
+  assert.deepEqual(s.milestones.map((m) => m.label), ['a', 'd']);
+  assert.equal(typeof s.pace, 'number');
+});
+
+test('Stats: tournament-day counts update the headline but stay inside the chart', () => {
+  const s = build([{ date: '2027-01-27', slots_filled: '350' }, { date: '2027-01-29', slots_filled: '360' }], '2027-01-29');
+  assert.equal(s.slots, 360);
+  assert.equal(s.updated, '2027-01-29');
+  assert.deepEqual(plain(s.chart.points), [{ date: '2027-01-27', slots: 350 }]);
+  assert.ok(s.chart.points.every((p) => p.date <= s.chart.end));
+});
+
+test('saveSnapshot: replaces every row for the day, so a pasted duplicate cannot hide the new count', () => {
+  const env = setupEnv();
+  const admin = env.signIn('admin@example.com');
+  env.context.Db.append('Snapshots', { date: '2026-11-29', slots_filled: '10', judges: '', asks: '', source: 'manual' });
+  env.context.Db.append('Snapshots', { date: '2026-11-29', slots_filled: '20', judges: '', asks: '', source: 'manual' });
+  const r = plain(env.context.saveSnapshot(admin, { date: '2026-11-29', slots: 50 }));
+  assert.equal(r.stats.slots, 50);
+  assert.deepEqual(env.context.Db.readTable('Snapshots').map((row) => row.slots_filled), ['50', '50']);
+});
+
+test('saveSnapshot: refuses a date after the tournament ended', () => {
+  const env = setupEnv();
+  env.context.authNow_ = () => Date.UTC(2027, 1, 5, 18, 0, 0);
+  const admin = env.signIn('admin@example.com');
+  assert.match(env.context.saveSnapshot(admin, { date: '2027-02-05', slots: 400 }).message, /after the tournament ended/);
+  assert.equal(env.context.Db.readTable('Snapshots').length, 0);
+});
+
+test('Db.update: changes only the first match unless asked for all', () => {
+  const env = setupEnv();
+  const { Db } = env.context;
+  Db.append('Snapshots', { date: '2026-11-20', slots_filled: '1', judges: '', asks: '', source: 'manual' });
+  Db.append('Snapshots', { date: '2026-11-20', slots_filled: '2', judges: '', asks: '', source: 'manual' });
+  assert.equal(Db.update('Snapshots', 'date', '2026-11-20', { slots_filled: '7' }), true);
+  assert.deepEqual(Db.readTable('Snapshots').map((r) => r.slots_filled), ['7', '2']);
+  assert.equal(Db.update('Snapshots', 'date', '2026-11-20', { slots_filled: '9' }, { all: true }), true);
+  assert.deepEqual(Db.readTable('Snapshots').map((r) => r.slots_filled), ['9', '9']);
+  assert.equal(Db.update('Snapshots', 'date', '2026-11-21', { slots_filled: '9' }, { all: true }), false);
+});
