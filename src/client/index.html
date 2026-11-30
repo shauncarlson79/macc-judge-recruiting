@@ -127,7 +127,7 @@
     .next-card p { margin: 0; }
     .plist { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
     .prow { width: 100%; min-height: 56px; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 14px; border: 2px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--fg); font: 600 17px var(--body); cursor: pointer; text-align: left; }
-    .prow small { color: var(--muted); font-weight: 500; font-size: 14px; text-align: right; }
+    .prow small { color: var(--muted); font-weight: 500; font-size: 14px; text-align: right; min-width: 0; overflow-wrap: anywhere; } /* long emails wrap */
     .empty { color: var(--muted); font-size: 15px; margin: 0; }
     .warn-box { border: 2px solid var(--error); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
     .warn-box p { margin: 0; font-weight: 600; }
@@ -273,6 +273,7 @@
         </div>
         <button type="button" class="btn btn-secondary" id="go-log">Log an invite</button>
         <button type="button" class="btn btn-secondary" id="go-guide">Scripts, emails &amp; help</button>
+        <button type="button" class="btn btn-secondary" id="go-roster" hidden>Club roster</button>
         <form id="form-snapshot" class="admin" novalidate hidden>
           <h3>Today's slot count</h3>
           <p class="note">Copy the numbers from the NCFCA judge sign-up page. Saving a date again replaces it.</p>
@@ -360,6 +361,31 @@
         </form>
       </section>
 
+      <!-- Roster admin (admins only): families and people; people are made inactive, never deleted -->
+      <section class="card" id="view-roster" aria-labelledby="h-roster" hidden>
+        <h2 id="h-roster" tabindex="-1">Club roster</h2>
+        <p class="note">Add the people who may sign in. Making someone inactive signs them out; nobody is deleted.</p>
+        <p class="msg" id="msg-roster" role="status" aria-live="polite"></p>
+        <button type="button" class="btn btn-primary" id="roster-add">Add a person</button>
+        <div class="stack" id="roster-list"></div>
+        <button type="button" class="btn btn-secondary" id="roster-back">Back</button>
+      </section>
+
+      <section class="card" id="view-rperson" aria-labelledby="h-rperson" hidden>
+        <h2 id="h-rperson" tabindex="-1">Add a person</h2>
+        <form id="form-rperson" novalidate class="stack">
+          <div class="field"><label for="rp-first">First name</label><input id="rp-first" type="text" autocomplete="off" maxlength="40"></div>
+          <div class="field"><label for="rp-initial">First letter of last name</label><input id="rp-initial" type="text" autocomplete="off" maxlength="1"></div>
+          <fieldset class="chips" id="rp-role"><legend>Role</legend></fieldset>
+          <div class="field"><label for="rp-email">Email (needed for parents and admins to sign in)</label><input id="rp-email" type="email" inputmode="email" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+          <div class="field"><label for="rp-family">Family</label><select id="rp-family"></select></div>
+          <div class="field" id="rp-new-wrap" hidden><label for="rp-new">New family name</label><input id="rp-new" type="text" autocomplete="off" maxlength="60"></div>
+          <fieldset class="chips" id="rp-status" hidden><legend>Can sign in?</legend></fieldset>
+          <p class="msg" id="msg-rperson" role="status" aria-live="polite"></p>
+          <div class="wiz-nav"><button type="button" class="btn btn-secondary" id="rperson-back">Back</button><button type="submit" class="btn btn-primary">Save</button></div>
+        </form>
+      </section>
+
       <!-- Members' Guide: club scripts, email templates, prayer, social media policy, videos, and resources -->
       <section class="card" id="view-guide" aria-labelledby="h-guide" hidden>
         <h2 id="h-guide" tabindex="-1">Scripts, emails &amp; help</h2>
@@ -388,8 +414,8 @@
     var STATS_KEY = 'macc.stats';
     var draft = null; // the invite being logged; kept while moving between steps
     var lastLog = null; // method, date and credit kept for "Log another" after a save
-    var VIEWS = ['public', 'email', 'code', 'picker', 'welcome', 'log1', 'log2', 'log3', 'log4', 'logdone', 'person', 'guide'];
-    var state = { email: '', me: null, actors: [], seq: 0, guide: null };
+    var VIEWS = ['public', 'email', 'code', 'picker', 'welcome', 'log1', 'log2', 'log3', 'log4', 'logdone', 'person', 'guide', 'roster', 'rperson'];
+    var state = { email: '', me: null, actors: [], seq: 0, guide: null, roster: null, rperson: null };
     var pending = {}; // screen name -> number of the call that disabled its buttons
 
     // Browser storage can be blocked. A copy in memory keeps this tab working; storage only adds "remember me".
@@ -448,6 +474,11 @@
       else if (/^log[1-4]$/.test(view)) showStep(Number(view.slice(3)), false);
       else if (view === 'person') { if (hubIsCurrent() && state.person) showPerson(state.person, false); else showWelcome(false); }
       else if (view === 'guide') { if (state.me && state.guide) show('guide', false); else if (state.me) showWelcome(false); else show('public', false); }
+      // The roster is for admins with it loaded; a person form is never reopened from history (it may be stale).
+      else if (view === 'roster' || view === 'rperson') {
+        if (state.me && state.me.role === 'admin' && state.roster) show('roster', false);
+        else if (state.me) showWelcome(false); else show('public', false);
+      }
       else show(view, false);
     }
 
@@ -524,13 +555,23 @@
       $('next-link').hidden = true;
       delete $('next-link').dataset.actor;
       state.guide = null;
+      state.roster = null;
+      state.rperson = null;
+      var rosterList = $('roster-list');
+      while (rosterList.firstChild) rosterList.removeChild(rosterList.firstChild);
+      ['rp-first', 'rp-initial', 'rp-email', 'rp-new'].forEach(function (id) { $(id).value = ''; });
+      var famSelect = $('rp-family');
+      while (famSelect.firstChild) famSelect.removeChild(famSelect.firstChild);
+      ['msg-roster', 'msg-rperson'].forEach(function (id) { say(id, ''); });
+      $('h-rperson').textContent = 'Add a person';
+      ['rp-new-wrap', 'rp-status', 'go-roster'].forEach(function (id) { $(id).hidden = true; });
       var guideBody = $('guide-body');
       while (guideBody.firstChild) guideBody.removeChild(guideBody.firstChild);
       ['list-yes', 'list-wait', 'list-declined'].forEach(function (id) { var l = $(id); while (l.firstChild) l.removeChild(l.firstChild); });
       // Wipe every wizard and person screen too, so nothing about the last person stays in the page on a shared device.
       ['log-first', 'log-last', 'log-email', 'log-phone', 'log-notes', 'log-date', 'person-note', 'person-date'].forEach(function (id) { $(id).value = ''; });
       ['log-summary', 'log-credit', 'person-info'].forEach(function (id) { var el = $(id); while (el.firstChild) el.removeChild(el.firstChild); });
-      ['log-rel', 'log-type', 'log-method', 'log-status', 'person-status', 'person-method'].forEach(function (id) {
+      ['log-rel', 'log-type', 'log-method', 'log-status', 'person-status', 'person-method', 'rp-role', 'rp-status'].forEach(function (id) {
         var box = $(id);
         while (box.lastChild && box.lastChild.tagName !== 'LEGEND') box.removeChild(box.lastChild);
       });
@@ -610,6 +651,7 @@
       say('msg-welcome', '');
       var admin = state.me.role === 'admin';
       $('form-snapshot').hidden = !admin;
+      $('go-roster').hidden = !admin;
       if (admin && !$('snap-date').value) $('snap-date').value = todayCentral();
       if (admin) $('snap-date').max = todayCentral();
       if (admin && lastStats) $('snap-date').min = lastStats.chart.start;
@@ -1099,6 +1141,146 @@
     }
     $('go-guide').addEventListener('click', function () { showGuide(true); });
     $('guide-back').addEventListener('click', function () { showWelcome(true); });
+
+    // ---- Roster admin (rosterData, rosterSave; admins only, checked on the server; rules in src/shared/roster.js). ----
+    var ROLE_LABEL = { admin: 'Admin', parent: 'Parent', student: 'Student' };
+    var NEW_FAMILY = '__new';
+
+    function personRow(p) {
+      var li = document.createElement('li');
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'prow';
+      b.appendChild(text('span', p.first_name + ' ' + p.last_initial + '.'));
+      b.appendChild(text('small', (ROLE_LABEL[p.role] || p.role) + ' \u00b7 ' + (p.email || 'no email')));
+      b.addEventListener('click', function () { showRosterPerson(p.id, true); });
+      li.appendChild(b);
+      return li;
+    }
+
+    function renderRoster(r) {
+      var box = $('roster-list');
+      while (box.firstChild) box.removeChild(box.firstChild);
+      var active = r.people.filter(function (p) { return p.active; });
+      var groups = r.families.map(function (f) { return { name: f.name, people: active.filter(function (p) { return p.family_id === f.id; }) }; });
+      var known = {};
+      r.families.forEach(function (f) { known[f.id] = true; });
+      groups.push({ name: 'No family', people: active.filter(function (p) { return !known[p.family_id]; }) });
+      groups.forEach(function (g) {
+        if (!g.people.length) return;
+        box.appendChild(text('h3', g.name));
+        var list = document.createElement('ul');
+        list.className = 'plist';
+        g.people.forEach(function (p) { list.appendChild(personRow(p)); });
+        box.appendChild(list);
+      });
+      var off = r.people.filter(function (p) { return !p.active; });
+      if (off.length) {
+        var d = document.createElement('details');
+        d.appendChild(text('summary', 'Inactive (' + off.length + ')'));
+        var list2 = document.createElement('ul');
+        list2.className = 'plist';
+        off.forEach(function (p) { list2.appendChild(personRow(p)); });
+        d.appendChild(list2);
+        box.appendChild(d);
+      }
+    }
+
+    // The roster just loaded or saved is the newest word on who an admin may recruit as: the admin plus every active
+    // student (as Access.actorsFor does). A student made inactive stops being selectable, and new students appear.
+    function syncActors(r) {
+      var meId = String(state.me.id).trim();
+      var meRow = r.people.filter(function (p) { return p.id === meId; })[0];
+      if (meRow) { state.me.first_name = meRow.first_name; state.me.last_initial = meRow.last_initial; }
+      var pub = function (p) { return { id: p.id, first_name: p.first_name, last_initial: p.last_initial, role: p.role }; };
+      // Only people the server would let the admin act for: active students with a known role (Access.isValidMember).
+      var students = r.people.filter(function (p) { return p.active && p.is_student && r.roles.indexOf(p.role) >= 0 && p.id !== meId; });
+      state.actors = [pub(state.me)].concat(students.map(pub));
+      if (!currentActor()) {
+        store.set(ACTOR_KEY, state.actors[0].id);
+        state.hub = null;
+        state.person = null;
+      }
+    }
+
+    function showRoster(push) {
+      call('welcome', 'rosterData', [store.get(TOKEN_KEY)], function (r) {
+        if (authFailed(r)) return;
+        if (!r.ok) { say('msg-welcome', r.message || 'The roster didn\u2019t load. Please try again.', 'error'); return; }
+        state.roster = r;
+        syncActors(r);
+        renderRoster(r);
+        say('msg-roster', '');
+        show('roster', push);
+      });
+    }
+
+    function fillFamilies(selected) {
+      var sel = $('rp-family');
+      while (sel.firstChild) sel.removeChild(sel.firstChild);
+      var add = function (value, label) { var o = text('option', label); o.value = value; sel.appendChild(o); };
+      add('', 'Pick a family (admins may have none)');
+      state.roster.families.forEach(function (f) { add(f.id, f.name); });
+      // A person may keep a family that was retired (the server allows it); show it so a save doesn't clear it.
+      var known = state.roster.families.some(function (f) { return f.id === selected; });
+      if (selected && !known) add(selected, 'Current family (inactive)');
+      add(NEW_FAMILY, 'New family\u2026');
+      sel.value = selected || '';
+      $('rp-new').value = '';
+      $('rp-new-wrap').hidden = true;
+    }
+
+    // id '' adds a new person; otherwise edits that person from the loaded roster.
+    function showRosterPerson(id, push) {
+      var p = id ? state.roster.people.filter(function (x) { return x.id === id; })[0] : null;
+      if (id && !p) return;
+      state.rperson = p ? p.id : '';
+      $('h-rperson').textContent = p ? p.first_name + ' ' + p.last_initial + '.' : 'Add a person';
+      $('rp-first').value = p ? p.first_name : '';
+      $('rp-initial').value = p ? p.last_initial : '';
+      $('rp-email').value = p ? p.email || '' : '';
+      fillChips('rp-role', state.roster.roles.map(function (role) { return { id: role, label: ROLE_LABEL[role] || role }; }), 'rprole');
+      setChip('rprole', p ? p.role : 'parent');
+      fillFamilies(p ? p.family_id : '');
+      fillChips('rp-status', [{ id: 'TRUE', label: 'Active' }, { id: 'FALSE', label: 'Inactive' }], 'rpstatus');
+      setChip('rpstatus', p && !p.active ? 'FALSE' : 'TRUE');
+      $('rp-status').hidden = !p;
+      say('msg-rperson', '');
+      say('msg-roster', ''); // so cancelling this form never leaves an earlier "Saved." showing
+      show('rperson', push);
+    }
+
+    $('rp-family').addEventListener('change', function () {
+      $('rp-new-wrap').hidden = $('rp-family').value !== NEW_FAMILY;
+      if (!$('rp-new-wrap').hidden) $('rp-new').focus();
+    });
+
+    $('form-rperson').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var fam = $('rp-family').value;
+      var person = {
+        id: state.rperson || '', first_name: $('rp-first').value.trim(), last_initial: $('rp-initial').value.trim(),
+        email: $('rp-email').value.trim(), role: chipValue('rprole'), family_id: fam === NEW_FAMILY ? '' : fam,
+        new_family: fam === NEW_FAMILY ? $('rp-new').value.trim() : '', active: chipValue('rpstatus') !== 'FALSE'
+      };
+      if (fam === NEW_FAMILY && !person.new_family) { say('msg-rperson', 'Type the new family\u2019s name.', 'error'); $('rp-new').focus(); return; }
+      // The server checks everything again (src/shared/roster.js) and answers with the updated roster.
+      say('msg-rperson', ''); // so a repeated refusal is shown (and announced) fresh
+      call('rperson', 'rosterSave', [store.get(TOKEN_KEY), person], function (r) {
+        if (authFailed(r)) return;
+        if (!r.ok) { say('msg-rperson', r.message || 'That didn\u2019t save. Please try again.', 'error'); return; }
+        state.roster = r;
+        syncActors(r);
+        renderRoster(r);
+        show('roster', true);
+        say('msg-roster', 'Saved. ' + person.first_name + ' is on the roster' + (person.active ? '.' : ' as inactive.'), 'ok');
+      });
+    });
+
+    $('go-roster').addEventListener('click', function () { showRoster(true); });
+    $('roster-add').addEventListener('click', function () { showRosterPerson('', true); });
+    $('roster-back').addEventListener('click', function () { showWelcome(true); });
+    $('rperson-back').addEventListener('click', function () { cancelCalls(); show('roster', true); });
 
     $('form-log1').addEventListener('submit', function (e) {
       e.preventDefault();
