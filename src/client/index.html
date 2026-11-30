@@ -969,7 +969,8 @@
     var BLOCKS = ['P', 'UL', 'OL', 'LI', 'H4'];
     function plainText(box) {
       var out = '';
-      var newLine = function () { if (out && !/\n[ \t]*$/.test(out)) out += '\n'; };
+      // A bullet just written counts as the start of a line, so <li><p>text</p></li> stays "\u2022 text".
+      var newLine = function () { if (out && !/(\n|\u2022 )[ \t]*$/.test(out)) out += '\n'; };
       (function walk(node, flowing) {
         for (var n = node.firstChild; n; n = n.nextSibling) {
           if (n.nodeType === 3) {
@@ -990,7 +991,7 @@
           if (tag === 'LI') out += '\u2022 ';
           walk(n, flowing || block);
           if (block) newLine();
-          if (tag === 'P') out += '\n'; // a blank line between paragraphs, as in an email
+          if (tag === 'P' && node.tagName !== 'LI') out += '\n'; // a blank line between paragraphs, not inside a list item
         }
       })(box, false);
       return out.replace(/ {2,}/g, ' ').replace(/ *\n */g, '\n').replace(/\n{3,}/g, '\n\n').trim();
