@@ -238,3 +238,20 @@ test('updateInvite: checks the same row it updates when ids differ only by space
   assert.match(env.context.updateInvite(parent, 'r-s1', ' inv-1 ', { status_id: 'st-declined' }).message, /wasn.t found/);
   assert.deepEqual(Db.readTable('Invites').map((r) => r.status_id), ['st-asked', 'st-asked']);
 });
+
+// Deferred from PR #11 re-review 2 (Owner chose to carry these into 1d-3)
+test('Invites.hub: a judge type id with stray spaces still finds its type', () => {
+  const types = [row('jt-current-parent', { counts_toward_goal: 'FALSE' })];
+  const h = Invites.hub([{ id: 'i1', first_name: 'P', last_name: 'P', status_id: 'st-asked', judge_type_id: ' jt-current-parent ' }], [], LOOKUPS.statuses, {}, '2026-11-30', types);
+  assert.equal(h.counts.not_counted, 1);
+});
+
+test('updateInvite: a follow-up on a row whose id has stray spaces shows in the hub', () => {
+  const env = setupEnv();
+  env.context.Db.append('Invites', { id: ' inv-9 ', first_name: 'A', last_name: 'A', status_id: 'st-asked', credited_to_id: 'r-s1', created_at: '2026-11-20T18:00:00Z' });
+  const parent = env.signIn('parent@example.com');
+  const r = plain(env.context.updateInvite(parent, 'r-s1', 'inv-9', { follow_up: { method_id: 'cm-text', contact_date: '2026-11-30' } }));
+  assert.equal(r.ok, true);
+  assert.equal(r.hub.people[0].contacts, 1);
+  assert.equal(r.hub.people[0].last_contact, '2026-11-30');
+});

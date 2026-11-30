@@ -758,7 +758,8 @@
         b.type = 'button';
         b.className = 'prow';
         b.appendChild(text('span', p.first_name + ' ' + p.last_name));
-        b.appendChild(text('small', stageLabel(p) + (p.last_contact ? ' · ' + fmtDate(p.last_contact) : '')));
+        b.appendChild(text('small', stageLabel(p) + (p.last_contact ? ' · ' + fmtDate(p.last_contact) : '') +
+          (p.counts_toward_goal === false ? ' · doesn\u2019t count toward your goal' : '')));
         b.addEventListener('click', function () { showPerson(p.id, true); });
         li.appendChild(b);
         list.appendChild(li);

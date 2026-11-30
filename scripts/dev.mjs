@@ -57,7 +57,10 @@ const FAKE_SERVER = `
     });
   }
   var LOOKUPS = {
-    judgeTypes: lk('jt', ['Community', 'Alumni competitor', 'Alumni parent', 'Current parent']),
+    judgeTypes: lk('jt', ['Community', 'Alumni competitor', 'Alumni parent', 'Current parent']).map(function (t) {
+      t.counts_toward_goal = t.id === 'jt-current-parent' ? 'FALSE' : 'TRUE';
+      return t;
+    }),
     relationships: lk('rel', ['Family', 'Friend', 'Church', 'Neighbor', 'Teacher', 'Work', 'Other']),
     methods: lk('cm', ['Phone call', 'Text', 'Email', 'In person', 'Social media']),
     statuses: lk('st', ['Asked', 'Interested', 'Said yes', 'Registered', 'Declined'], ['asked', 'interested', 'said_yes', 'registered', 'declined'])
@@ -75,7 +78,7 @@ const FAKE_SERVER = `
     return {
       ok: true, actor: actor, today: TODAY, recruiting_start: CONFIG.recruiting_start,
       lookups: { judgeTypes: slim(LOOKUPS.judgeTypes), relationships: slim(LOOKUPS.relationships), methods: slim(LOOKUPS.methods), statuses: slim(LOOKUPS.statuses) },
-      hub: Invites.hub(mine, contacts, LOOKUPS.statuses, { totalJudges: 173, judgesPerStudent: 5, asksPerStudent: 7 }, TODAY),
+      hub: Invites.hub(mine, contacts, LOOKUPS.statuses, { totalJudges: 173, judgesPerStudent: 5, asksPerStudent: 7 }, TODAY, LOOKUPS.judgeTypes),
       club: { slots: stats().slots, need: 356, target: 380 }
     };
   }

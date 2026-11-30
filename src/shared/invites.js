@@ -45,7 +45,7 @@ var Invites = (function () {
 
   /** Judge types marked counts_toward_goal = FALSE (current parents) are listed but left out of goal numbers. */
   function countsTowardGoal(row, types) {
-    var t = row && typeof row.judge_type_id === 'string' ? types[row.judge_type_id] : null;
+    var t = row && typeof row.judge_type_id === 'string' ? types[row.judge_type_id.trim()] : null;
     return !(t && String(t.counts_toward_goal).trim().toUpperCase() === 'FALSE');
   }
 
