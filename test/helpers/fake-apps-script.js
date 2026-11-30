@@ -1,0 +1,93 @@
+'use strict';
+// A small in-memory stand-in for the Apps Script services the server code uses, so it can be tested in Node.
+// It loads the real src/ files into one shared global scope, the way Apps Script does. Synthetic data only.
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+class FakeRange {
+  constructor(sheet, row, col, numRows = 1, numCols = 1) {
+    Object.assign(this, { sheet, row, col, numRows, numCols });
+  }
+  getValues() {
+    const out = [];
+    for (let r = 0; r < this.numRows; r++) {
+      const line = [];
+      for (let c = 0; c < this.numCols; c++) line.push(this.sheet.cell(this.row + r, this.col + c));
+      out.push(line);
+    }
+    return out;
+  }
+  setValues(values) {
+    if (values.length !== this.numRows || values.some((l) => l.length !== this.numCols)) {
+      throw new Error('setValues: size does not match the range');
+    }
+    values.forEach((line, r) => line.forEach((v, c) => this.sheet.write(this.row + r, this.col + c, v)));
+    return this;
+  }
+  setValue(v) { this.sheet.write(this.row, this.col, v); return this; }
+  setNumberFormat(f) { this.sheet.formats.push({ row: this.row, col: this.col, numRows: this.numRows, numCols: this.numCols, f }); return this; }
+}
+
+class FakeSheet {
+  constructor(name) { this.name = name; this.rows = []; this.frozen = 0; this.formats = []; this.formulas = []; }
+  cell(r, c) { return (this.rows[r - 1] && this.rows[r - 1][c - 1] !== undefined) ? this.rows[r - 1][c - 1] : ''; }
+  write(r, c, v) {
+    let s = v === null || v === undefined ? '' : String(v);
+    if (s.startsWith('=')) this.formulas.push({ r, c, s }); // a real sheet would evaluate this
+    if (s.startsWith("'")) s = s.slice(1); // a leading apostrophe forces text and is not shown
+    while (this.rows.length < r) this.rows.push([]);
+    this.rows[r - 1][c - 1] = s;
+  }
+  getLastRow() {
+    for (let r = this.rows.length; r > 0; r--) if ((this.rows[r - 1] || []).some((v) => v !== '' && v !== undefined)) return r;
+    return 0;
+  }
+  getLastColumn() {
+    let max = 0;
+    this.rows.forEach((line) => line.forEach((v, i) => { if (v !== '' && v !== undefined) max = Math.max(max, i + 1); }));
+    return max;
+  }
+  getMaxRows() { return Math.max(1000, this.rows.length); }
+  getRange(row, col, numRows, numCols) { return new FakeRange(this, row, col, numRows, numCols); }
+  setFrozenRows(n) { this.frozen = n; }
+}
+
+class FakeSpreadsheet {
+  constructor() { this.sheets = new Map(); }
+  getSheetByName(n) { return this.sheets.get(n) || null; }
+  insertSheet(n) { const s = new FakeSheet(n); this.sheets.set(n, s); return s; }
+}
+
+function createEnv({ trackerId = 'fake-tracker', spreadsheet = new FakeSpreadsheet() } = {}) {
+  const props = new Map(trackerId ? [['TRACKER_ID', trackerId]] : []);
+  const cache = new Map();
+  const lock = { waits: 0, releases: 0, held: false };
+  const opened = [];
+  const globals = {
+    SpreadsheetApp: { openById: (id) => { opened.push(id); return spreadsheet; } },
+    PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => (props.has(k) ? props.get(k) : null) }) },
+    LockService: {
+      getScriptLock: () => ({
+        waitLock: () => { if (lock.held) throw new Error('lock already held'); lock.held = true; lock.waits++; },
+        releaseLock: () => { lock.held = false; lock.releases++; },
+      }),
+    },
+    CacheService: {
+      getScriptCache: () => ({
+        get: (k) => (cache.has(k) ? cache.get(k) : null),
+        put: (k, v) => { cache.set(k, v); },
+        remove: (k) => { cache.delete(k); },
+      }),
+    },
+    HtmlService: {},
+  };
+  const context = vm.createContext({ ...globals });
+  const root = path.join(__dirname, '..', '..', 'src');
+  for (const rel of ['shared/goals.js', 'shared/schema.js', 'server/db.js', 'server/schema.js', 'server/main.js']) {
+    vm.runInContext(fs.readFileSync(path.join(root, rel), 'utf8'), context, { filename: rel });
+  }
+  return { context, spreadsheet, props, cache, lock, opened };
+}
+
+module.exports = { createEnv, FakeSpreadsheet };

@@ -33,6 +33,11 @@ hasn't yet asked to let the app use Sheets and send email. Open each project in 
 `health` in the function menu, click **Run**, and click **Allow** on the permission screens. Do this again only if a
 future PR changes the scopes in `src/appsscript.json` (the PR will say so).
 
+**Then build the tracker tabs.** In the same editor, pick `setup` and click **Run**. It creates every tab and column
+from `docs/data-model.md` and fills in the starter lists (settings, milestones, judge types, and so on). It never
+deletes or overwrites anything, so it's safe to run again after any PR that adds columns; the PR will say when.
+Do staging first, look it over, then production.
+
 ## Part B: GitHub variables (once)
 
 In GitHub: https://github.com/shauncarlson79/macc-judge-recruiting/settings/variables/actions → **New repository

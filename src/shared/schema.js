@@ -1,0 +1,134 @@
+/**
+ * The tracker's tabs, columns, and starter values. One definition used by setup(), the data helpers, and tests.
+ * Matches docs/data-model.md. Runs in Apps Script (global `Schema`) and Node (require).
+ *
+ * Columns are only ever added at the end; setup() never deletes or reorders them, so existing data stays put.
+ * Starter values contain no personal data.
+ */
+var Schema = (function () {
+  'use strict';
+
+  var TABLES = {
+    Config: ['key', 'value', 'note'],
+    Milestones: ['id', 'date', 'pct', 'label', 'active'],
+    JudgeTypes: ['id', 'label', 'counts_toward_goal', 'sort', 'active'],
+    Relationships: ['id', 'label', 'sort', 'active'],
+    ContactMethods: ['id', 'label', 'sort', 'active'],
+    Statuses: ['id', 'label', 'stage', 'sort', 'active'],
+    OrgCategories: ['id', 'label', 'sort', 'active'],
+    Resources: ['id', 'title', 'url', 'category', 'audience', 'sort', 'active'],
+    Families: ['id', 'name', 'active'],
+    Roster: ['id', 'email', 'first_name', 'last_initial', 'role', 'family_id', 'is_student', 'active'],
+    Sessions: ['token_hash', 'roster_id', 'created_at', 'expires_at', 'last_seen_at'],
+    Invites: ['id', 'first_name', 'last_name', 'email', 'phone', 'judge_type_id', 'relationship_id', 'status_id',
+      'credited_to_id', 'entered_by_id', 'finals_candidate', 'notes', 'created_at', 'updated_at'],
+    Contacts: ['id', 'invite_id', 'method_id', 'contact_date', 'outcome', 'follow_up_date', 'entered_by_id', 'created_at'],
+    Organizations: ['id', 'name', 'category_id', 'public_contact', 'claimed_by_id', 'status_id', 'notes', 'created_at', 'updated_at'],
+    OrgContacts: ['id', 'org_id', 'method_id', 'contact_date', 'outcome', 'follow_up_date', 'entered_by_id', 'created_at'],
+    Imports: ['id', 'imported_at', 'imported_by_id', 'row_count', 'matched', 'needs_review', 'unmatched'],
+    RegisteredJudges: ['id', 'import_id', 'ncfca_key', 'first_name', 'last_name', 'email', 'phone', 'judge_type',
+      'referred_by_text', 'slots', 'first_seen_date'],
+    Matches: ['registered_judge_id', 'invite_id', 'credited_to_id', 'method', 'decided_by_id', 'decided_at'],
+    Snapshots: ['date', 'slots_filled', 'judges', 'asks', 'source'],
+    ScriptLibrary: ['id', 'kind', 'title', 'subject', 'html', 'sort', 'version', 'active', 'updated_at'],
+    UserScripts: ['roster_id', 'script_id', 'html', 'based_on_version', 'updated_at'],
+    AuditLog: ['at', 'actor_id', 'action', 'table', 'row_id', 'summary']
+  };
+
+  function lookup(prefix, labels) {
+    return labels.map(function (label, i) {
+      var slug = String(label).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+      return { id: prefix + '-' + slug, label: label, sort: String(i + 1), active: 'TRUE' };
+    });
+  }
+
+  var CONFIG_DEFAULTS = [
+    ['tournament_name', 'Moorhead, MN Qualifier', 'Shown on the public page'],
+    ['tournament_start', '2027-01-28', 'YYYY-MM-DD'],
+    ['tournament_end', '2027-01-30', 'YYYY-MM-DD'],
+    ['venue', 'Salem Church, 1111 30th Ave S, Moorhead, MN 56560', ''],
+    ['slot_need', '356', 'Community judge slots needed'],
+    ['slot_target', '380', 'Club target'],
+    ['avg_slots_per_judge', '', 'Blank = use the NCFCA-based recommendation'],
+    ['ask_multiplier', '1.25', 'Asks per judge goal'],
+    ['judges_per_student_override', '', 'Blank = calculated'],
+    ['asks_per_student_override', '', 'Blank = calculated'],
+    ['recruiting_start', '2026-11-01', 'Start of the burn-up charts (YYYY-MM-DD)'],
+    ['judge_signup_url', 'https://myplace.ncfca.org/set-judge-tournament/8a24785a-bcc8-46d5-bbc3-20280e5df119', 'NCFCA "Judge Tournament" link'],
+    ['contact_email', 'MoorheadJudges@ncfca.org', 'Public contact'],
+    ['session_days', '30', 'How long a sign-in lasts'],
+    ['timezone', 'America/Chicago', '']
+  ];
+
+  var SEEDS = {
+    Config: CONFIG_DEFAULTS.map(function (r) { return { key: r[0], value: r[1], note: r[2] }; }),
+    Milestones: [
+      { id: 'ms-30', date: '2026-12-25', pct: '0.3', label: '30% by Christmas', active: 'TRUE' },
+      { id: 'ms-90', date: '2027-01-25', pct: '0.9', label: '90% by tournament week', active: 'TRUE' }
+    ],
+    JudgeTypes: lookup('jt', ['Community', 'Alumni competitor', 'Alumni parent', 'Current parent']).map(function (r) {
+      r.counts_toward_goal = r.id === 'jt-current-parent' ? 'FALSE' : 'TRUE';
+      return r;
+    }),
+    Relationships: lookup('rel', ['Family', 'Friend', 'Church', 'Neighbor', 'Teacher', 'Work', 'Other']),
+    ContactMethods: lookup('cm', ['Phone call', 'Text', 'Email', 'In person', 'Social media']),
+    Statuses: lookup('st', ['Asked', 'Interested', 'Said yes', 'Registered', 'Declined']).map(function (r) {
+      r.stage = r.id.slice(3).replace(/-/g, '_');
+      return r;
+    }),
+    OrgCategories: lookup('oc', ['Education', 'Clubs and organizations', 'Church and ministry', 'Government and media', 'Business', 'Financial'])
+  };
+
+  var NUMBER_KEYS = ['slot_need', 'slot_target', 'avg_slots_per_judge', 'ask_multiplier',
+    'judges_per_student_override', 'asks_per_student_override', 'session_days'];
+  var OPTIONAL_NUMBERS = ['avg_slots_per_judge', 'judges_per_student_override', 'asks_per_student_override'];
+  var DATE_KEYS = ['tournament_start', 'tournament_end', 'recruiting_start'];
+
+  /**
+   * Turns Config rows into typed settings. Unknown keys are ignored; a bad or missing value falls back to the
+   * starter default (optional numbers fall back to null), so one typo in the sheet can't break the app.
+   * Returns { values, problems } where problems names the keys that fell back.
+   */
+  function parseConfig(rows) {
+    var raw = {};
+    (rows || []).forEach(function (r) { if (r && r.key) raw[String(r.key).trim()] = String(r.value == null ? '' : r.value).trim(); });
+    var values = {};
+    var problems = [];
+    CONFIG_DEFAULTS.forEach(function (d) {
+      var key = d[0];
+      var fallback = d[1];
+      var v = Object.prototype.hasOwnProperty.call(raw, key) ? raw[key] : fallback;
+      if (NUMBER_KEYS.indexOf(key) >= 0) {
+        if (v === '' && OPTIONAL_NUMBERS.indexOf(key) >= 0) { values[key] = null; return; }
+        var n = Number(v);
+        if (v === '' || !isFinite(n) || n < 0) {
+          problems.push(key);
+          values[key] = fallback === '' ? null : Number(fallback);
+        } else {
+          values[key] = n;
+        }
+      } else if (DATE_KEYS.indexOf(key) >= 0) {
+        if (/^\d{4}-\d{2}-\d{2}$/.test(v)) values[key] = v;
+        else { problems.push(key); values[key] = fallback; }
+      } else {
+        values[key] = v === '' ? fallback : v;
+      }
+    });
+    return { values: values, problems: problems };
+  }
+
+  return {
+    TABLES: TABLES,
+    ORDER: Object.keys(TABLES),
+    SEEDS: SEEDS,
+    parseConfig: parseConfig,
+    headersFor: function (name) {
+      if (!Object.prototype.hasOwnProperty.call(TABLES, name)) throw new Error('Unknown table: ' + name);
+      return TABLES[name].slice();
+    }
+  };
+})();
+
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = Schema;
+}
