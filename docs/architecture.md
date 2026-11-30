@@ -117,6 +117,18 @@ the NCFCA import) vs. the judges goal, and club slots, then "Said yes", "Asked, 
 follow-up (method, date, short note) in one save. The hub refreshes in the background each time it's shown without
 disabling buttons, and drops an answer for a student who is no longer selected.
 
+### Roster admin (Phase 1f)
+
+`rosterData` and `rosterSave` (`src/server/admin.js`) are admins only, checked on the server. `rosterData` returns active
+families and every person (inactive ones too, so they can be turned back on) with their email. `rosterSave` adds or
+changes one person, checked by `src/shared/roster.js` again under the lock: first name and last initial, a role (admin,
+parent, or student), an email for parents and admins (students may have none), an email no other active person uses, and
+a family (pick one or name a new one; admins need none). People are never deleted, only made inactive, which signs them
+out on their next action because every call checks the roster. An admin can't make themselves inactive or change their
+own role, and the last active admin (who can sign in) can't be removed. Changing someone's email or making them inactive
+also ends their existing sign-ins (`Auth.revokeSessions`; an admin editing themselves keeps the current one), and the
+admin is checked again under the lock. Each save writes an AuditLog row naming only the fields changed.
+
 ## 5. Speed
 
 Apps Script calls take about half a second to a second, so the app:
