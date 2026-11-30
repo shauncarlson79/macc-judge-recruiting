@@ -6,7 +6,7 @@
 // no console errors, wrong-code message, back button, and that a one-person account skips the picker.
 // Then at 390 px: blocked browser storage, leaving a screen mid-request, Back after a reload, and that sign-out
 // clears the last person's details. Also the public progress numbers, chart readout, table, empty state, and the
-// admin's daily slot count, the "log an invite" wizard, the hub, the members' Guide, and roster admin.
+// admin's daily slot count, the "log an invite" wizard, the hub, the members' Guide, roster admin, and the organization tracker.
 import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -629,6 +629,86 @@ async function signIn(page, email) {
   const sw = await page.evaluate(() => document.documentElement.scrollWidth);
   check(sw <= 390, `roster: page scrolls sideways (${sw})`);
   check(errors.length === 0, `roster: errors ${JSON.stringify(errors)}`);
+  await page.close();
+}
+{
+  // Organization tracker (PR 2A-2): see who has what, claim, log a contact, duplicates, add, release, sign-out wipe.
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(base);
+  await signIn(page, 'parent@example.com');
+  await page.waitForSelector('#view-picker:not([hidden])');
+  await page.click('.person >> nth=1'); // Sam E.
+  await page.waitForSelector('#view-welcome:not([hidden])');
+  await page.click('#go-orgs');
+  await page.waitForSelector('#view-orgs:not([hidden])');
+  check(/Grace Bible Church/.test(await page.textContent('#orgs-list')) && /for Robin S\./.test(await page.textContent('#orgs-list')), 'orgs: list or claim missing');
+  await audit(page, 'orgs');
+  // Someone else's organization: read-only, no notes.
+  await page.click('#orgs-list .prow:has-text("Grace Bible")');
+  await page.waitForSelector('#view-org:not([hidden])');
+  check(await page.isHidden('#form-org') && await page.isHidden('#org-claim'), 'orgs: another family\u2019s org is editable');
+  check(!/Robin family notes/.test(await page.textContent('#view-org')), 'orgs: another family\u2019s notes shown');
+  await page.click('#org-back');
+  // Claim an open one and log a contact.
+  await page.click('#orgs-list .prow:has-text("Riverside Library")');
+  await page.waitForSelector('#view-org:not([hidden])');
+  check(/Sam E\./.test(await page.textContent('#org-claim')), 'orgs: claim button not for the student');
+  await page.click('#org-claim');
+  await page.waitForFunction(() => /Claimed/.test(document.getElementById('msg-org').textContent));
+  check(!(await page.isHidden('#form-org')), 'orgs: claimed org not editable');
+  await page.fill('#org-outcome', 'Talked to the front desk');
+  await page.click('#form-org button[type=submit]');
+  check(/how you contacted/.test(await page.textContent('#msg-org')), 'orgs: a note without a method was accepted');
+  await page.click('#org-method label.chip:has-text("Email")');
+  await audit(page, 'org');
+  await page.click('#form-org button[type=submit]');
+  await page.waitForFunction(() => /Saved/.test(document.getElementById('msg-org').textContent));
+  check(/Contacted/.test(await page.textContent('#org-info')) && /front desk/.test(await page.textContent('#org-contacts')), 'orgs: contact not logged');
+  await page.click('#org-back');
+  // A duplicate name is caught; a new one is added and claimed, then released.
+  await page.fill('#orgs-search', 'the grace bible');
+  check(/Not on the list yet/.test(await page.textContent('#orgs-list')), 'orgs: search empty state missing');
+  await page.click('#orgs-add');
+  await page.waitForSelector('#view-orgadd:not([hidden])');
+  check(await page.inputValue('#oa-name') === 'the grace bible', 'orgs: search text not carried to Add');
+  await page.click('#oa-cat label.chip:has-text("Church and ministry")');
+  await page.click('#form-orgadd button[type=submit]');
+  await page.waitForFunction(() => /already on the list/.test(document.getElementById('msg-orgadd').textContent));
+  check(!(await page.isHidden('#oa-view-dup')), 'orgs: no way to see the duplicate');
+  await page.fill('#oa-name', 'Hope Lutheran');
+  await page.click('#form-orgadd button[type=submit]');
+  await page.waitForSelector('#view-org:not([hidden])');
+  check(/Added and claimed for Sam E\./.test(await page.textContent('#msg-org')), 'orgs: add not confirmed');
+  await page.click('#org-release');
+  await page.waitForSelector('#view-orgs:not([hidden])');
+  check(/Released/.test(await page.textContent('#msg-orgs')), 'orgs: release not confirmed');
+  // Sign-out wipes the tracker; Back afterwards doesn't reopen it.
+  await page.click('#orgs-back');
+  await page.waitForSelector('#view-welcome:not([hidden])');
+  await page.click('#sign-out');
+  check((await page.textContent('#orgs-list')) === '' && (await page.textContent('#h-org')) === '', 'sign-out left organizations in the page');
+  await page.goBack();
+  await page.waitForTimeout(300);
+  check(await page.isHidden('#view-orgs') && await page.isHidden('#view-org'), 'Back after sign-out reopened organizations');
+  // An admin can assign an open organization to a student, but can't edit it until it's claimed.
+  await signIn(page, 'admin@example.com');
+  await page.waitForSelector('#view-picker:not([hidden])');
+  await page.click('.person >> nth=0');
+  await page.waitForSelector('#view-welcome:not([hidden])');
+  await page.click('#go-orgs');
+  await page.waitForSelector('#view-orgs:not([hidden])');
+  await page.click('#orgs-list .prow:has-text("Hope Lutheran")');
+  await page.waitForSelector('#view-org:not([hidden])');
+  check(await page.isHidden('#form-org') && !(await page.isHidden('#org-reassign-wrap')), 'orgs: admin controls wrong on an open org');
+  await page.selectOption('#org-reassign', 's9');
+  await page.click('#org-reassign-go');
+  await page.waitForFunction(() => /Assigned/.test(document.getElementById('msg-org').textContent));
+  check(/Robin S\./.test(await page.textContent('#org-info')) && !(await page.isHidden('#form-org')), 'orgs: admin assign did not take');
+  const sw = await page.evaluate(() => document.documentElement.scrollWidth);
+  check(sw <= 390, `orgs: page scrolls sideways (${sw})`);
+  check(errors.length === 0, `orgs: errors ${JSON.stringify(errors)}`);
   await page.close();
 }
 await browser.close();
