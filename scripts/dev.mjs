@@ -33,13 +33,15 @@ const FAKE_SERVER = `
     { id: 's1', email: '', first_name: 'Sam', last_initial: 'E', role: 'student', family_id: 'fam-1', is_student: 'TRUE', active: 'TRUE' },
     { id: 's2', email: '', first_name: 'Sky', last_initial: 'E', role: 'student', family_id: 'fam-1', is_student: 'TRUE', active: 'TRUE' },
     { id: 's9', email: 'student@example.com', first_name: 'Robin', last_initial: 'S', role: 'student', family_id: 'fam-2', is_student: 'TRUE', active: 'TRUE' },
-    { id: 'p8', email: 'former@example.com', first_name: 'Fran', last_initial: 'F', role: 'parent', family_id: 'fam-2', is_student: 'FALSE', active: 'FALSE' }
+    { id: 'p8', email: 'former@example.com', first_name: 'Fran', last_initial: 'F', role: 'parent', family_id: 'fam-2', is_student: 'FALSE', active: 'FALSE' },
+    { id: 'p7', email: 'christopher.anderson@moorheadhomeschool.example.org', first_name: 'Christopher', last_initial: 'A', role: 'parent', family_id: 'fam-2', is_student: 'FALSE', active: 'TRUE' },
+    { id: 'p9', email: 'quinn@example.com', first_name: 'Quinn', last_initial: 'Q', role: 'parent', family_id: 'fam-3', is_student: 'FALSE', active: 'TRUE' }
   ];
-  var rosterFamilies = [{ id: 'fam-1', name: 'Evans', active: 'TRUE' }, { id: 'fam-2', name: 'Smith', active: 'TRUE' }];
+  var rosterFamilies = [{ id: 'fam-1', name: 'Evans', active: 'TRUE' }, { id: 'fam-2', name: 'Smith', active: 'TRUE' }, { id: 'fam-3', name: 'Old', active: 'FALSE' }];
   function rosterView() {
     return {
       ok: true, me: signedInAs[0].id, roles: Roster.ROLES,
-      families: rosterFamilies.map(function (f) { return { id: f.id, name: f.name }; }).sort(function (a, b) { return a.name < b.name ? -1 : 1; }),
+      families: rosterFamilies.filter(function (f) { return f.active === 'TRUE'; }).map(function (f) { return { id: f.id, name: f.name }; }).sort(function (a, b) { return a.name < b.name ? -1 : 1; }),
       people: rosterRows.map(function (r) {
         return { id: r.id, first_name: r.first_name, last_initial: r.last_initial, email: r.email, role: r.role,
           family_id: r.family_id, is_student: r.is_student === 'TRUE', active: r.active === 'TRUE' };

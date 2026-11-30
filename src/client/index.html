@@ -127,7 +127,7 @@
     .next-card p { margin: 0; }
     .plist { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
     .prow { width: 100%; min-height: 56px; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 14px; border: 2px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--fg); font: 600 17px var(--body); cursor: pointer; text-align: left; }
-    .prow small { color: var(--muted); font-weight: 500; font-size: 14px; text-align: right; }
+    .prow small { color: var(--muted); font-weight: 500; font-size: 14px; text-align: right; min-width: 0; overflow-wrap: anywhere; } /* long emails wrap */
     .empty { color: var(--muted); font-size: 15px; margin: 0; }
     .warn-box { border: 2px solid var(--error); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
     .warn-box p { margin: 0; font-weight: 600; }
@@ -563,13 +563,15 @@
       var famSelect = $('rp-family');
       while (famSelect.firstChild) famSelect.removeChild(famSelect.firstChild);
       ['msg-roster', 'msg-rperson'].forEach(function (id) { say(id, ''); });
+      $('h-rperson').textContent = 'Add a person';
+      ['rp-new-wrap', 'rp-status', 'go-roster'].forEach(function (id) { $(id).hidden = true; });
       var guideBody = $('guide-body');
       while (guideBody.firstChild) guideBody.removeChild(guideBody.firstChild);
       ['list-yes', 'list-wait', 'list-declined'].forEach(function (id) { var l = $(id); while (l.firstChild) l.removeChild(l.firstChild); });
       // Wipe every wizard and person screen too, so nothing about the last person stays in the page on a shared device.
       ['log-first', 'log-last', 'log-email', 'log-phone', 'log-notes', 'log-date', 'person-note', 'person-date'].forEach(function (id) { $(id).value = ''; });
       ['log-summary', 'log-credit', 'person-info'].forEach(function (id) { var el = $(id); while (el.firstChild) el.removeChild(el.firstChild); });
-      ['log-rel', 'log-type', 'log-method', 'log-status', 'person-status', 'person-method'].forEach(function (id) {
+      ['log-rel', 'log-type', 'log-method', 'log-status', 'person-status', 'person-method', 'rp-role', 'rp-status'].forEach(function (id) {
         var box = $(id);
         while (box.lastChild && box.lastChild.tagName !== 'LEGEND') box.removeChild(box.lastChild);
       });
@@ -1184,11 +1186,26 @@
       }
     }
 
+    // The roster just loaded or saved is the newest word on who an admin may recruit as: the admin plus every active
+    // student (as Access.actorsFor does). A student made inactive stops being selectable, and new students appear.
+    function syncActors(r) {
+      var meRow = r.people.filter(function (p) { return p.id === String(state.me.id).trim(); })[0];
+      if (meRow) { state.me.first_name = meRow.first_name; state.me.last_initial = meRow.last_initial; }
+      var pub = function (p) { return { id: p.id, first_name: p.first_name, last_initial: p.last_initial, role: p.role }; };
+      state.actors = [pub(state.me)].concat(r.people.filter(function (p) { return p.active && p.is_student && p.id !== state.me.id; }).map(pub));
+      if (!currentActor()) {
+        store.set(ACTOR_KEY, state.actors[0].id);
+        state.hub = null;
+        state.person = null;
+      }
+    }
+
     function showRoster(push) {
       call('welcome', 'rosterData', [store.get(TOKEN_KEY)], function (r) {
         if (authFailed(r)) return;
         if (!r.ok) { say('msg-welcome', r.message || 'The roster didn\u2019t load. Please try again.', 'error'); return; }
         state.roster = r;
+        syncActors(r);
         renderRoster(r);
         say('msg-roster', '');
         show('roster', push);
@@ -1201,6 +1218,9 @@
       var add = function (value, label) { var o = text('option', label); o.value = value; sel.appendChild(o); };
       add('', 'Pick a family (admins may have none)');
       state.roster.families.forEach(function (f) { add(f.id, f.name); });
+      // A person may keep a family that was retired (the server allows it); show it so a save doesn't clear it.
+      var known = state.roster.families.some(function (f) { return f.id === selected; });
+      if (selected && !known) add(selected, 'Current family (inactive)');
       add(NEW_FAMILY, 'New family\u2026');
       sel.value = selected || '';
       $('rp-new').value = '';
@@ -1223,6 +1243,7 @@
       setChip('rpstatus', p && !p.active ? 'FALSE' : 'TRUE');
       $('rp-status').hidden = !p;
       say('msg-rperson', '');
+      say('msg-roster', ''); // so cancelling this form never leaves an earlier "Saved." showing
       show('rperson', push);
     }
 
@@ -1245,6 +1266,7 @@
         if (authFailed(r)) return;
         if (!r.ok) { say('msg-rperson', r.message || 'That didn\u2019t save. Please try again.', 'error'); return; }
         state.roster = r;
+        syncActors(r);
         renderRoster(r);
         show('roster', true);
         say('msg-roster', 'Saved. ' + person.first_name + ' is on the roster' + (person.active ? '.' : ' as inactive.'), 'ok');

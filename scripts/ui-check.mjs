@@ -562,12 +562,38 @@ async function signIn(page, email) {
   await page.click('#form-rperson button[type=submit]');
   await page.waitForFunction(() => /yourself inactive/.test(document.getElementById('msg-rperson').textContent));
   await page.click('#rperson-back');
+  // A person in a retired family keeps it (PR #17 review), and a cancelled edit leaves no "Saved." behind.
+  await page.click('#roster-list .prow:has-text("Quinn Q.")');
+  await page.waitForSelector('#view-rperson:not([hidden])');
+  check(await page.inputValue('#rp-family') === 'fam-3', 'roster: a retired family was blanked');
+  check(/Current family \(inactive\)/.test(await page.textContent('#rp-family')), 'roster: retired family not labeled');
+  await page.fill('#rp-email', 'quinn2@example.com');
+  await page.click('#form-rperson button[type=submit]');
+  await page.waitForSelector('#view-roster:not([hidden])');
+  check(/Saved\. Quinn/.test(await page.textContent('#msg-roster')), 'roster: saving a person in a retired family failed');
+  await page.click('#roster-list .prow:has-text("Quinn Q.")');
+  await page.click('#rperson-back');
+  check((await page.textContent('#msg-roster')) === '', 'roster: a cancelled edit left the Saved message');
+  // Making a student inactive takes them off "who's recruiting" right away.
+  await page.click('#roster-list .prow:has-text("Sky E.")');
+  await page.click('#rp-status label.chip:has-text("Inactive")');
+  await page.click('#form-rperson button[type=submit]');
+  await page.waitForSelector('#view-roster:not([hidden])');
+  await page.click('#roster-back');
+  await page.waitForSelector('#view-welcome:not([hidden])');
+  await page.click('#change-person');
+  await page.waitForSelector('#view-picker:not([hidden])');
+  check(await page.locator('.person:has-text("Sky")').count() === 0, 'roster: an inactive student is still in the picker');
+  await page.click('.person >> nth=0');
+  await page.waitForSelector('#view-welcome:not([hidden])');
+  await page.click('#go-roster');
+  await page.waitForSelector('#view-roster:not([hidden])');
   // Deactivating someone moves them to Inactive.
   await page.click('#roster-list .prow:has-text("Pat E.")');
   await page.click('#rp-status label.chip:has-text("Inactive")');
   await page.click('#form-rperson button[type=submit]');
   await page.waitForSelector('#view-roster:not([hidden])');
-  check(/Inactive \(2\)/.test(await page.textContent('#roster-list')), 'roster: deactivated person not moved to Inactive');
+  check(/Inactive \(3\)/.test(await page.textContent('#roster-list')), 'roster: deactivated person not moved to Inactive');
   // Back never reopens a person form; sign-out wipes the roster.
   await page.goBack();
   await page.waitForTimeout(300);
@@ -576,6 +602,8 @@ async function signIn(page, email) {
   await page.waitForSelector('#view-welcome:not([hidden])');
   await page.click('#sign-out');
   check((await page.textContent('#roster-list')) === '' && (await page.inputValue('#rp-email')) === '', 'sign-out left the roster in the page');
+  check((await page.textContent('#h-rperson')) === 'Add a person' && await page.locator('#rp-role input, #rp-status input').count() === 0,
+    'sign-out left the last person\u2019s name or role in the page');
   await page.goBack();
   await page.waitForTimeout(300);
   check(await page.isHidden('#view-roster'), 'Back after sign-out reopened the roster');
