@@ -114,7 +114,7 @@ const FAKE_SERVER = `
         // A <form> whose inputs override its properties (must not freeze the page) and indented, multi-line HTML.
         '<input name="nextSibling" form="f"><form id="f"><p>FORM-TEXT</p></form>' +
         '<ul>\\n  <li>Alpha</li>\\n  <li>Beta</li>\\n</ul><b>Note:</b><p>Call\\n    them.</p>' +
-        '<ul><li><p>Loose one</p></li><li><p>Loose two</p></li></ul>', sort: '3', active: 'TRUE' }]), []) };
+        '<ul><li><p>Loose one</p></li><li><p>Loose two</p></li></ul><ul><li></li><li>After empty</li></ul><ul><li></li></ul><p>Then text</p><ul><li>Note \u2022 <p>Own line</p></li></ul>', sort: '3', active: 'TRUE' }]), []) };
     },
     publicStats: stats,
     hubData: function (token, actorId) {

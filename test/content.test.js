@@ -107,6 +107,7 @@ test('GuideLibrary: only the allowed tags, https links, and no unfilled sample-p
     }
     for (const m of s.html.matchAll(/href="([^"]*)"/g)) assert.match(m[1], /^https:\/\//, `${s.id}: ${m[1]}`);
     assert.doesNotMatch(s.html, /\[(Location|Dates|link)\]/, s.id);
+    assert.doesNotMatch(s.html, /docs\.google\.com\/document\//, `${s.id}: unreviewed Google Doc link`);
     assert.doesNotMatch(s.html, /\(\d{3}\)\s*\d{3}-\d{4}|\b\d{3}-\d{3}-\d{4}\b/, `${s.id}: phone number`);
     assert.doesNotMatch(s.html, /@(?!ncfca\.org)[a-z0-9-]+\.[a-z]/i, `${s.id}: personal email`);
   }

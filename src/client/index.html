@@ -969,8 +969,8 @@
     var BLOCKS = ['P', 'UL', 'OL', 'LI', 'H4'];
     function plainText(box) {
       var out = '';
-      // A bullet just written counts as the start of a line, so <li><p>text</p></li> stays "\u2022 text".
-      var newLine = function () { if (out && !/(\n|\u2022 )[ \t]*$/.test(out)) out += '\n'; };
+      var newLine = function () { if (out && !/\n[ \t]*$/.test(out)) out += '\n'; };
+      var bulletEnd = -1; // where the last bullet ended, to tell when nothing has followed it yet
       (function walk(node, flowing) {
         for (var n = node.firstChild; n; n = n.nextSibling) {
           if (n.nodeType === 3) {
@@ -987,8 +987,11 @@
             continue;
           }
           var block = BLOCKS.indexOf(tag) >= 0;
-          if (block) newLine();
-          if (tag === 'LI') out += '\u2022 ';
+          // A paragraph or heading that starts a list item stays on the bullet's line, so <li><p>text</p></li> copies
+          // as "\u2022 text" the way it shows. Empty items and nested lists still get their own lines.
+          var startsItem = node.tagName === 'LI' && (tag === 'P' || tag === 'H4') && !out.slice(bulletEnd).trim();
+          if (block && !startsItem) newLine();
+          if (tag === 'LI') { out += '\u2022 '; bulletEnd = out.length; }
           walk(n, flowing || block);
           if (block) newLine();
           if (tag === 'P' && node.tagName !== 'LI') out += '\n'; // a blank line between paragraphs, not inside a list item

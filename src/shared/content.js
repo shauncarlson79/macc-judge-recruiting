@@ -18,7 +18,10 @@ var Content = (function () {
   var MAX = { title: 200, subject: 300, html: 20000, url: 500 };
 
   /** The club's starter rows (src/shared/guide-library.js). Looked up when needed, so file load order doesn't matter. */
-  function library() { return typeof GuideLibrary !== 'undefined' ? GuideLibrary : require('./guide-library.js'); }
+  function library() {
+    if (typeof GuideLibrary !== 'undefined') return GuideLibrary;
+    return typeof require === 'function' ? require('./guide-library.js') : { scripts: [], resources: [] }; // never crash
+  }
 
   function text(v) { return String(v == null ? '' : v).trim(); }
 

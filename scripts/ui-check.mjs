@@ -479,6 +479,8 @@ async function signIn(page, email) {
   check(!/FORM-TEXT/.test(await page.textContent('#guide-body')) && !/FORM-TEXT/.test(copied), 'guide: a form was not dropped');
   check(/\u2022 Alpha\n\u2022 Beta\nNote:\nCall them\./.test(copied), `guide: indented HTML copied differently from the screen ${JSON.stringify(copied)}`);
   check(/\u2022 Loose one\n\u2022 Loose two/.test(copied), `guide: a list with paragraphs copied bullets on their own line ${JSON.stringify(copied)}`);
+  check(/\u2022\n\u2022 After empty\n\u2022\nThen text/.test(copied), `guide: empty bullets ran into the next line ${JSON.stringify(copied)}`);
+  check(/\u2022 Note \u2022\nOwn line/.test(copied), `guide: a typed bullet hid a line break ${JSON.stringify(copied)}`);
   // When copying is blocked, the help shows right under the button, with the link to press and hold.
   await page.evaluate(() => {
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: () => Promise.reject(new Error('blocked')) } });

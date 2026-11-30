@@ -6,6 +6,7 @@
  * and "Judge Invitation Videos"), with only these changes, approved by the Owner:
  * - the sample post's [Location] [Dates] and [link] are filled in for Moorhead;
  * - http://ncfca.org/judge links use https; Facebook and Instagram links show as words only (not allowed hosts).
+ * - the tips' link to an unreviewed Google Doc shows as words only, pointing to the Videos section.
  * No personal contact details. To change a script, add rows to the sheet instead of editing this file.
  */
 var GuideLibrary = (function () {
@@ -217,8 +218,7 @@ var GuideLibrary = (function () {
       "<ul><li>Keep it short, friendly, and authentic.</li><li>Include the following information:<ul><li>tournament " +
       "name</li><li>dates</li><li>location</li><li>registration link</li></ul></li><li>Mention <b>“no experience " +
       "needed”</b> and <b>“training provided.”</b><ul><li>Add the <a href=\"https://youtu.be/ocRlhRJk9i0\">Judge " +
-      "Experience Preview</a> link if able.</li></ul></li><li>Share a graphic, photo and/or <a " +
-      "href=\"https://docs.google.com/document/d/1vpsOj2L5FfzJEMN9w7wGVW5P0KbWiTE0q2XusZmqn9w/edit?tab=t.0#heading=h.nlro0n44c4vo\">video</a><ul><li>Check " +
+      "Experience Preview</a> link if able.</li></ul></li><li>Share a graphic, photo and/or video (see Videos below)<ul><li>Check " +
       "out NCFCA social media for posts to share: Facebook, Instagram</li></ul></li><li>Encourage family and friends " +
       "to tag someone or share.</li></ul>"),
     row("sl-social-sample", "social", "Social media: sample post (Moorhead)", "",
