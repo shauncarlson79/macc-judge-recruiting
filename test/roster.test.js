@@ -181,3 +181,40 @@ test('Roster.validatePerson: trimmed ids, a kept inactive state, a retired famil
   const noEmail = ROWS.concat([{ id: 'r-ad3', email: '', first_name: 'Cy', last_initial: 'C', role: 'admin', family_id: '', active: 'TRUE' }]);
   assert.match(Roster.validatePerson({ ...me, active: false }, noEmail, FAMS, 'r-ad3').message, /at least one active admin/);
 });
+
+// PR #16 follow-up review fixes.
+test('revokeSessions: saves the expired rows before dropping cached copies', () => {
+  const env = setupEnv();
+  env.signIn('parent@example.com');
+  const admin = env.signIn('admin@example.com');
+  const realCache = env.context.CacheService.getScriptCache;
+  env.context.CacheService.getScriptCache = () => {
+    const c = realCache();
+    return { ...c, remove: (k) => { if (/^sess:/.test(k)) env.events.push('remove'); c.remove(k); } };
+  };
+  env.events.length = 0;
+  const pat = { id: 'r-pa', first_name: 'Pat', last_initial: 'E', email: 'pat.new@example.com', role: 'parent', family_id: 'fam-a' };
+  assert.equal(env.context.rosterSave(admin, pat).ok, true);
+  const first = env.events.indexOf('remove');
+  assert.ok(first > 0 && env.events[first - 1] === 'flush', `order: ${env.events.join(',')}`);
+});
+
+test('rosterSave: a sign-in ended while waiting for the lock can\u2019t save', () => {
+  const env = setupEnv();
+  const admin = env.signIn('admin@example.com');
+  const stale = env.context.Auth.session(admin);
+  env.context.Db.update('Sessions', 'token_hash', env.context.Auth.sha256Hex(admin), { expires_at: '2026-01-01T00:00:00.000Z' });
+  env.context.Auth.session = () => stale;
+  assert.equal(env.context.rosterSave(admin, NEW).signedIn, false);
+  assert.equal(env.context.Db.readTable('Roster').length, 4);
+});
+
+test('rosterSave: an email that differs only in capitals isn\u2019t a change that signs someone out', () => {
+  const env = setupEnv();
+  env.context.Db.update('Roster', 'id', 'r-pa', { email: 'Parent@Example.com' });
+  const parent = env.signIn('parent@example.com');
+  const admin = env.signIn('admin@example.com');
+  const pat = { id: 'r-pa', first_name: 'Patricia', last_initial: 'E', email: 'parent@example.com', role: 'parent', family_id: 'fam-a' };
+  assert.equal(env.context.rosterSave(admin, pat).ok, true);
+  assert.equal(env.context.whoAmI(parent).ok, true);
+});
