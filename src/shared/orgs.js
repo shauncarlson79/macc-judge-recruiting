@@ -94,12 +94,12 @@ var Orgs = (function () {
     return Boolean(fam) && fam === trimmed(other.family_id);
   }
 
-  /** May this signed-in member change the organization? Admins always; otherwise anyone in the claimed student's family. */
+  /** May this signed-in member change the organization? Only once it's claimed: admins, or anyone in the student's family. */
   function canEdit(me, roster, org) {
     if (!A.isValidMember(me) || !org) return false;
-    if (me.role === 'admin') return true;
     var claimed = trimmed(org.claimed_by_id);
-    return Boolean(claimed) && sameFamily(me, rowById(roster, claimed));
+    if (!claimed) return false;
+    return me.role === 'admin' || sameFamily(me, rowById(roster, claimed));
   }
 
   /** The stored status, trimmed, if it's a known one; otherwise what the claim implies. */
@@ -143,7 +143,7 @@ var Orgs = (function () {
         id: id, name: text(o.name), category_id: String(o.category_id || '').trim(), public_contact: text(o.public_contact),
         status_id: status, claimed_by_id: claimed, claimed_for: claimed ? personName(roster, claimed) : '', can_edit: mine
       };
-      if (mine) {
+      if (mine || admin) { // admins also see history on organizations that are open again
         view.notes = text(o.notes);
         view.contacts = (byOrg[id] || []).sort(newestFirst).map(function (c) {
           return { method_id: c.method_id, contact_date: c.contact_date, outcome: c.outcome };
