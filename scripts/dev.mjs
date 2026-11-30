@@ -38,6 +38,15 @@ const FAKE_SERVER = `
     { id: 'p9', email: 'quinn@example.com', first_name: 'Quinn', last_initial: 'Q', role: 'parent', family_id: 'fam-3', is_student: 'FALSE', active: 'TRUE' }
   ];
   var rosterFamilies = [{ id: 'fam-1', name: 'Evans', active: 'TRUE' }, { id: 'fam-2', name: 'Smith', active: 'TRUE' }, { id: 'fam-3', name: 'Old', active: 'FALSE' }];
+  // The admin may act for every active student, as on the server (Access.actorsFor); kept in step with roster saves.
+  function syncAdminPeople() {
+    var pub = function (r) { return { id: r.id, first_name: r.first_name, last_initial: r.last_initial, role: r.role }; };
+    var list = [adminPeople[0]].concat(rosterRows.filter(function (r) {
+      return r.active === 'TRUE' && r.is_student === 'TRUE' && r.role === 'student';
+    }).map(pub));
+    adminPeople.length = 0;
+    list.forEach(function (p) { adminPeople.push(p); });
+  }
   function rosterView() {
     return {
       ok: true, me: signedInAs[0].id, roles: Roster.ROLES,
@@ -148,6 +157,7 @@ const FAKE_SERVER = `
         c.value.id = id;
         rosterRows.push(c.value);
       }
+      syncAdminPeople();
       var out = rosterView();
       out.saved = id;
       return out;

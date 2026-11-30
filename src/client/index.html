@@ -1189,10 +1189,13 @@
     // The roster just loaded or saved is the newest word on who an admin may recruit as: the admin plus every active
     // student (as Access.actorsFor does). A student made inactive stops being selectable, and new students appear.
     function syncActors(r) {
-      var meRow = r.people.filter(function (p) { return p.id === String(state.me.id).trim(); })[0];
+      var meId = String(state.me.id).trim();
+      var meRow = r.people.filter(function (p) { return p.id === meId; })[0];
       if (meRow) { state.me.first_name = meRow.first_name; state.me.last_initial = meRow.last_initial; }
       var pub = function (p) { return { id: p.id, first_name: p.first_name, last_initial: p.last_initial, role: p.role }; };
-      state.actors = [pub(state.me)].concat(r.people.filter(function (p) { return p.active && p.is_student && p.id !== state.me.id; }).map(pub));
+      // Only people the server would let the admin act for: active students with a known role (Access.isValidMember).
+      var students = r.people.filter(function (p) { return p.active && p.is_student && r.roles.indexOf(p.role) >= 0 && p.id !== meId; });
+      state.actors = [pub(state.me)].concat(students.map(pub));
       if (!currentActor()) {
         store.set(ACTOR_KEY, state.actors[0].id);
         state.hub = null;
@@ -1262,6 +1265,7 @@
       };
       if (fam === NEW_FAMILY && !person.new_family) { say('msg-rperson', 'Type the new family\u2019s name.', 'error'); $('rp-new').focus(); return; }
       // The server checks everything again (src/shared/roster.js) and answers with the updated roster.
+      say('msg-rperson', ''); // so a repeated refusal is shown (and announced) fresh
       call('rperson', 'rosterSave', [store.get(TOKEN_KEY), person], function (r) {
         if (authFailed(r)) return;
         if (!r.ok) { say('msg-rperson', r.message || 'That didn\u2019t save. Please try again.', 'error'); return; }

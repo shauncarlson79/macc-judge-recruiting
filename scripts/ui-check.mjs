@@ -586,6 +586,25 @@ async function signIn(page, email) {
   check(await page.locator('.person:has-text("Sky")').count() === 0, 'roster: an inactive student is still in the picker');
   await page.click('.person >> nth=0');
   await page.waitForSelector('#view-welcome:not([hidden])');
+  // A student added on the roster can be picked and recruited as right away.
+  await page.click('#go-roster');
+  await page.waitForSelector('#view-roster:not([hidden])');
+  await page.click('#roster-add');
+  await page.fill('#rp-first', 'Lee');
+  await page.fill('#rp-initial', 'E');
+  await page.click('#rp-role label.chip:has-text("Student")');
+  await page.selectOption('#rp-family', 'fam-1');
+  await page.click('#form-rperson button[type=submit]');
+  await page.waitForSelector('#view-roster:not([hidden])');
+  await page.click('#roster-back');
+  await page.waitForSelector('#view-welcome:not([hidden])');
+  await page.click('#change-person');
+  await page.click('.person:has-text("Lee")');
+  await page.waitForSelector('#hub:not([hidden])');
+  check(/Lee E\./.test(await page.textContent('#recruiting-as')) && !/can.t log/.test(await page.textContent('#msg-welcome')), 'roster: a new student could not be recruited as');
+  await page.click('#change-person');
+  await page.click('.person >> nth=0');
+  await page.waitForSelector('#view-welcome:not([hidden])');
   await page.click('#go-roster');
   await page.waitForSelector('#view-roster:not([hidden])');
   // Deactivating someone moves them to Inactive.
