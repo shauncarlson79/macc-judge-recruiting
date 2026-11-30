@@ -456,13 +456,13 @@ async function signIn(page, email) {
   await page.waitForSelector('#view-welcome:not([hidden])');
   await page.click('#go-guide');
   await page.waitForSelector('#view-guide:not([hidden])');
-  check(await page.locator('#guide-body details').count() === 3, 'guide: wrong number of scripts');
+  check(await page.locator('#guide-body details').count() === 16, 'guide: wrong number of scripts');
   check(/Text and phone scripts/.test(await page.textContent('#guide-body')), 'guide: scripts heading missing');
   await page.click('#guide-body summary:has-text("Text Message Template")');
   check(/Salem Church/.test(await page.textContent('#guide-body details[open]')), 'guide: script text missing');
   await page.click('#guide-body summary:has-text("Sample email")');
   check(/Subject: Will you judge\?/.test(await page.textContent('#guide-body')), 'guide: email subject missing');
-  check(await page.locator('#guide-body button:has-text("Copy subject")').count() === 1, 'guide: no Copy subject button');
+  check(await page.locator('#guide-body button:has-text("Copy subject")').count() === 4, 'guide: no Copy subject button');
   check(await page.locator('#guide-body img, #guide-body script, #guide-body a[href^="javascript"]').count() === 0, 'guide: unsafe markup kept');
   check(await page.evaluate(() => window.__guideXss) === undefined, 'guide: unsafe markup ran');
   check(!/SVG-STYLE-TEXT/.test(await page.textContent('#guide-body')), 'guide: text inside svg was shown');
@@ -470,7 +470,7 @@ async function signIn(page, email) {
   await page.evaluate(() => {
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: (v) => { window.copied = v; return Promise.resolve(); } } });
   });
-  await page.click('#guide-body button:has-text("Copy email") >> nth=-1');
+  await page.click('#guide-body details:has(summary:has-text("Sample email")) button:has-text("Copy email")');
   const copied = await page.evaluate(() => window.copied);
   check(/Hello friend/.test(copied) && !/guideXss|javascript|SVG-STYLE/.test(copied), `guide: copied unsafe text ${JSON.stringify(copied)}`);
   check(/Sign up \(https:\/\/ncfca\.org\/judge\) &#39;/.test(copied) && !/WRONG|HIDDEN-SVG/.test(copied) && /Part 1\n\nPart 2/.test(copied),
@@ -478,6 +478,9 @@ async function signIn(page, email) {
   check(await page.locator('#guide-body a[href="https://ncfca.org/judge"]:has-text("Sign up")').count() === 1, 'guide: a link with spaces around it was not kept');
   check(!/FORM-TEXT/.test(await page.textContent('#guide-body')) && !/FORM-TEXT/.test(copied), 'guide: a form was not dropped');
   check(/\u2022 Alpha\n\u2022 Beta\nNote:\nCall them\./.test(copied), `guide: indented HTML copied differently from the screen ${JSON.stringify(copied)}`);
+  check(/\u2022 Loose one\n\u2022 Loose two/.test(copied), `guide: a list with paragraphs copied bullets on their own line ${JSON.stringify(copied)}`);
+  check(/\u2022\n\u2022 After empty\n\u2022\nThen text/.test(copied), `guide: empty bullets ran into the next line ${JSON.stringify(copied)}`);
+  check(/\u2022 Note \u2022\nOwn line/.test(copied), `guide: a typed bullet hid a line break ${JSON.stringify(copied)}`);
   // When copying is blocked, the help shows right under the button, with the link to press and hold.
   await page.evaluate(() => {
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: () => Promise.reject(new Error('blocked')) } });

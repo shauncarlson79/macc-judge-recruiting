@@ -970,6 +970,7 @@
     function plainText(box) {
       var out = '';
       var newLine = function () { if (out && !/\n[ \t]*$/.test(out)) out += '\n'; };
+      var bulletEnd = -1; // where the last bullet ended, to tell when nothing has followed it yet
       (function walk(node, flowing) {
         for (var n = node.firstChild; n; n = n.nextSibling) {
           if (n.nodeType === 3) {
@@ -986,11 +987,14 @@
             continue;
           }
           var block = BLOCKS.indexOf(tag) >= 0;
-          if (block) newLine();
-          if (tag === 'LI') out += '\u2022 ';
+          // A paragraph or heading that starts a list item stays on the bullet's line, so <li><p>text</p></li> copies
+          // as "\u2022 text" the way it shows. Empty items and nested lists still get their own lines.
+          var startsItem = node.tagName === 'LI' && (tag === 'P' || tag === 'H4') && !out.slice(bulletEnd).trim();
+          if (block && !startsItem) newLine();
+          if (tag === 'LI') { out += '\u2022 '; bulletEnd = out.length; }
           walk(n, flowing || block);
           if (block) newLine();
-          if (tag === 'P') out += '\n'; // a blank line between paragraphs, as in an email
+          if (tag === 'P' && node.tagName !== 'LI') out += '\n'; // a blank line between paragraphs, not inside a list item
         }
       })(box, false);
       return out.replace(/ {2,}/g, ' ').replace(/ *\n */g, '\n').replace(/\n{3,}/g, '\n\n').trim();

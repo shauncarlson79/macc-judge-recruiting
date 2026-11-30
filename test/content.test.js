@@ -9,7 +9,8 @@ const plain = (x) => JSON.parse(JSON.stringify(x));
 
 test('Content.guide: empty tabs fall back to the starter rows', () => {
   const g = Content.guide([], []);
-  assert.deepEqual(g.scripts.map((s) => s.id), ['sl-text-invite', 'sl-text-follow-up']);
+  assert.equal(g.scripts.length, 15);
+  assert.equal(g.scripts[0].id, 'sl-text-invite');
   assert.ok(g.resources.length >= 8);
   assert.ok(g.resources.every((r) => /^https:\/\//.test(r.url)));
 });
@@ -84,4 +85,39 @@ test('memberContent: rows an admin adds to the sheet are served, and only the Gu
   const r = plain(env.context.memberContent(token));
   assert.deepEqual(r.guide.scripts.map((s) => s.id), ['sl-1']);
   assert.ok(!read.includes('Invites') && !read.includes('Contacts'), `read ${read.join(', ')}`);
+});
+
+// Phase 1e-2: the club's library (src/shared/guide-library.js), copied from the 2027 Moorhead docs.
+const GuideLibrary = require('../src/shared/guide-library.js');
+
+test('GuideLibrary: every row is usable, so none is silently dropped from the Guide', () => {
+  const g = Content.guide([], []);
+  assert.equal(g.scripts.length, GuideLibrary.scripts.length);
+  assert.equal(g.resources.length, GuideLibrary.resources.length);
+  assert.equal(new Set(GuideLibrary.scripts.map((s) => s.id)).size, GuideLibrary.scripts.length);
+  assert.equal(new Set(GuideLibrary.resources.map((r) => r.id)).size, GuideLibrary.resources.length);
+  for (const k of Content.KINDS) assert.ok(g.scripts.some((s) => s.kind === k), `no ${k} rows`);
+  for (const c of Content.CATEGORIES) assert.ok(g.resources.some((r) => r.category === c), `no ${c} rows`);
+});
+
+test('GuideLibrary: only the allowed tags, https links, and no unfilled sample-post placeholders', () => {
+  for (const s of GuideLibrary.scripts) {
+    for (const m of s.html.matchAll(/<\/?([a-z0-9]+)/gi)) {
+      assert.ok(['p', 'br', 'b', 'i', 'u', 'ul', 'li', 'h4', 'a'].includes(m[1].toLowerCase()), `${s.id}: <${m[1]}>`);
+    }
+    for (const m of s.html.matchAll(/href="([^"]*)"/g)) assert.match(m[1], /^https:\/\//, `${s.id}: ${m[1]}`);
+    assert.doesNotMatch(s.html, /\[(Location|Dates|link)\]/, s.id);
+    assert.doesNotMatch(s.html, /docs\.google\.com\/document\//, `${s.id}: unreviewed Google Doc link`);
+    assert.doesNotMatch(s.html, /\(\d{3}\)\s*\d{3}-\d{4}|\b\d{3}-\d{3}-\d{4}\b/, `${s.id}: phone number`);
+    assert.doesNotMatch(s.html, /@(?!ncfca\.org)[a-z0-9-]+\.[a-z]/i, `${s.id}: personal email`);
+  }
+});
+
+test('GuideLibrary: subjects and key lines match the club docs exactly', () => {
+  const by = Object.fromEntries(GuideLibrary.scripts.map((s) => [s.id, s]));
+  assert.equal(by['sl-email-individual'].subject, 'Volunteer Opportunity  - NCFCA Moorhead Qualifier at Salem Church, January 28 - 30, 2027');
+  assert.equal(by['sl-email-financial'].subject, 'Volunteer Opportunity – NCFCA Moorhead Qualifier at Salem Church on January 28 - 30, 2027');
+  assert.match(by['sl-text-invite'].html, /^<p>Hello! Our family is participating in a speech and debate competition in Moorhead at Salem Church/);
+  assert.match(by['sl-social-sample'].html, /coming to Moorhead, MN on January 28-30, 2027, and we need community judges!/);
+  assert.match(by['sl-prayer'].html, /Colossians 4:3-4 NIV/);
 });
