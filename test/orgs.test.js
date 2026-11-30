@@ -36,6 +36,7 @@ test('Orgs.validateNew: cleans good input and refuses bad input', () => {
 
 // Server calls, against the in-memory fake.
 const ROSTER = [
+  { id: 'r-s2', email: '', first_name: 'Sky', last_initial: 'E', role: 'student', family_id: 'fam-a', is_student: 'TRUE', active: 'TRUE' },
   { id: 'r-admin', email: 'admin@example.com', first_name: 'Alex', last_initial: 'A', role: 'admin', family_id: '', is_student: 'FALSE', active: 'TRUE' },
   { id: 'r-pa', email: 'parent@example.com', first_name: 'Pat', last_initial: 'E', role: 'parent', family_id: 'fam-a', is_student: 'FALSE', active: 'TRUE' },
   { id: 'r-s1', email: '', first_name: 'Sam', last_initial: 'E', role: 'student', family_id: 'fam-a', is_student: 'TRUE', active: 'TRUE' },
@@ -85,7 +86,7 @@ test('orgSave add: a duplicate name is caught, and only for a student you may ac
   const dup = plain(env.context.orgSave(robin, 'r-s3', { action: 'add', org: { ...NEW, name: 'The Grace Bible' } }));
   assert.equal(dup.ok, false);
   assert.equal(dup.duplicate.claimed, true);
-  assert.match(env.context.orgSave(parent, 'r-s3', { action: 'add', org: NEW }).message, /can.t claim/);
+  assert.match(env.context.orgSave(parent, 'r-s3', { action: 'add', org: NEW }).message, /claimed for a student/);
   assert.equal(env.context.Db.readTable('Organizations').length, 1);
 });
 
@@ -126,4 +127,94 @@ test('orgSave: bad changes are refused and write nothing', () => {
   assert.match(env.context.orgSave(parent, 'r-s1', { action: 'contact', org_id: id, contact: { method_id: 'cm-nope', contact_date: '2026-11-30' } }).message, /followed up/);
   assert.equal(env.context.Db.readTable('AuditLog').length, before);
   assert.equal(env.context.Db.readTable('OrgContacts').length, 0);
+});
+
+// PR #18 review fixes.
+const methodId = (env) => env.context.Db.readTable('ContactMethods')[0].id;
+
+test('orgSave: history stays with the family; release clears notes; each family sees only its own contacts', () => {
+  const env = setupEnv();
+  const parent = env.signIn('parent@example.com');
+  const id = env.context.orgSave(parent, 'r-s1', { action: 'add', org: NEW }).saved;
+  env.context.orgSave(parent, 'r-s1', { action: 'contact', org_id: id, contact: { method_id: methodId(env), contact_date: '2026-11-29', outcome: 'Evans call' } });
+  env.context.orgSave(parent, 'r-s1', { action: 'release', org_id: id });
+  assert.equal(env.context.Db.readTable('Organizations')[0].notes, '');
+  const robin = env.signIn('robin@example.com');
+  const claimed = plain(env.context.orgSave(robin, 'r-s3', { action: 'claim', org_id: id })).orgs[0];
+  assert.equal(claimed.notes, '');
+  assert.deepEqual(claimed.contacts, []);
+  const admin = plain(env.context.orgData(env.signIn('admin@example.com'))).orgs[0];
+  assert.equal(admin.contacts[0].outcome, 'Evans call'); // admins see every family's contacts
+  // Reassigning to another family clears notes too.
+  env.context.orgSave(robin, 'r-s3', { action: 'notes', org_id: id, notes: 'Smith notes' });
+  env.context.orgSave(env.signIn('admin@example.com'), 'r-admin', { action: 'reassign', org_id: id, to_id: 'r-s1' });
+  assert.equal(env.context.Db.readTable('Organizations')[0].notes, '');
+});
+
+test('orgSave: claims go only to students; anyone in the student\u2019s family may edit', () => {
+  const env = setupEnv();
+  const parent = env.signIn('parent@example.com');
+  assert.match(env.context.orgSave(parent, 'r-pa', { action: 'add', org: NEW }).message, /claimed for a student/);
+  const id = env.context.orgSave(parent, 'r-s1', { action: 'add', org: NEW }).saved;
+  // Sky (Sam's sibling, no email) is reached through the parent; the family view treats siblings alike.
+  const fakeSky = { id: 'r-s2', role: 'student', family_id: 'fam-a', is_student: 'TRUE', active: 'TRUE' };
+  const Orgs = env.context.Orgs;
+  assert.equal(Orgs.canEdit(fakeSky, env.context.Db.readTable('Roster'), env.context.Db.readTable('Organizations')[0]), true);
+  const admin = env.signIn('admin@example.com');
+  assert.match(env.context.orgSave(admin, 'r-admin', { action: 'reassign', org_id: id, to_id: 'r-admin' }).message, /Pick a student/);
+});
+
+test('orgSave: an unclaimed organization must be claimed first, and a claim never overwrites a decision', () => {
+  const env = setupEnv();
+  const parent = env.signIn('parent@example.com');
+  const id = env.context.orgSave(parent, 'r-s1', { action: 'add', org: NEW }).saved;
+  env.context.orgSave(parent, 'r-s1', { action: 'release', org_id: id });
+  const admin = env.signIn('admin@example.com');
+  assert.match(env.context.orgSave(admin, 'r-admin', { action: 'status', org_id: id, status_id: 'declined' }).message, /Claim it first/);
+  env.context.Db.update('Organizations', 'id', id, { status_id: 'declined' }); // as if typed into the sheet
+  assert.match(env.context.orgSave(env.signIn('robin@example.com'), 'r-s3', { action: 'claim', org_id: id }).message, /already claimed/);
+});
+
+test('orgSave: the contact row is written only after the organization updates', () => {
+  const env = setupEnv();
+  const parent = env.signIn('parent@example.com');
+  const id = env.context.orgSave(parent, 'r-s1', { action: 'add', org: NEW }).saved;
+  const real = env.context.Db.update;
+  env.context.Db.update = (name, ...rest) => (name === 'Organizations' ? false : real(name, ...rest));
+  const r = env.context.orgSave(parent, 'r-s1', { action: 'contact', org_id: id, contact: { method_id: methodId(env), contact_date: '2026-11-29' } });
+  assert.equal(r.ok, false);
+  assert.equal(env.context.Db.readTable('OrgContacts').length, 0);
+});
+
+test('orgSave: someone made inactive or signed out while waiting for the lock can\u2019t save', () => {
+  const env = setupEnv();
+  const parent = env.signIn('parent@example.com');
+  const stale = env.context.Auth.session(parent);
+  env.context.Db.update('Roster', 'id', 'r-pa', { active: 'FALSE' });
+  env.context.Auth.session = () => stale;
+  assert.equal(env.context.orgSave(parent, 'r-s1', { action: 'add', org: NEW }).signedIn, false);
+  env.context.Db.update('Roster', 'id', 'r-pa', { active: 'TRUE' });
+  env.context.Db.update('Sessions', 'token_hash', env.context.Auth.sha256Hex(parent), { expires_at: '2026-01-01T00:00:00.000Z' });
+  assert.equal(env.context.orgSave(parent, 'r-s1', { action: 'add', org: NEW }).signedIn, false);
+  assert.equal(env.context.Db.readTable('Organizations').length, 0);
+});
+
+test('Orgs.list and orgSave: stable order, and stray spaces in ids and statuses still match', () => {
+  const orgs = [{ id: 'b', name: 'Same' }, { id: 'a', name: 'same' }, { id: 'c', name: 'Alpha', status_id: ' sharing ', claimed_by_id: ' r-s1 ' }];
+  const roster = [{ id: 'r-s1', first_name: 'Sam', last_initial: 'E', role: 'student', family_id: 'fam-a', is_student: 'TRUE', active: 'TRUE' }];
+  const contacts = [
+    { org_id: 'c', contact_date: '2026-11-29', created_at: '2026-11-29T10:00:00Z', outcome: 'first', entered_by_id: 'r-s1' },
+    { org_id: 'c', contact_date: '2026-11-29', created_at: '2026-11-29T15:00:00Z', outcome: 'second', entered_by_id: 'r-s1' },
+  ];
+  const view = Orgs.list(orgs, contacts, roster[0], roster);
+  assert.deepEqual(view.map((o) => o.id), ['c', 'a', 'b']);
+  assert.equal(view[0].status_id, 'sharing');
+  assert.equal(view[0].claimed_for, 'Sam E.');
+  assert.deepEqual(view[0].contacts.map((c) => c.outcome), ['second', 'first']); // same day: newest first
+  const env = setupEnv();
+  const parent = env.signIn('parent@example.com');
+  const id = env.context.orgSave(parent, 'r-s1', { action: 'add', org: NEW }).saved;
+  const m = env.context.Db.readTable('ContactMethods')[0];
+  env.context.Db.update('ContactMethods', 'id', m.id, { id: ' ' + m.id + ' ' });
+  assert.equal(env.context.orgSave(parent, 'r-s1', { action: 'contact', org_id: id, contact: { method_id: m.id, contact_date: '2026-11-29' } }).ok, true);
 });
