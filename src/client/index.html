@@ -550,7 +550,9 @@
 
     // Numbers from the server or this device's saved copy; anything not shaped like publicStats is refused.
     function validStats(s) {
+      var isDate = function (d) { return typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d); };
       return Boolean(s && s.ok && typeof s.slots === 'number' && s.need > 0 && s.target > 0 && s.chart &&
+        isDate(s.today) && isDate(s.chart.start) && isDate(s.chart.end) &&
         Array.isArray(s.chart.points) && Array.isArray(s.chart.pace) && Array.isArray(s.milestones));
     }
 
@@ -616,6 +618,7 @@
         rows.appendChild(tr);
       });
       drawChart(s);
+      $('snap-date').min = s.chart.start; // also when the numbers arrive after the admin screen opened
       lastStats = s;
       return true;
     }
@@ -646,7 +649,8 @@
       if (!(total > 0)) return;
       var W = Math.max(280, box.clientWidth || 600);
       var H = 250, L = 38, R = 14, T = 30, B = 26;
-      var yMax = Math.ceil(Math.max(s.target, s.need, s.slots) * 1.05 / 50) * 50;
+      var peak = c.points.reduce(function (m, p) { return Math.max(m, p.slots); }, Math.max(s.target, s.need, s.slots));
+      var yMax = Math.ceil(peak * 1.05 / 50) * 50; // room for an earlier count higher than today's
       var step = yMax <= 600 ? 100 : Math.ceil(yMax / 500) * 100;
       var x = function (d) { return L + (W - L - R) * dayIndex(c.start, d) / total; };
       var y = function (v) { return T + (H - T - B) * (1 - v / yMax); };
@@ -764,7 +768,7 @@
       var unavailable = function () { if (!lastStats) $('meter-pct').textContent = 'Progress is unavailable right now.'; };
       google.script.run
         .withSuccessHandler(function (r) {
-          if (r && r.ok) { renderStats(r); store.set(STATS_KEY, JSON.stringify(r)); } else unavailable();
+          if (r && r.ok && renderStats(r)) store.set(STATS_KEY, JSON.stringify(r)); else unavailable();
         })
         .withFailureHandler(unavailable)
         .publicStats();

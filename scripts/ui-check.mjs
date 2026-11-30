@@ -209,6 +209,8 @@ async function signIn(page, email) {
   const t = await page.locator('#chart svg').boundingBox();
   await page.touchscreen.tap(t.x + t.width * 0.5, t.y + t.height * 0.5);
   check(!(await page.isHidden('#tip')), 'touch: tapping the chart did not show the readout');
+  await page.touchscreen.tap(t.x + t.width * 0.5, t.y - 40); // outside the chart
+  check(await page.isHidden('#tip'), 'touch: tapping outside the chart did not close the readout');
   check(await page.evaluate(() => getComputedStyle(document.querySelector('details summary')).display) === 'list-item',
     '"Show the numbers" lost its arrow');
   await ctx.close();
@@ -229,6 +231,9 @@ async function signIn(page, email) {
   await stale.goto(base);
   await stale.waitForFunction(() => /^\d/.test(document.getElementById('slots-now').textContent));
   check(errors.length === 0, `damaged saved copy caused errors ${JSON.stringify(errors)}`);
+  check(await stale.textContent('#slots-now') !== '5', 'damaged saved copy was shown');
+  check(await stale.evaluate(() => { try { return JSON.parse(localStorage.getItem('macc.stats')).chart.points.length > 0; } catch (e) { return false; } }),
+    'damaged saved copy was not replaced by fresh numbers');
   await stale.close();
 }
 {
