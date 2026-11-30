@@ -46,7 +46,7 @@ var Invites = (function () {
   /** Judge types marked counts_toward_goal = FALSE (current parents) are listed but left out of goal numbers. */
   function countsTowardGoal(row, types) {
     var t = row && typeof row.judge_type_id === 'string' ? types[row.judge_type_id] : null;
-    return !(t && String(t.counts_toward_goal).toUpperCase() === 'FALSE');
+    return !(t && String(t.counts_toward_goal).trim().toUpperCase() === 'FALSE');
   }
 
   function fail(message) { return { ok: false, message: message }; }
@@ -140,7 +140,9 @@ var Invites = (function () {
    * invites: Invites rows credited to the student; contacts: all Contacts rows; statuses: Statuses rows.
    */
   function hub(invites, contacts, statuses, goals, today, judgeTypes, timeZone) {
-    var types = index(judgeTypes);
+    // Every judge type, retired ones too, so retiring a type never changes how its old invites count.
+    var types = Object.create(null);
+    (judgeTypes || []).forEach(function (t) { if (t && t.id) types[String(t.id).trim()] = t; });
     var stageOf = Object.create(null);
     (statuses || []).forEach(function (s) { stageOf[s.id] = s.stage; });
     var lastContact = Object.create(null);

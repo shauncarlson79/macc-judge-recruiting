@@ -124,6 +124,7 @@ var InvitesApi = (function () {
     var g = gate(token, actorId);
     if (g.error) return g.error;
     if (typeof inviteId !== 'string' || !inviteId.trim()) return refuse('That invite wasn\u2019t found.');
+    var wanted = inviteId.trim();
     var c = change && typeof change === 'object' ? change : {};
     var cfg = Db.config().values;
     var lk = lookups();
@@ -138,22 +139,23 @@ var InvitesApi = (function () {
     }
     if (!status && !follow) return refuse('Nothing to save.');
     var done = Db.withLock(function () {
-      var row = Db.readTable('Invites').filter(function (r) { return r.id === inviteId; })[0];
+      // The first row whose trimmed id matches is the one Db.update changes, so check that same row.
+      var row = Db.readTable('Invites').filter(function (r) { return String(r.id).trim() === wanted; })[0];
       // Only an invite credited to this student; anything else looks the same as a missing one.
-      if (typeof inviteId !== 'string' || !row || row.credited_to_id !== actorId) return refuse('That invite wasn’t found.');
+      if (!row || row.credited_to_id !== actorId) return refuse('That invite wasn\u2019t found.');
       var now = new Date(authNow_()).toISOString();
       var patch = { updated_at: now };
       if (status) patch.status_id = status.id;
-      if (!Db.update('Invites', 'id', inviteId, patch)) return refuse('That invite wasn\u2019t found.');
+      if (!Db.update('Invites', 'id', wanted, patch)) return refuse('That invite wasn\u2019t found.');
       if (follow) {
         Db.append('Contacts', {
-          id: 'ct-' + Utilities.getUuid(), invite_id: inviteId, method_id: follow.value.method_id,
+          id: 'ct-' + Utilities.getUuid(), invite_id: wanted, method_id: follow.value.method_id,
           contact_date: follow.value.contact_date, outcome: follow.value.outcome, follow_up_date: '',
           entered_by_id: g.s.me.id, created_at: now
         });
       }
       Db.append('AuditLog', {
-        at: now, actor_id: g.s.me.id, action: 'invite_update', table: 'Invites', row_id: inviteId,
+        at: now, actor_id: g.s.me.id, action: 'invite_update', table: 'Invites', row_id: wanted,
         summary: [status ? 'Status ' + status.id : '', follow ? 'Follow-up ' + follow.value.method_id : ''].filter(String).join(', ')
       });
       return { ok: true };

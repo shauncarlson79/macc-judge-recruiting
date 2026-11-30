@@ -220,3 +220,21 @@ test('updateInvite: a blank invite id or a row that can no longer be updated is 
   assert.equal(env.context.Db.readTable('JudgeTypes').length > 0, true);
   assert.equal(h.lookups.judgeTypes.find((t) => t.id === 'jt-current-parent').counts_toward_goal, false);
 });
+
+// Review fixes (Gemini re-review 1 on PR #11)
+test('Invites.hub: retiring a judge type does not change how its old invites count', () => {
+  const retired = [row('jt-current-parent', { counts_toward_goal: ' FALSE ', active: 'FALSE' })];
+  const h = Invites.hub([{ id: 'i1', first_name: 'P', last_name: 'P', status_id: 'st-asked', judge_type_id: 'jt-current-parent' }], [], LOOKUPS.statuses, {}, '2026-11-30', retired);
+  assert.equal(h.counts.asks, 0);
+  assert.equal(h.counts.not_counted, 1);
+});
+
+test('updateInvite: checks the same row it updates when ids differ only by spaces', () => {
+  const env = setupEnv();
+  const { Db } = env.context;
+  Db.append('Invites', { id: 'inv-1', first_name: 'B', last_name: 'B', status_id: 'st-asked', credited_to_id: 'r-s3' });
+  Db.append('Invites', { id: ' inv-1 ', first_name: 'A', last_name: 'A', status_id: 'st-asked', credited_to_id: 'r-s1' });
+  const parent = env.signIn('parent@example.com');
+  assert.match(env.context.updateInvite(parent, 'r-s1', ' inv-1 ', { status_id: 'st-declined' }).message, /wasn.t found/);
+  assert.deepEqual(Db.readTable('Invites').map((r) => r.status_id), ['st-asked', 'st-asked']);
+});
