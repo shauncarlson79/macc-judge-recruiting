@@ -34,6 +34,8 @@ const allowedScopes = new Set([
   'https://www.googleapis.com/auth/spreadsheets',
   'https://www.googleapis.com/auth/script.send_mail',
 ]);
+// A missing list makes Apps Script infer broad scopes on its own, so it must be explicit.
+expect(Array.isArray(manifest.oauthScopes) && manifest.oauthScopes.length > 0, 'oauthScopes must be an explicit, non-empty list');
 for (const s of manifest.oauthScopes || []) expect(allowedScopes.has(s), `scope not approved: ${s}`);
 
 if (failed) {

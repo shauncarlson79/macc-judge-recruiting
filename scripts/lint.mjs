@@ -8,17 +8,17 @@ const walk = (dir) => {
   for (const name of readdirSync(dir)) {
     const p = join(dir, name);
     if (statSync(p).isDirectory()) walk(p);
-    else if (['.js', '.mjs', '.html', '.json'].includes(extname(p))) files.push(p);
+    else if (['.js', '.mjs', '.gs', '.html', '.json'].includes(extname(p))) files.push(p);
   }
 };
 ['src', 'scripts', 'test'].forEach(walk);
 
 const rules = [
-  { id: 'no-logging', where: (f) => f.startsWith('src'), re: /\b(console\.log|Logger\.log)\s*\(/,
+  { id: 'no-logging', where: (f) => f.startsWith('src'), re: /\bconsole\.\w+\s*\(|\bLogger\.log\s*\(/,
     msg: 'Do not log from app code (logs could capture personal data).' },
   { id: 'no-eval', where: () => true, re: /\beval\s*\(|new\s+Function\s*\(/,
     msg: 'eval and new Function are not allowed.' },
-  { id: 'safe-html', where: (f) => f.startsWith('src'), re: /\.(innerHTML|outerHTML)\s*=|insertAdjacentHTML\s*\(/,
+  { id: 'safe-html', where: (f) => f.startsWith('src'), re: /\.(innerHTML|outerHTML)\s*\+?=|insertAdjacentHTML\s*\(/,
     allow: /safe-html:/, msg: 'Raw HTML insertion needs escaping and a "// safe-html: <reason>" comment on the same line.' },
   { id: 'unescaped-scriptlet', where: (f) => f.endsWith('.html'), re: /<\?!=/,
     msg: 'Use <?= ?> (escaped) scriptlets, not <?!= ?>.' },

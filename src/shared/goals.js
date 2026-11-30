@@ -41,6 +41,16 @@ var Goals = (function () {
     return Math.round(value * 100) / 100;
   }
 
+  // Round up, ignoring floating-point noise: 230 / 2.3 is 100.00000000000001 and must stay 100.
+  function ceilExact(value) {
+    return Math.max(0, Math.ceil(value - 1e-9)); // max(0, ...) also turns -0 into 0
+  }
+
+  function assertPct(value) {
+    assertPositive(value, 'pct');
+    if (value > 1) throw new RangeError('pct must be 1 or less');
+  }
+
   /**
    * Recommended average slots per judge, from NCFCA's guideline of 3 to 8
    * judges per family. Uses the midpoint (5.5) and keeps the result inside
@@ -57,6 +67,8 @@ var Goals = (function () {
     assertPositive(slotTarget, 'slotTarget');
     assertPositive(low, 'judgesPerFamilyLow');
     assertPositive(high, 'judgesPerFamilyHigh');
+    assertPositive(clampMin, 'clampMin');
+    assertPositive(clampMax, 'clampMax');
     if (low > high) throw new RangeError('judgesPerFamilyLow must not exceed judgesPerFamilyHigh');
     if (clampMin > clampMax) throw new RangeError('clampMin must not exceed clampMax');
     assertNonNegativeInt(families, 'families');
@@ -90,13 +102,13 @@ var Goals = (function () {
     assertNonNegativeInt(o.activeStudents, 'activeStudents');
     assertPositive(askMultiplier, 'askMultiplier');
 
-    var totalJudges = Math.ceil(o.slotTarget / o.avgSlotsPerJudge);
-    var judgesPerStudent = o.activeStudents === 0 ? 0 : Math.ceil(totalJudges / o.activeStudents);
+    var totalJudges = ceilExact(o.slotTarget / o.avgSlotsPerJudge);
+    var judgesPerStudent = o.activeStudents === 0 ? 0 : ceilExact(totalJudges / o.activeStudents);
     if (o.judgesPerStudentOverride !== undefined && o.judgesPerStudentOverride !== null) {
       assertNonNegativeInt(o.judgesPerStudentOverride, 'judgesPerStudentOverride');
       judgesPerStudent = o.judgesPerStudentOverride;
     }
-    var asksPerStudent = Math.ceil(judgesPerStudent * askMultiplier);
+    var asksPerStudent = ceilExact(judgesPerStudent * askMultiplier);
     if (o.asksPerStudentOverride !== undefined && o.asksPerStudentOverride !== null) {
       assertNonNegativeInt(o.asksPerStudentOverride, 'asksPerStudentOverride');
       asksPerStudent = o.asksPerStudentOverride;
@@ -152,9 +164,8 @@ var Goals = (function () {
     if (!Array.isArray(milestones)) throw new TypeError('milestones must be an array');
     return milestones.map(function (m) {
       parseDate(m.date);
-      assertPositive(m.pct, 'pct');
-      if (m.pct > 1) throw new RangeError('pct must be 1 or less');
-      return { date: m.date, pct: m.pct, slots: Math.ceil(need * m.pct) };
+      assertPct(m.pct);
+      return { date: m.date, pct: m.pct, slots: ceilExact(need * m.pct) };
     }).sort(function (a, b) { return parseDate(a.date) - parseDate(b.date); });
   }
 
@@ -166,15 +177,22 @@ var Goals = (function () {
   function paceOn(date, plan) {
     var p = plan || {};
     assertPositive(p.finalValue, 'finalValue');
+    var finalDay = daysBetween(p.start, p.finalDate);
+    if (finalDay <= 0) throw new RangeError('finalDate must be after start');
     var points = [[0, 0]];
     (p.milestones || []).forEach(function (m) {
-      points.push([daysBetween(p.start, m.date), p.finalValue * m.pct]);
+      assertPct(m.pct);
+      var day = daysBetween(p.start, m.date);
+      if (day <= 0 || day >= finalDay) {
+        throw new RangeError('milestone dates must fall after start and before finalDate');
+      }
+      points.push([day, p.finalValue * m.pct]);
     });
-    points.push([daysBetween(p.start, p.finalDate), p.finalValue]);
     points.sort(function (a, b) { return a[0] - b[0]; });
+    points.push([finalDay, p.finalValue]);
     for (var k = 1; k < points.length; k++) {
-      if (points[k][0] < points[k - 1][0] || points[k][1] < points[k - 1][1]) {
-        throw new RangeError('milestones must increase over time');
+      if (points[k][0] <= points[k - 1][0] || points[k][1] < points[k - 1][1]) {
+        throw new RangeError('milestones must be on different days and increase over time');
       }
     }
     var x = daysBetween(p.start, date);

@@ -117,3 +117,29 @@ test('todayIn: uses the tournament time zone, not the device', () => {
   assert.equal(Goals.todayIn('America/Chicago', new Date('2026-12-01T05:30:00Z')), '2026-11-30');
   assert.equal(Goals.todayIn('America/Chicago', new Date('2026-12-01T06:30:00Z')), '2026-12-01');
 });
+
+// Review fixes (Gemini review on PR #2)
+test('rounding: exact results are not pushed up by floating-point error', () => {
+  const g = Goals.computeGoals({ slotTarget: 230, avgSlotsPerJudge: 2.3, activeStudents: 10 });
+  assert.equal(g.totalJudges, 100); // 230 / 2.3 is 100.00000000000001 in floating point
+  assert.equal(g.judgesPerStudent, 10);
+  assert.equal(Goals.milestoneTargets(300, [{ date: '2026-12-25', pct: 0.14 }])[0].slots, 42);
+});
+
+test('recommendSlotsPerJudge: rejects bad clamp bounds', () => {
+  assert.throws(() => Goals.recommendSlotsPerJudge({ slotTarget: 380, families: 25, clampMin: NaN }), TypeError);
+  assert.throws(() => Goals.recommendSlotsPerJudge({ slotTarget: 380, families: 25, clampMin: 0, clampMax: 0 }), RangeError);
+});
+
+test('paceOn: rejects bad milestones', () => {
+  const base = { start: '2026-11-15', finalDate: '2027-01-28', finalValue: 356 };
+  const bad = (milestones) => () => Goals.paceOn('2026-12-10', { ...base, milestones });
+  assert.throws(bad([{ date: '2026-12-25' }]), TypeError); // missing pct
+  assert.throws(bad([{ date: '2026-12-25', pct: '30%' }]), TypeError);
+  assert.throws(bad([{ date: '2026-12-25', pct: 1.2 }]), RangeError);
+  assert.throws(bad([{ date: '2027-01-28', pct: 0.5 }]), RangeError); // on the event day
+  assert.throws(bad([{ date: '2027-02-10', pct: 0.95 }]), RangeError); // after the event
+  assert.throws(bad([{ date: '2026-11-15', pct: 0.1 }]), RangeError); // on the start day
+  assert.throws(bad([{ date: '2026-12-25', pct: 0.3 }, { date: '2026-12-25', pct: 0.5 }]), RangeError); // same day twice
+  assert.throws(() => Goals.paceOn('2026-12-10', { ...base, finalDate: '2026-11-15', milestones: [] }), RangeError);
+});

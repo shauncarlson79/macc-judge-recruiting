@@ -44,34 +44,39 @@ function filesUnder(dir) {
   return out;
 }
 
+function checkLine(line, where, rel) {
+  const problems = [];
+  for (const m of line.matchAll(/\bhttps?:\/\/([a-z0-9.-]+)/gi)) {
+    const host = m[1].toLowerCase();
+    if (!ALLOWED_HOSTS.has(host)) problems.push(`${where} host not allowed: ${host}`);
+  }
+  for (const w of FORBIDDEN_WORDS) {
+    if (new RegExp(`\\b${w.replace(/[-]/g, '\\-')}\\b`, 'i').test(line)) problems.push(`${where} AI service word: ${w}`);
+  }
+  for (const re of FORBIDDEN_APIS) {
+    if (re.test(line) && !rel.startsWith('scripts' + path.sep)) problems.push(`${where} network call: ${re}`);
+  }
+  if (/docs\.google\.com\/spreadsheets\//i.test(line)) problems.push(`${where} spreadsheet link`);
+  // Google file IDs (usually 33 or 44 characters, mixed case with digits). Public Docs and Slides
+  // links are allowed; spreadsheet IDs belong in Script Properties only. Every token is checked.
+  const withoutDocLinks = line.replace(/docs\.google\.com\/(document|presentation)\/d\/[A-Za-z0-9_-]+/gi, '');
+  for (const m of withoutDocLinks.matchAll(/(?:^|[^A-Za-z0-9_-])([A-Za-z0-9_-]{30,60})(?=$|[^A-Za-z0-9_-])/g)) {
+    const token = m[1];
+    if (/[0-9]/.test(token) && /[A-Z]/.test(token) && /[a-z]/.test(token)) {
+      problems.push(`${where} looks like a file ID`);
+      break;
+    }
+  }
+  return problems;
+}
+
 function scan() {
   const problems = [];
   for (const root of SCAN) {
     for (const file of filesUnder(path.join(ROOT, root))) {
       const rel = path.relative(ROOT, file);
-      const text = fs.readFileSync(file, 'utf8');
-      const lines = text.split('\n');
-      lines.forEach((line, i) => {
-        const where = `${rel}:${i + 1}`;
-        for (const m of line.matchAll(/\bhttps?:\/\/([a-z0-9.-]+)/gi)) {
-          const host = m[1].toLowerCase();
-          if (!ALLOWED_HOSTS.has(host)) problems.push(`${where} host not allowed: ${host}`);
-        }
-        for (const w of FORBIDDEN_WORDS) {
-          if (new RegExp(`\\b${w.replace(/[-]/g, '\\-')}\\b`, 'i').test(line)) problems.push(`${where} AI service word: ${w}`);
-        }
-        for (const re of FORBIDDEN_APIS) {
-          if (re.test(line) && !rel.startsWith('scripts' + path.sep)) problems.push(`${where} network call: ${re}`);
-        }
-        if (/docs\.google\.com\/spreadsheets\//i.test(line)) problems.push(`${where} spreadsheet link`);
-        // Bare Google file IDs (about 44 characters). Public Docs/Slides links are allowed;
-        // spreadsheet IDs belong in Script Properties only.
-        const withoutDocLinks = line.replace(/docs\.google\.com\/(document|presentation)\/d\/[A-Za-z0-9_-]+/gi, '');
-        if (/(^|[^A-Za-z0-9_-])[A-Za-z0-9_-]{40,50}([^A-Za-z0-9_-]|$)/.test(withoutDocLinks) &&
-            /[0-9]/.test(withoutDocLinks) && /[A-Z]/.test(withoutDocLinks)) {
-          const token = withoutDocLinks.match(/[A-Za-z0-9_-]{40,50}/)[0];
-          if (/[0-9]/.test(token) && /[A-Z]/.test(token) && /[a-z]/.test(token)) problems.push(`${where} looks like a file ID`);
-        }
+      fs.readFileSync(file, 'utf8').split('\n').forEach((line, i) => {
+        problems.push(...checkLine(line, `${rel}:${i + 1}`, rel));
       });
     }
   }
@@ -81,4 +86,27 @@ function scan() {
 test('no AI services, network calls, or spreadsheet IDs in app code', () => {
   const problems = scan();
   assert.deepEqual(problems, [], `No-AI guard found problems:\n${problems.join('\n')}`);
+});
+
+// Synthetic violations prove the guard itself works. Fake IDs are built at runtime.
+const fakeId = '1Bx' + 'iMV'.repeat(13) + 'Qz'; // 44 characters, mixed case with digits
+const src = path.join('src', 'x.js');
+
+test('guard catches AI hosts, AI names, and network calls', () => {
+  const p = checkLine('UrlFetchApp.fetch("https://api.openai.com/v1")', 'x:1', src);
+  assert.ok(p.some((s) => s.includes('host not allowed: api.openai.com')));
+  assert.ok(p.some((s) => s.includes('AI service word: openai')));
+  assert.ok(p.some((s) => s.includes('network call')));
+});
+
+test('guard catches a file ID anywhere on the line', () => {
+  assert.equal(checkLine(`var id = '${fakeId}';`, 'x:1', src).length, 1);
+  // A long lowercase name before the ID must not hide it.
+  assert.equal(checkLine(`var macc_judge_recruiting_production_spreadsheet_id = '${fakeId}';`, 'x:1', src).length, 1);
+  assert.equal(checkLine(`see docs.google.com/spreadsheets/d/x`, 'x:1', src).length, 1);
+});
+
+test('guard allows public Docs links and the NCFCA sign-up link', () => {
+  assert.deepEqual(checkLine(`https://docs.google.com/document/d/${fakeId}/edit`, 'x:1', src), []);
+  assert.deepEqual(checkLine('https://myplace.ncfca.org/set-judge-tournament/8a24785a-bcc8-46d5-bbc3-20280e5df119', 'x:1', src), []);
 });

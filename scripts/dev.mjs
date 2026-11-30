@@ -13,11 +13,12 @@ createServer((req, res) => {
     res.end('Not found');
     return;
   }
-  // Mimic Apps Script's escaped <?= name ?> scriptlets.
+  // Mimic Apps Script: escaped <?= name ?> scriptlets, and the viewport tag main.js adds with addMetaTag.
   const html = readFileSync('src/client/index.html', 'utf8')
-    .replace(/<\?=\s*(\w+)\s*\?>/g, (_, name) => escape(vars[name] ?? ''));
+    .replace(/<\?=\s*(\w+)\s*\?>/g, (_, name) => escape(vars[name] ?? ''))
+    .replace('<head>', '<head>\n  <meta name="viewport" content="width=device-width, initial-scale=1">');
   res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
   res.end(html);
-}).listen(port, () => {
+}).listen(port, '127.0.0.1', () => {
   process.stdout.write(`Preview running at http://localhost:${port}\n`);
 });
