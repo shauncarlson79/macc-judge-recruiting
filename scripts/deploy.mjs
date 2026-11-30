@@ -5,14 +5,15 @@
 //   CLASPRC_PATH=/path/to/.clasprc.json SCRIPT_ID=... DEPLOYMENT_ID=... node scripts/deploy.mjs --description "abc123"
 //
 // The credential file comes from a one-time `clasp login` in Google Cloud Shell. This script never prints tokens.
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync, realpathSync } from 'node:fs';
 import { join, relative, extname, sep } from 'node:path';
 import { homedir } from 'node:os';
-import { pathToFileURL } from 'node:url';
+import { pathToFileURL, fileURLToPath } from 'node:url';
 
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const API = 'https://script.googleapis.com/v1/projects';
 const ID_RE = /^[A-Za-z0-9_-]{10,120}$/;
+const DEFAULT_TIMEOUT_MS = 30000;
 
 export class DeployError extends Error {}
 
@@ -56,8 +57,15 @@ export function collectFiles(srcDir) {
   return files;
 }
 
-async function call(fetchImpl, url, init, step) {
-  const res = await fetchImpl(url, init);
+async function call(fetchImpl, url, init, step, timeoutMs) {
+  let res;
+  try {
+    res = await fetchImpl(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
+  } catch (err) {
+    // Name the step so the log shows how far the deploy got. Never include request details (they hold tokens).
+    const why = err?.name === 'TimeoutError' ? `timed out after ${timeoutMs / 1000} seconds` : (err?.cause?.code || 'network error');
+    throw new DeployError(`${step} failed: ${why}`);
+  }
   let body = {};
   try { body = await res.json(); } catch { /* empty or non-JSON body */ }
   if (!res.ok) {
@@ -68,7 +76,7 @@ async function call(fetchImpl, url, init, step) {
 }
 
 /** Runs the three Apps Script API steps. Returns the new version number. */
-export async function deploy({ fetchImpl = fetch, creds, scriptId, deploymentId, files, description }) {
+export async function deploy({ fetchImpl = fetch, creds, scriptId, deploymentId, files, description, timeoutMs = DEFAULT_TIMEOUT_MS }) {
   if (!ID_RE.test(scriptId || '')) throw new DeployError('SCRIPT_ID is missing or not a valid ID.');
   if (!ID_RE.test(deploymentId || '')) throw new DeployError('DEPLOYMENT_ID is missing or not a valid ID.');
   const desc = String(description || 'deploy').slice(0, 100);
@@ -82,17 +90,17 @@ export async function deploy({ fetchImpl = fetch, creds, scriptId, deploymentId,
       refresh_token: creds.refreshToken,
       grant_type: 'refresh_token',
     }).toString(),
-  }, 'Getting an access token');
+  }, 'Getting an access token', timeoutMs);
   if (!token.access_token) throw new DeployError('Getting an access token failed: no token returned.');
   const headers = { authorization: `Bearer ${token.access_token}`, 'content-type': 'application/json' };
 
   await call(fetchImpl, `${API}/${scriptId}/content`, {
     method: 'PUT', headers, body: JSON.stringify({ files }),
-  }, 'Uploading code');
+  }, 'Uploading code', timeoutMs);
 
   const version = await call(fetchImpl, `${API}/${scriptId}/versions`, {
     method: 'POST', headers, body: JSON.stringify({ description: desc }),
-  }, 'Creating a version');
+  }, 'Creating a version', timeoutMs);
   if (!Number.isInteger(version.versionNumber)) throw new DeployError('Creating a version failed: no version number returned.');
 
   await call(fetchImpl, `${API}/${scriptId}/deployments/${deploymentId}`, {
@@ -101,7 +109,7 @@ export async function deploy({ fetchImpl = fetch, creds, scriptId, deploymentId,
     body: JSON.stringify({
       deploymentConfig: { scriptId, versionNumber: version.versionNumber, manifestFileName: 'appsscript', description: desc },
     }),
-  }, 'Updating the deployment');
+  }, 'Updating the deployment', timeoutMs);
 
   return version.versionNumber;
 }
@@ -121,13 +129,14 @@ async function main() {
     creds: readCredentials(text),
     scriptId: process.env.SCRIPT_ID,
     deploymentId: process.env.DEPLOYMENT_ID,
-    files: collectFiles('src'),
+    files: collectFiles(fileURLToPath(new URL('../src', import.meta.url))),
     description,
   });
   process.stdout.write(`Deployed version ${version}.\n`);
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+const invokedPath = process.argv[1] ? pathToFileURL(realpathSync(process.argv[1])).href : '';
+if (import.meta.url === invokedPath) {
   main().catch((err) => {
     process.stderr.write(`Deploy failed: ${err instanceof DeployError ? err.message : 'unexpected error'}\n`);
     process.exit(1);

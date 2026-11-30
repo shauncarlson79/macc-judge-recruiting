@@ -98,3 +98,26 @@ test('deploy: rejects missing or malformed IDs before any network call', async (
   await assert.rejects(deploy({ fetchImpl: impl, creds, scriptId: SCRIPT_ID, deploymentId: '../x?y', files }), /DEPLOYMENT_ID/);
   assert.equal(calls.length, 0);
 });
+
+test('deploy: network errors name the step that failed', async () => {
+  const { deploy, DeployError } = await load();
+  const err = new TypeError('fetch failed');
+  err.cause = { code: 'ECONNRESET' };
+  await assert.rejects(
+    deploy({ fetchImpl: async () => { throw err; }, creds, scriptId: SCRIPT_ID, deploymentId: DEPLOYMENT_ID, files }),
+    (e) => e instanceof DeployError && e.message === 'Getting an access token failed: ECONNRESET',
+  );
+});
+
+test('deploy: a stalled request times out with a clear message', async () => {
+  const { deploy } = await load();
+  // Like a real pending request, keep the process alive until the abort fires (AbortSignal.timeout's timer doesn't).
+  const stall = (url, init) => new Promise((_, reject) => {
+    const keepAlive = setInterval(() => {}, 1000);
+    init.signal.addEventListener('abort', () => { clearInterval(keepAlive); reject(init.signal.reason); });
+  });
+  await assert.rejects(
+    deploy({ fetchImpl: stall, creds, scriptId: SCRIPT_ID, deploymentId: DEPLOYMENT_ID, files, timeoutMs: 50 }),
+    /Getting an access token failed: timed out after 0\.05 seconds/,
+  );
+});

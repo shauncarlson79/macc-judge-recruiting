@@ -5,7 +5,8 @@ done signed in as **MoorheadJudges@ncfca.org** unless it says GitHub.
 
 **How it works after setup:** merge an approved PR to `main` → the **Deploy** workflow uploads `src/` to the
 production Apps Script project, saves a numbered version, and points the existing web-app deployment at it. The link
-people use never changes. Staging works the same way, but only when you start it.
+people use never changes. Staging works the same way, but only when you start it. A manual run always goes to
+staging; production only ever deploys from `main`.
 
 The deploy script (`scripts/deploy.mjs`) has no dependencies and only uploads code. It never reads the tracker sheet.
 
@@ -26,6 +27,11 @@ The deploy script (`scripts/deploy.mjs`) has no dependencies and only uploads co
    4. Copy the **Deployment ID** and the **Web app URL**.
 
 The sheet IDs stay in Script Properties only. Never paste them into GitHub, the repo, or an AI chat.
+
+**After the first deploy to each project (Part D), allow its permissions once.** The projects start empty, so Google
+hasn't yet asked to let the app use Sheets and send email. Open each project in the Apps Script editor, pick
+`health` in the function menu, click **Run**, and click **Allow** on the permission screens. Do this again only if a
+future PR changes the scopes in `src/appsscript.json` (the PR will say so).
 
 ## Part B: GitHub variables (once)
 
@@ -72,10 +78,11 @@ https://myaccount.google.com/permissions (signed in as MoorheadJudges@ncfca.org)
 ## Part D: Deploying
 
 - **Production:** merge an approved PR to `main`. Watch it under the repo's **Actions** tab → **Deploy**.
-- **Staging (to preview a change first):** **Actions** → **Deploy** → **Run workflow** → pick the branch → target
-  **staging** → **Run workflow**. Then open the staging web app URL.
+- **Staging (to preview a change first):** **Actions** → **Deploy** → **Run workflow** → pick the branch → **Run
+  workflow**. Manual runs always deploy to staging. Then open the staging web app URL.
 
-Each run checks and tests the code first, deploys, then confirms the public page loads.
+Each run first checks that all three variables for its target are set (it stops instead of falling back to the other
+environment), then checks, tests, and lints the code, deploys, and confirms the public page loads.
 
 ## Part E: Deploying by hand (before the secret is approved)
 
@@ -109,6 +116,8 @@ or run `gh auth login` first).
 | `Deploy skipped` | The `CLASPRC_JSON` secret isn't set (Part C). |
 | `Getting an access token failed` | The login expired or was revoked. Redo Part C and replace the secret. |
 | `User has not enabled the Apps Script API` | Turn it on (Part A, step 1) for MoorheadJudges@ncfca.org. |
-| `SCRIPT_ID is missing` or `DEPLOYMENT_ID is missing` | A GitHub variable from Part B is missing or misspelled. |
+| `Missing or invalid GitHub variable(s): ...` | The named variable from Part B is missing, misspelled, or not in the expected format. |
+| `Production deploys only run from main.` | Production only deploys when a PR merges. Use a manual run for staging. |
+| The web app says authorization is required | Run `health` once in that project's Apps Script editor and click **Allow** (Part A, last paragraph). |
 | `Uploading code failed (HTTP 403)` or `(HTTP 404)` | The Script ID is wrong, or the login belongs to a different account. |
 | Smoke test fails | Open the web app URL yourself. If it asks for sign-in, check **Who has access: Anyone** (Part A, step 4.3). |
