@@ -151,7 +151,7 @@ const FAKE_SERVER = `
       var me = orgMe();
       c = c || {};
       var claims = c.action === 'add' || c.action === 'claim';
-      if (claims && !Access.canActFor(me, rosterRows, actorId)) return { ok: false, message: 'You can\u2019t claim organizations for that person.' };
+      if (claims && !Orgs.canClaimFor(me, rosterRows, actorId)) return { ok: false, message: 'Organizations are claimed for a student.' };
       if (c.action === 'add') {
         var v = Orgs.validateNew(c.org, orgCats);
         if (!v.ok) return v;
@@ -164,7 +164,7 @@ const FAKE_SERVER = `
       var org = orgRows.filter(function (o) { return o.id === c.org_id; })[0];
       if (!org) return { ok: false, message: 'That organization wasn\u2019t found. Please reload.' };
       if (c.action === 'claim') {
-        if (org.claimed_by_id) return { ok: false, message: 'Someone already claimed that organization.' };
+        if (org.claimed_by_id || Orgs.statusOf(org) !== 'open') return { ok: false, message: 'Someone already claimed that organization.' };
         org.claimed_by_id = actorId; org.status_id = 'claimed';
       } else {
         if (!Orgs.canEdit(me, rosterRows, org)) return { ok: false, message: 'Only the family it\u2019s claimed for, or an admin, can change that.' };
@@ -173,9 +173,9 @@ const FAKE_SERVER = `
         else if (c.action === 'contact') {
           var f = Invites.validateFollowUp(c.contact, LOOKUPS.methods, TODAY, CONFIG.recruiting_start);
           if (!f.ok) return f;
-          orgContacts.push({ org_id: org.id, method_id: f.value.method_id, contact_date: f.value.contact_date, outcome: f.value.outcome });
+          orgContacts.push({ org_id: org.id, method_id: f.value.method_id, contact_date: f.value.contact_date, outcome: f.value.outcome, entered_by_id: me.id, created_at: new Date().toISOString() });
           if (org.status_id === 'claimed') org.status_id = 'contacted';
-        } else if (c.action === 'release') { org.claimed_by_id = ''; org.status_id = 'open'; }
+        } else if (c.action === 'release') { org.claimed_by_id = ''; org.status_id = 'open'; org.notes = ''; }
         else if (c.action === 'reassign') {
           if (me.role !== 'admin') return { ok: false, message: 'Only an admin can reassign an organization.' };
           org.claimed_by_id = c.to_id;

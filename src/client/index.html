@@ -1341,7 +1341,12 @@
     });
 
     // ---- Organization tracker (orgData, orgSave; rules in src/shared/orgs.js; the server checks every change). ----
-    function orgActor() { return currentActor() || state.actors[0]; }
+    // Organizations are claimed for a student: the one being recruited for, or else this account's first student.
+    function orgActor() {
+      var a = currentActor() || state.actors[0];
+      if (a && a.role === 'student') return a;
+      return state.actors.filter(function (x) { return x.role === 'student'; })[0] || null;
+    }
     function orgLabel(list, id) { return labelFor(list || [], id) || ''; }
 
     function renderOrgs() {
@@ -1390,7 +1395,7 @@
       ['oa-name', 'oa-contact', 'oa-notes'].forEach(function (id) { $(id).value = ''; });
       $('oa-name').value = $('orgs-search').value.trim();
       fillChips('oa-cat', d.categories, 'oacat');
-      $('oa-for').textContent = 'It will be claimed for ' + fullName(orgActor()) + '.';
+      $('oa-for').textContent = orgActor() ? 'It will be claimed for ' + fullName(orgActor()) + '.' : 'Organizations are claimed for a student.';
       $('oa-view-dup').hidden = true;
       say('msg-orgadd', '');
       say('msg-orgs', '');
@@ -1408,8 +1413,8 @@
       [['Category', orgLabel(d.categories, o.category_id) || '\u2014'], ['Public contact', o.public_contact || '\u2014'],
         ['Status', orgLabel(d.statuses, o.status_id)], ['Claimed for', o.claimed_for || 'No one yet']]
         .forEach(function (row) { dl.appendChild(text('dt', row[0])); dl.appendChild(text('dd', row[1])); });
-      $('org-claim').hidden = Boolean(o.claimed_by_id);
-      $('org-claim').textContent = 'Claim it for ' + fullName(orgActor());
+      $('org-claim').hidden = Boolean(o.claimed_by_id) || o.status_id !== 'open' || !orgActor();
+      $('org-claim').textContent = orgActor() ? 'Claim it for ' + fullName(orgActor()) : '';
       $('form-org').hidden = !o.can_edit;
       if (o.can_edit) {
         fillChips('org-status', d.statuses.filter(function (s) { return s.id !== 'open'; }), 'orgstatus');
@@ -1445,7 +1450,7 @@
     // Sends changes one at a time (orgSave does one change per call), stopping at the first refusal.
     function saveOrgChanges(changes, done) {
       if (!changes.length) { done(); return; }
-      call('org', 'orgSave', [store.get(TOKEN_KEY), orgActor().id, changes[0]], function (r) {
+      call('org', 'orgSave', [store.get(TOKEN_KEY), orgActor() ? orgActor().id : '', changes[0]], function (r) {
         if (authFailed(r)) return;
         if (!r.ok) { say('msg-org', r.message || 'That didn\u2019t save. Please try again.', 'error'); return; }
         state.orgs = r;
@@ -1486,7 +1491,7 @@
       if (!org.category_id) { say('msg-orgadd', 'Pick a category.', 'error'); return; }
       say('msg-orgadd', '');
       $('oa-view-dup').hidden = true;
-      call('orgadd', 'orgSave', [store.get(TOKEN_KEY), orgActor().id, { action: 'add', org: org }], function (r) {
+      call('orgadd', 'orgSave', [store.get(TOKEN_KEY), orgActor() ? orgActor().id : '', { action: 'add', org: org }], function (r) {
         if (authFailed(r)) return;
         if (!r.ok) {
           say('msg-orgadd', r.message || 'That didn\u2019t save. Please try again.', 'error');
