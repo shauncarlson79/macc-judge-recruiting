@@ -3,7 +3,8 @@
  * Pure: works on ScriptLibrary and Resources rows already read from the sheet. Contains no personal data.
  *
  * ScriptLibrary.html holds simple formatting only (p, br, b, i, u, ul, ol, li, h4, and https links). The browser
- * rebuilds just those tags (src/client/index.html, richText), so nothing pasted into the sheet can run as code.
+ * rebuilds just those tags (src/client/index.html, richText), so nothing pasted into the sheet can run as code, and
+ * Copy reads that same rebuilt text, so what is copied always matches what is shown.
  * When a tab has no active rows, the starter rows below are shown so the Guide is never empty.
  */
 var Content = (function () {
@@ -63,39 +64,6 @@ var Content = (function () {
     return /^https:\/\/[^\s"'<>]+$/i.test(s) && s.length <= MAX.url ? s : '';
   }
 
-  var ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', '#39': '\'', apos: '\'', nbsp: ' ' };
-  // Tags the browser drops with everything inside them (src/client/index.html, DROP_TAGS); Copy drops them too.
-  var BLOCKED = 'script|style|template|iframe|object|noscript|svg|math';
-  var TAG = /<\/?[a-z][^>]*>/gi; // a real tag starts with a letter, so text like "< 3 hours" is left alone
-
-  function decode(s) {
-    return s.replace(/&(amp|lt|gt|quot|#39|apos|nbsp);/g, function (m, e) { return ENTITIES[e]; })
-      .replace(/&#(\d{1,6});/g, function (m, n) { return String.fromCharCode(Number(n) > 65535 ? 65533 : Number(n)); });
-  }
-
-  /**
-   * Plain text of a script, for the Copy button. Mirrors what the Guide shows: blocked tags are dropped with their
-   * contents, links keep only https addresses ("text (url)"), line breaks are kept, and list items are bulleted.
-   */
-  function toPlain(html) {
-    var out = String(html == null ? '' : html)
-      .replace(/<!--[\s\S]*?(-->|$)/g, '')
-      .replace(new RegExp('<(' + BLOCKED + ')\\b[^>]*>[\\s\\S]*?</\\1\\s*>', 'gi'), '')
-      .replace(new RegExp('<(' + BLOCKED + ')\\b[\\s\\S]*$', 'i'), '') // an unclosed blocked tag hides the rest
-      .replace(/<a\b[^>]*?\bhref\s*=\s*(["'])(.*?)\1[^>]*>([\s\S]*?)<\/a\s*>/gi, function (m, q, href, label) {
-        var l = label.replace(TAG, '').trim(); // decoded with the rest of the text below
-        var url = httpsUrl(decode(href));
-        if (!url) return l;
-        return l && decode(l) !== url ? l + ' (' + url + ')' : url;
-      })
-      .replace(/<br\s*\/?>/gi, '\n')
-      .replace(/<li\b[^>]*>/gi, '• ')
-      .replace(/<\/p\s*>/gi, '\n\n') // a blank line between paragraphs, as in an email
-      .replace(/<\/(li|h4|ul|ol)\s*>/gi, '\n')
-      .replace(TAG, '');
-    return decode(out).replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
-  }
-
   function scripts(rows) {
     return (rows || []).filter(isActive).map(function (r) {
       var kind = text(r.kind).toLowerCase();
@@ -104,7 +72,7 @@ var Content = (function () {
       if (KINDS.indexOf(kind) < 0 || !text(r.title) || !html.trim() || html.length > MAX.html) return null;
       return {
         id: text(r.id), kind: kind, title: text(r.title).slice(0, MAX.title), subject: text(r.subject).slice(0, MAX.subject),
-        html: html, text: toPlain(html), sort: r.sort
+        html: html, sort: r.sort
       };
     }).filter(Boolean).sort(bySort);
   }
@@ -132,7 +100,6 @@ var Content = (function () {
     CATEGORIES: CATEGORIES,
     DEFAULT_SCRIPTS: DEFAULT_SCRIPTS,
     DEFAULT_RESOURCES: DEFAULT_RESOURCES,
-    toPlain: toPlain,
     guide: guide
   };
 })();
