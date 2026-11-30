@@ -456,13 +456,13 @@ async function signIn(page, email) {
   await page.waitForSelector('#view-welcome:not([hidden])');
   await page.click('#go-guide');
   await page.waitForSelector('#view-guide:not([hidden])');
-  check(await page.locator('#guide-body details').count() === 3, 'guide: wrong number of scripts');
+  check(await page.locator('#guide-body details').count() === 16, 'guide: wrong number of scripts');
   check(/Text and phone scripts/.test(await page.textContent('#guide-body')), 'guide: scripts heading missing');
   await page.click('#guide-body summary:has-text("Text Message Template")');
   check(/Salem Church/.test(await page.textContent('#guide-body details[open]')), 'guide: script text missing');
   await page.click('#guide-body summary:has-text("Sample email")');
   check(/Subject: Will you judge\?/.test(await page.textContent('#guide-body')), 'guide: email subject missing');
-  check(await page.locator('#guide-body button:has-text("Copy subject")').count() === 1, 'guide: no Copy subject button');
+  check(await page.locator('#guide-body button:has-text("Copy subject")').count() === 4, 'guide: no Copy subject button');
   check(await page.locator('#guide-body img, #guide-body script, #guide-body a[href^="javascript"]').count() === 0, 'guide: unsafe markup kept');
   check(await page.evaluate(() => window.__guideXss) === undefined, 'guide: unsafe markup ran');
   check(await page.locator('.glist a[href="https://youtu.be/wxBqqGrpOZY"]').count() === 1, 'guide: video link missing');
