@@ -46,7 +46,7 @@ Conventions:
 
 | Tab | Columns | Purpose |
 |---|---|---|
-| `Invites` | `id`, `first_name`, `last_name`, `email`, `phone`, `judge_type_id`, `relationship_id`, `status_id`, `credited_to_id`, `entered_by_id`, `finals_candidate`, `notes`, `created_at`, `updated_at` | One row per person invited. **One row = one ask** for goals and leaderboards. Email and phone are optional and help matching. |
+| `Invites` | `id`, `first_name`, `last_name`, `email`, `phone`, `judge_type_id`, `relationship_id`, `status_id`, `credited_to_id`, `entered_by_id`, `finals_candidate`, `notes`, `created_at`, `updated_at` | One row per person invited. **One row = one ask** for goals and leaderboards. Email and phone are optional and help matching. Written by `logInvite` with the first contact; `updateInvite` changes `status_id`. |
 | `Contacts` | `id`, `invite_id`, `method_id`, `contact_date`, `outcome`, `follow_up_date`, `entered_by_id`, `created_at` | Every call, text, email, or visit for an invite. Follow-ups never add to the ask count. |
 | `Organizations` | `id`, `name`, `category_id`, `public_contact`, `claimed_by_id`, `status_id`, `notes`, `created_at`, `updated_at` | Cold-contact tracker. Claiming stops two families from contacting the same place. |
 | `OrgContacts` | `id`, `org_id`, `method_id`, `contact_date`, `outcome`, `follow_up_date`, `entered_by_id`, `created_at` | Each contact with an organization. |

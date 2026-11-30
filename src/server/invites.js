@@ -1,0 +1,168 @@
+/**
+ * Recruiter hub and invites. Every call checks the session and that the signed-in person may act for the student
+ * (src/shared/access.js): an admin for any student, a parent for their family's students, a student for themselves.
+ *
+ * - hubData: lookups for the wizard, the student's goals, their invites and next step, and the club total.
+ * - logInvite: one new invite (one ask) plus its first contact. A person the club already invited gets a warning
+ *   (with only the date, never who) unless the recruiter confirms.
+ * - updateInvite: change where an invite stands and/or add a follow-up contact (follow-ups never add asks).
+ *
+ * Contact details go only to people allowed to act for that student and are never written to the AuditLog.
+ * Browser-callable: hubData, logInvite, updateInvite (pinned by test/schema.test.js).
+ */
+var InvitesApi = (function () {
+  'use strict';
+
+  function refuse(message) { return { ok: false, message: message }; }
+
+  function active(rows) {
+    return rows.filter(function (r) { return Access.isActive(r); })
+      .sort(function (a, b) { return Number(a.sort) - Number(b.sort); })
+      .map(function (r) { var o = { id: r.id, label: r.label }; if (r.stage) o.stage = r.stage; return o; });
+  }
+
+  function lookups() {
+    return {
+      judgeTypes: Db.readTable('JudgeTypes'),
+      relationships: Db.readTable('Relationships'),
+      methods: Db.readTable('ContactMethods'),
+      statuses: Db.readTable('Statuses')
+    };
+  }
+
+  function todayFor(cfg) {
+    return Goals.todayIn(cfg.timezone || Goals.DEFAULT_TZ, new Date(authNow_()));
+  }
+
+  /** Signed-in person who may act for actorId, or a refusal. */
+  function gate(token, actorId) {
+    var s = Auth.session(token);
+    if (!s) return { error: { ok: false, signedIn: false } };
+    if (typeof actorId !== 'string' || !Access.canActFor(s.me, s.roster, actorId)) {
+      return { error: refuse('You can’t log invites for that person.') };
+    }
+    return { s: s };
+  }
+
+  function studentGoals(cfg, roster) {
+    var students = roster.filter(function (r) { return Access.isValidMember(r) && String(r.is_student).toUpperCase() === 'TRUE'; });
+    var families = {};
+    students.forEach(function (r) { if (r.family_id) families[r.family_id] = true; });
+    var avg = cfg.avg_slots_per_judge ||
+      Goals.recommendSlotsPerJudge({ slotTarget: cfg.slot_target, families: Object.keys(families).length }).recommended;
+    return Goals.computeGoals({
+      slotTarget: cfg.slot_target, avgSlotsPerJudge: avg, activeStudents: students.length,
+      askMultiplier: cfg.ask_multiplier, judgesPerStudentOverride: cfg.judges_per_student_override,
+      asksPerStudentOverride: cfg.asks_per_student_override
+    });
+  }
+
+  function build(s, actorId) {
+    var cfg = Db.config().values;
+    var lk = lookups();
+    var mine = Db.readTable('Invites').filter(function (r) { return r.credited_to_id === actorId; });
+    var ids = {};
+    mine.forEach(function (r) { ids[r.id] = true; });
+    var contacts = Db.readTable('Contacts').filter(function (c) { return ids[c.invite_id]; });
+    var actor = Access.actorsFor(s.me, s.roster).filter(function (a) { return a.id === actorId; })[0];
+    var club = StatsApi.publicStats();
+    return {
+      ok: true,
+      actor: actor,
+      today: todayFor(cfg),
+      recruiting_start: cfg.recruiting_start,
+      lookups: { judgeTypes: active(lk.judgeTypes), relationships: active(lk.relationships), methods: active(lk.methods), statuses: active(lk.statuses) },
+      hub: Invites.hub(mine, contacts, lk.statuses, studentGoals(cfg, s.roster), todayFor(cfg)),
+      club: { slots: club.slots, need: club.need, target: club.target }
+    };
+  }
+
+  function hubData(token, actorId) {
+    var g = gate(token, actorId);
+    return g.error || build(g.s, actorId);
+  }
+
+  function logInvite(token, actorId, entry, confirmDuplicate) {
+    var g = gate(token, actorId);
+    if (g.error) return g.error;
+    var cfg = Db.config().values;
+    var checked = Invites.validateNew(entry, lookups(), todayFor(cfg), cfg.recruiting_start);
+    if (!checked.ok) return checked;
+    var v = checked.value;
+    var saved = Db.withLock(function () {
+      var dup = Invites.findDuplicate(v, Db.readTable('Invites'));
+      if (dup && confirmDuplicate !== true) return { ok: false, duplicate: { date: dup.date } };
+      var now = new Date(authNow_()).toISOString();
+      var id = 'inv-' + Utilities.getUuid();
+      Db.append('Invites', {
+        id: id, first_name: v.first_name, last_name: v.last_name, email: v.email, phone: v.phone,
+        judge_type_id: v.judge_type_id, relationship_id: v.relationship_id, status_id: v.status_id,
+        credited_to_id: actorId, entered_by_id: g.s.me.id, finals_candidate: '', notes: v.notes, created_at: now, updated_at: now
+      });
+      Db.append('Contacts', {
+        id: 'ct-' + Utilities.getUuid(), invite_id: id, method_id: v.method_id, contact_date: v.contact_date,
+        outcome: '', follow_up_date: '', entered_by_id: g.s.me.id, created_at: now
+      });
+      Db.append('AuditLog', {
+        at: now, actor_id: g.s.me.id, action: 'invite_log', table: 'Invites', row_id: id,
+        summary: 'Invite logged for ' + actorId + (dup ? ' (confirmed after duplicate warning)' : '')
+      });
+      return { ok: true, id: id };
+    });
+    if (!saved.ok) return saved;
+    var out = build(g.s, actorId);
+    out.saved = saved.id;
+    return out;
+  }
+
+  function updateInvite(token, actorId, inviteId, change) {
+    var g = gate(token, actorId);
+    if (g.error) return g.error;
+    var c = change && typeof change === 'object' ? change : {};
+    var cfg = Db.config().values;
+    var lk = lookups();
+    var status = null, follow = null;
+    if (c.status_id !== undefined) {
+      status = lk.statuses.filter(function (r) { return r.id === c.status_id && Access.isActive(r); })[0];
+      if (!status) return refuse('Pick where things stand.');
+    }
+    if (c.follow_up) {
+      follow = Invites.validateFollowUp(c.follow_up, lk.methods, todayFor(cfg), cfg.recruiting_start);
+      if (!follow.ok) return follow;
+    }
+    if (!status && !follow) return refuse('Nothing to save.');
+    var done = Db.withLock(function () {
+      var row = Db.readTable('Invites').filter(function (r) { return r.id === inviteId; })[0];
+      // Only an invite credited to this student; anything else looks the same as a missing one.
+      if (typeof inviteId !== 'string' || !row || row.credited_to_id !== actorId) return refuse('That invite wasn’t found.');
+      var now = new Date(authNow_()).toISOString();
+      var patch = { updated_at: now };
+      if (status) patch.status_id = status.id;
+      Db.update('Invites', 'id', inviteId, patch);
+      if (follow) {
+        Db.append('Contacts', {
+          id: 'ct-' + Utilities.getUuid(), invite_id: inviteId, method_id: follow.value.method_id,
+          contact_date: follow.value.contact_date, outcome: follow.value.outcome, follow_up_date: '',
+          entered_by_id: g.s.me.id, created_at: now
+        });
+      }
+      Db.append('AuditLog', {
+        at: now, actor_id: g.s.me.id, action: 'invite_update', table: 'Invites', row_id: inviteId,
+        summary: [status ? 'Status ' + status.id : '', follow ? 'Follow-up ' + follow.value.method_id : ''].filter(String).join(', ')
+      });
+      return { ok: true };
+    });
+    return done.ok ? build(g.s, actorId) : done;
+  }
+
+  return { hubData: hubData, logInvite: logInvite, updateInvite: updateInvite };
+})();
+
+// Browser-callable entry points (google.script.run). Keep this list in sync with test/schema.test.js.
+function hubData(token, actorId) { return publicCall_(function () { return InvitesApi.hubData(token, actorId); }); }
+function logInvite(token, actorId, entry, confirmDuplicate) {
+  return publicCall_(function () { return InvitesApi.logInvite(token, actorId, entry, confirmDuplicate); });
+}
+function updateInvite(token, actorId, inviteId, change) {
+  return publicCall_(function () { return InvitesApi.updateInvite(token, actorId, inviteId, change); });
+}

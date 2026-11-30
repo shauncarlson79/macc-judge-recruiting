@@ -54,7 +54,8 @@ Hiding something in the UI is never the only control.
    **credited to** (the student). Who may act for whom (`src/shared/access.js`): an admin for any active student, a
    parent for the active students in their family, a student only for themselves. Anything else gets nobody.
 6. Browser-callable functions are `doGet`, `health`, `setup` (locked by `ALLOW_SETUP`), `requestCode`, `verifyCode`,
-   `whoAmI`, `signOut`, `publicStats` (totals only, no sign-in), and `saveSnapshot` (admins only). `test/schema.test.js` fails if another one appears, so each addition gets a security review.
+   `whoAmI`, `signOut`, `publicStats` (totals only, no sign-in), `saveSnapshot` (admins only), and `hubData`,
+   `logInvite`, `updateInvite` (only for people you may act for). `test/schema.test.js` fails if another one appears, so each addition gets a security review.
    They return `{ ok, ... }` and turn unexpected errors into a plain message with no internal detail.
 
 ### Sign-in screens
@@ -88,6 +89,19 @@ crosshair readout follows the pointer, or the arrow keys when the chart has focu
 color-blind-safety validator in light and dark. The last numbers seen are kept in `localStorage` and shown at once on
 the next visit, then refreshed from `publicStats`. Admins see a "Today's slot count" box on their welcome screen. In
 `npm run dev`, `admin@example.com` is an admin, the counts are made up, and `?empty` shows the page before any count.
+
+### Recruiter hub and invites (Phase 1d)
+
+`hubData`, `logInvite`, and `updateInvite` all start with the session and `Access.canActFor`: an admin for any student, a
+parent for their family's students, a student for themselves. `hubData` returns the wizard's lookups, the student's goals
+(`Goals.computeGoals`, using the admin's average slots per judge or the NCFCA-based default), their invites with stage and
+last contact, the next step (send the sign-up link to anyone who said yes, follow up with asks over 7 days old, or ask
+someone new), and the club total. `logInvite` checks the entry (`src/shared/invites.js`), then, under the lock, warns if the
+club already invited the same person (same full name, email, or phone), giving only the date, never who; the recruiter can
+confirm and save anyway. It writes one Invites row (one ask) and one Contacts row (the first contact), with `credited_to_id`
+(the student) and `entered_by_id` (the signed-in person). `updateInvite` changes the status and/or adds a follow-up contact;
+follow-ups never add asks, and an invite credited to someone else reads as not found. Contact details are returned only
+to people allowed to act for that student and never go in the AuditLog.
 
 ## 5. Speed
 
