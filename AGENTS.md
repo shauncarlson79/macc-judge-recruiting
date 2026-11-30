@@ -34,7 +34,7 @@ You are a **drafting assistant**. You prepare changes for human review. You do n
 - Add, remove, or upgrade dependencies, add network calls to new hosts, or change build tooling.
 - Create issues, comments, or reviews on GitHub on the Owner's behalf.
 - Use or request credentials, tokens, SSH keys, or `.env`-style secret file contents.
-- Run deploy, secret-management, or production-data commands (`clasp push`, `clasp deploy`, `clasp run`, `clasp login`, `gh secret`, and any read of the tracker spreadsheets).
+- Run deploy, secret-management, or production-data commands (`npm run deploy`, `node scripts/deploy.mjs`, any `clasp` command, `gh secret`, and any read of the tracker spreadsheets).
 - Contact external services, send email/messages, or publish anything (sites, posts, packages).
 
 If a task seems to require a forbidden action, **stop and ask**. Never work around a block (alias, script, alternate tool, different shell, API call).
@@ -207,7 +207,7 @@ A mobile-first Google Apps Script web app for the Moorhead Area Communicators Cl
 - Google Apps Script (V8) web app served with HtmlService, deployed as "Execute as: Me" (MoorheadJudges@ncfca.org), access "Anyone"
 - Google Sheets as the datastore (private tracker spreadsheet, ID kept in Script Properties)
 - Plain HTML, CSS, and JavaScript front end; no framework
-- Node.js 22 for local tests (`node --test`) and tooling; `@google/clasp` for pushes and deploys (added in PR 0b)
+- Node.js 22 for local tests (`node --test`) and tooling; no dependencies. `scripts/deploy.mjs` deploys through the Apps Script API (clasp failed the dependency audit and is used only once, by the Owner, to sign in)
 - GitHub Actions for CI and, once approved, deploy on merge
 
 ### Commands
@@ -215,10 +215,10 @@ A mobile-first Google Apps Script web app for the Moorhead Area Communicators Cl
 - `npm run check` — build check; run before every PR
 - `npm test` — tests
 - `npm run lint` — lint
-- Never run deploy, secret or production-data commands (`clasp push`, `clasp deploy`, `clasp run`, `clasp login`, `gh secret`, and any read of the tracker spreadsheets) without Shaun saying so.
+- Never run deploy, secret or production-data commands (`npm run deploy`, `node scripts/deploy.mjs`, any `clasp` command, `gh secret`, and any read of the tracker spreadsheets) without Shaun saying so.
 
 ### Deploys
-A deploy workflow (added in PR 0b) runs clasp on merge to `main`: it pushes the code to the production Apps Script project owned by MoorheadJudges@ncfca.org and updates the existing web-app deployment, so the URL never changes. Until NCFCA approves storing the `CLASPRC_JSON` secret, the Owner deploys by hand from Google Cloud Shell using `docs/deploy.md`. A separate staging project bound to a synthetic-data sheet is used for previews.
+`.github/workflows/deploy.yml` runs `scripts/deploy.mjs` on merge to `main`: it uploads `src/` to the production Apps Script project owned by MoorheadJudges@ncfca.org, creates a version, and updates the existing web-app deployment, so the URL never changes. Manual runs deploy to a staging project bound to a synthetic-data sheet, never to production. Until NCFCA approves storing the `CLASPRC_JSON` secret, runs skip with a notice and the Owner can deploy by hand from Google Cloud Shell. Setup and rollback: `docs/deploy.md`.
 
 ### Rules that matter
 - **No AI ever reviews judge, prospect, or roster data. This is a hard NCFCA rule.** AI tools work on code only. Never open, query, export, or summarize the tracker spreadsheets or any row data from them. The Google Sheets tools and Google Drive file-reading tools are denied in `.claude/settings.json`; do not work around that. App code never sends data to an AI or any third-party service. Matching NCFCA registrations to recruiters is plain, deterministic code.

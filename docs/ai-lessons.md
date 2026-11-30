@@ -46,4 +46,7 @@ Stack-specific sections only apply when the stack matches; delete the ones that 
 
 ## Project lessons
 
+- GitHub Actions `a && b || c` is not if-then-else: when `b` is empty it returns `c`. Pick values in a shell step and fail on empty ones (PR #3 review: a missing production variable fell back to staging).
+- A `printf | grep -q '^...$'` check passes if any one line matches, so a value with a line break slips through. Use bash `[[ $v =~ $re ]]` for whole-string checks (PR #3, `$GITHUB_ENV` injection).
+- clasp 3.4.1 failed `npm audit` (zod, glob, minimatch). Deploys use the dependency-free `scripts/deploy.mjs`; run clasp only to sign in.
 - (add one line here each time something breaks in this repo)

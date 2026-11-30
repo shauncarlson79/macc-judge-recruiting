@@ -51,7 +51,9 @@
       "Bash(*clasp push*)",
       "Bash(*clasp deploy*)",
       "Bash(*clasp run*)",
-      "Bash(*clasp login*)"
+      "Bash(*clasp login*)",
+      "Bash(npm run deploy*)",
+      "Bash(*scripts/deploy.mjs*)"
     ]
   }
 }

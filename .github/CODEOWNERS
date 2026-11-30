@@ -10,6 +10,7 @@
 /.gitignore                @shauncarlson79
 /.clasp*.json              @shauncarlson79
 /src/appsscript.json       @shauncarlson79
+/scripts/deploy.mjs        @shauncarlson79
 /src/server/auth*          @shauncarlson79
 /src/server/email*         @shauncarlson79
 /src/server/admin*         @shauncarlson79

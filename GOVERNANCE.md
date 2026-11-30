@@ -40,7 +40,7 @@ AI tools are **not** accounts with repository permissions beyond what the Owner'
 | Tier | What (in this repo) | Who must approve | AI may edit? |
 |---|---|---|---|
 | **Tier 1 — Governance & guardrails** | `GOVERNANCE.md`, `AGENTS.md`, `ADDENDA.md`, `CLAUDE.md`, `GEMINI.md`, `.claude/**`, `.github/**` (CODEOWNERS, workflows, PR template), `SECURITY.md`, `LICENSE`, `.mcp.json` | Owner only | **No**, except on explicit Owner request for that exact file |
-| **Tier 2 — Build, deps, infra, security, data** | `package.json`, `package-lock.json`, `.gitignore`, `.clasp*.json`, `src/appsscript.json`, sign-in and session code (`src/server/auth*`), outbound email (`src/server/email*`), admin code (`src/server/admin*`), the NCFCA import and matching (`src/server/import*`), and the sheet schema (`src/server/schema*`) | Owner + 1 reviewer (Owner alone until a reviewer exists) | Draft only; each change called out in the PR |
+| **Tier 2 — Build, deps, infra, security, data** | `package.json`, `package-lock.json`, `.gitignore`, `.clasp*.json`, `src/appsscript.json`, the deploy script (`scripts/deploy.mjs`, which handles the deploy credential), sign-in and session code (`src/server/auth*`), outbound email (`src/server/email*`), admin code (`src/server/admin*`), the NCFCA import and matching (`src/server/import*`), and the sheet schema (`src/server/schema*`) | Owner + 1 reviewer (Owner alone until a reviewer exists) | Draft only; each change called out in the PR |
 | **Tier 3 — Application code, docs, tests** | Everything else (application code, `docs/**`, tests) | Owner | Yes, on a work branch |
 
 AI-instruction files are Tier 1 because they steer every future AI session. A change there is a change to the safety system.
@@ -115,7 +115,7 @@ This repo declares **HIGH** (see `ADDENDA.md`). The app stores minors' names and
 
 **Release safety:**
 
-- Rollback: Revert the PR in GitHub (merging the revert redeploys the previous code), or redeploy the previous Apps Script version from Google Cloud Shell with `clasp deploy -i <deploymentId> -V <previousVersion>` (Owner only). Migrations need their own written rollback in the PR.
+- Rollback: Revert the PR in GitHub (merging the revert redeploys the previous code), or point the deployment back at the previous version in the Apps Script editor (Deploy → Manage deployments → pencil → previous version → Deploy; Owner only). See `docs/deploy.md` Part F. Migrations need their own written rollback in the PR.
 - Post-merge smoke test: Open the public URL in a private window and confirm the totals and judge sign-up link render; on staging, sign in with a test roster email, log a synthetic invite, and confirm there are no console errors.
 
 ## 8. Incident handling
