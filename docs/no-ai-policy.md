@@ -14,7 +14,7 @@ roster entries, contact details, and notes. AI tools may help write and review t
 | Tests, mockups, screenshots | Synthetic data only. | `AGENTS.md` §5 and the PR safety checklist. |
 | Code review bot | The Gemini review sees PR code diffs only. | The repo never contains real data (see the rows above). |
 | Google Workspace | Gemini features are off for MoorheadJudges@ncfca.org and the tracker sheet. | Owner checklist below. |
-| Deploys | The deploy pipeline pushes code. It never reads sheet data. | clasp only uploads `src/`; the Apps Script project, not CI, reads the sheet at run time. |
+| Deploys | The deploy pipeline pushes code. It never reads sheet data. | `scripts/deploy.mjs` only uploads `src/` through the Apps Script API; the Apps Script project, not CI, reads the sheet at run time. AI tools are blocked from running it. |
 
 ## Owner checklist
 

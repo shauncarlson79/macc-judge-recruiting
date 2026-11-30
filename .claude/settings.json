@@ -51,7 +51,14 @@
       "Bash(*clasp push*)",
       "Bash(*clasp deploy*)",
       "Bash(*clasp run*)",
-      "Bash(*clasp login*)"
+      "Bash(*clasp login*)",
+      "Bash(*npm run deploy*)",
+      "Bash(*npm run-script deploy*)",
+      "Bash(*npm --silent run deploy*)",
+      "Bash(*deploy.mjs*)",
+      "Bash(*@google/clasp*)",
+      "Bash(*clasp@*)",
+      "Bash(*.bin/clasp*)"
     ]
   }
 }

@@ -24,7 +24,7 @@ A mobile-first Google Apps Script web app for the Moorhead Area Communicators Cl
 - Google Apps Script (V8) web app served with HtmlService, deployed as "Execute as: Me" (MoorheadJudges@ncfca.org), access "Anyone"
 - Google Sheets as the datastore (private tracker spreadsheet, ID kept in Script Properties)
 - Plain HTML, CSS, and JavaScript front end; no framework
-- Node.js 22 for local tests (`node --test`) and tooling; `@google/clasp` for pushes and deploys (added in PR 0b)
+- Node.js 22 for local tests (`node --test`) and tooling; no dependencies. Deploys use `scripts/deploy.mjs` (Apps Script API); see `docs/deploy.md`
 - GitHub Actions for CI and, once approved, deploy on merge
 
 ## 4. Still open (Owner)

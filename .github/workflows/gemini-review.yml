@@ -179,7 +179,7 @@ jobs:
             - Project rules (do not read AGENTS.md or GOVERNANCE.md; this summary is enough):
               Tier 1 (Owner-only, AI must not edit unless asked for that exact file): GOVERNANCE.md,
               AGENTS.md, ADDENDA.md, CLAUDE.md, GEMINI.md, .claude/**, .github/**, SECURITY.md,
-              LICENSE, .mcp.json. Tier 2 (must be called out in the PR body): package.json, package-lock.json, .gitignore, .clasp*.json, src/appsscript.json, src/server/auth*, src/server/email*, src/server/admin*, src/server/import*, src/server/schema*.
+              LICENSE, .mcp.json. Tier 2 (must be called out in the PR body): package.json, package-lock.json, .gitignore, .clasp*.json, src/appsscript.json, scripts/deploy.mjs, src/server/auth*, src/server/email*, src/server/admin*, src/server/import*, src/server/schema*.
               Contact info is never public. PRs over ~300 changed lines or ~10 files need a split
               plan. Migrations need a written rollback in the PR and must never edit an already
               applied migration file.
