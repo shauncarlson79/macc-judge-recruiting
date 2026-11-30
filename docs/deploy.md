@@ -33,6 +33,21 @@ hasn't yet asked to let the app use Sheets and send email. Open each project in 
 `health` in the function menu, click **Run**, and click **Allow** on the permission screens. Do this again only if a
 future PR changes the scopes in `src/appsscript.json` (the PR will say so).
 
+**Then build the tracker tabs.**
+
+1. **Production only: back up first.** Open the tracker sheet, then **File → Make a copy**, and name it with today's
+   date (for example, "Tracker backup 2026-12-02"). Keep it private.
+2. In the project's **Project Settings → Script Properties**, add `ALLOW_SETUP` with the value `yes`. This one-time
+   flag is required because a browser can call any top-level function in a web app; without it, `setup` refuses to run.
+3. In the editor, pick `setup` and click **Run**. It creates every tab and column from `docs/data-model.md` and fills
+   in the starter lists (settings, milestones, judge types, and so on). It removes the `ALLOW_SETUP` flag when it finishes.
+
+`setup` never deletes or overwrites anything, so it's safe to run again (repeat steps 1–3) after any PR that adds
+columns; the PR will say when. Do staging first, look it over, then production.
+
+**Staging check after the first setup:** add a test row in the staging sheet's Families tab with a name like
+`+1 test`, open it through the app once sign-in exists, and confirm it shows without a leading apostrophe.
+
 ## Part B: GitHub variables (once)
 
 In GitHub: https://github.com/shauncarlson79/macc-judge-recruiting/settings/variables/actions → **New repository
@@ -118,6 +133,7 @@ or run `gh auth login` first).
 | `User has not enabled the Apps Script API` | Turn it on (Part A, step 1) for MoorheadJudges@ncfca.org. |
 | `Missing or invalid GitHub variable(s): ...` | The named variable from Part B is missing, misspelled, or not in the expected format. |
 | `Production deploys only run from main.` | Production only deploys when a PR merges. Use a manual run for staging. |
+| `setup() is locked` | Add the `ALLOW_SETUP` = `yes` Script Property, then run `setup` again (Part A). |
 | The web app says authorization is required | Run `health` once in that project's Apps Script editor and click **Allow** (Part A, last paragraph). |
 | `Uploading code failed (HTTP 403)` or `(HTTP 404)` | The Script ID is wrong, or the login belongs to a different account. |
 | Smoke test fails | Open the web app URL yourself. If it asks for sign-in, check **Who has access: Anyone** (Part A, step 4.3). |

@@ -12,6 +12,14 @@ Conventions:
   renamed, or retired without a code change. Retire an item with `active = FALSE` instead of deleting it, so history
   keeps its meaning.
 - Every create, edit, and delete adds a row to `AuditLog`.
+- The tab and column list lives in `src/shared/schema.js`; a test fails if this page and that file disagree.
+- `setup()` (run by the Owner from the Apps Script editor) creates missing tabs, adds missing columns at the end,
+  formats cells as plain text so dates stay as typed, and fills starter values only into empty tabs. It never
+  deletes, renames, or reorders.
+- Text that starts with `=`, `+`, `-`, or `@` is saved with a leading apostrophe so the sheet never treats it as a
+  formula.
+- Config values are checked when read. A bad value (for example, text in `slot_need`) falls back to the starter
+  value, so one typo can't break the app.
 
 ## Settings and lookups (admin-editable)
 

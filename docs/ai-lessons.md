@@ -49,4 +49,7 @@ Stack-specific sections only apply when the stack matches; delete the ones that 
 - GitHub Actions `a && b || c` is not if-then-else: when `b` is empty it returns `c`. Pick values in a shell step and fail on empty ones (PR #3 review: a missing production variable fell back to staging).
 - A `printf | grep -q '^...$'` check passes if any one line matches, so a value with a line break slips through. Use bash `[[ $v =~ $re ]]` for whole-string checks (PR #3, `$GITHUB_ENV` injection).
 - clasp 3.4.1 failed `npm audit` (zod, glob, minimatch). Deploys use the dependency-free `scripts/deploy.mjs`; run clasp only to sign in.
+- Apps Script web apps let any browser call a top-level function whose name doesn't end in `_` (`google.script.run`). Admin or one-time functions need a server-side check or a trailing `_`; `test/schema.test.js` pins the public list (PR #5 review: `setup()` was callable by anyone).
+- Call `SpreadsheetApp.flush()` before releasing a `LockService` lock, or the next execution can read a stale `getLastRow()` and overwrite a row (PR #5 review).
+- In plain-text (`@`) cells, Google Sheets keeps a leading apostrophe as part of the value. Escape on write and unescape exactly one on read (`Db.toCell` / `Db.fromCell`).
 - (add one line here each time something breaks in this repo)

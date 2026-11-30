@@ -1,0 +1,164 @@
+/**
+ * Data access for the private tracker sheet.
+ *
+ * - The tracker is found through the TRACKER_ID Script Property (never in the repo).
+ * - Columns are found by header name, so reordering columns in the sheet is safe.
+ * - Every write holds the script lock, so two people saving at once can't collide.
+ * - Cells are plain text; values that a spreadsheet would treat as a formula are stored as text.
+ * - Nothing here logs or returns data to anyone; callers decide what a person may see.
+ */
+var Db = (function () {
+  'use strict';
+
+  var LOCK_WAIT_MS = 10000;
+  var lockDepth = 0; // nested withLock calls share one lock
+  var CONFIG_CACHE_KEY = 'config:v1';
+  var CONFIG_CACHE_SECONDS = 300;
+
+  function open() {
+    var id = PropertiesService.getScriptProperties().getProperty('TRACKER_ID');
+    if (!id) throw new Error('Setup needed: add the TRACKER_ID script property (see docs/deploy.md Part A).');
+    return SpreadsheetApp.openById(id);
+  }
+
+  function sheet(name, ss) {
+    var s = (ss || open()).getSheetByName(name);
+    if (!s) throw new Error('The "' + name + '" tab is missing. Run setup() from the Apps Script editor.');
+    return s;
+  }
+
+  function headersOf(sh) {
+    var cols = sh.getLastColumn();
+    if (cols === 0) return [];
+    return sh.getRange(1, 1, 1, cols).getValues()[0].map(function (h) { return String(h).trim(); });
+  }
+
+  function isDate(v) {
+    return Object.prototype.toString.call(v) === '[object Date]';
+  }
+
+  /**
+   * Converts a value to the text stored in a cell. Text starting with = + - @ or ' gets one leading apostrophe,
+   * so the sheet never treats it as a formula. fromCell() removes exactly one, so values round-trip.
+   */
+  function toCell(value) {
+    if (value === null || value === undefined) return '';
+    if (value === true) return 'TRUE';
+    if (value === false) return 'FALSE';
+    if (isDate(value)) return value.toISOString();
+    var s = String(value);
+    return /^[=+\-@']/.test(s) ? "'" + s : s;
+  }
+
+  /** Converts a cell back to the app's text form, including values someone pasted into the sheet by hand. */
+  function fromCell(value) {
+    if (value === true) return 'TRUE';
+    if (value === false) return 'FALSE';
+    if (isDate(value)) return Goals.todayIn(Goals.DEFAULT_TZ, value); // a pasted date: YYYY-MM-DD in Moorhead time
+    var s = value === null || value === undefined ? '' : String(value);
+    return s.charAt(0) === "'" ? s.slice(1) : s;
+  }
+
+  /**
+   * Runs fn while holding the script lock. Pending sheet writes are flushed before the lock is released, so the
+   * next person to get the lock sees them. Nested calls reuse the outer lock.
+   */
+  function withLock(fn) {
+    if (lockDepth > 0) {
+      lockDepth++;
+      try { return fn(); } finally { lockDepth--; }
+    }
+    var lock = LockService.getScriptLock();
+    lock.waitLock(LOCK_WAIT_MS);
+    lockDepth = 1;
+    try {
+      return fn();
+    } finally {
+      try { SpreadsheetApp.flush(); } finally {
+        lockDepth = 0;
+        lock.releaseLock();
+      }
+    }
+  }
+
+  /** All data rows as objects keyed by header. Blank rows are skipped. */
+  function readTable(name) {
+    var sh = sheet(name);
+    var headers = headersOf(sh);
+    var rows = sh.getLastRow() - 1;
+    if (rows <= 0 || headers.length === 0) return [];
+    return sh.getRange(2, 1, rows, headers.length).getValues()
+      .filter(function (row) { return row.some(function (c) { return fromCell(c) !== ''; }); })
+      .map(function (row) {
+        var obj = {};
+        headers.forEach(function (h, i) { if (h) obj[h] = fromCell(row[i]); });
+        return obj;
+      });
+  }
+
+  /** Appends one row. Unknown keys are ignored; missing keys become blank. */
+  function append(name, obj) {
+    return withLock(function () {
+      var sh = sheet(name);
+      var headers = headersOf(sh);
+      if (headers.length === 0) throw new Error('The "' + name + '" tab has no header row. Run setup() from the Apps Script editor.');
+      var row = headers.map(function (h) { return toCell(obj[h]); });
+      var range = sh.getRange(sh.getLastRow() + 1, 1, 1, headers.length);
+      range.setNumberFormat('@');
+      range.setValues([row]);
+      return true;
+    });
+  }
+
+  /** Updates the first row whose keyField equals keyValue. Returns false if no row matched. */
+  function update(name, keyField, keyValue, patch) {
+    if (keyValue === null || keyValue === undefined || String(keyValue) === '') return false; // never match blank rows
+    return withLock(function () {
+      var sh = sheet(name);
+      var headers = headersOf(sh);
+      var keyCol = headers.indexOf(keyField);
+      if (keyCol < 0) throw new Error('The "' + name + '" tab has no "' + keyField + '" column.');
+      var rows = sh.getLastRow() - 1;
+      if (rows <= 0) return false;
+      var keys = sh.getRange(2, keyCol + 1, rows, 1).getValues();
+      for (var i = 0; i < keys.length; i++) {
+        if (fromCell(keys[i][0]) === String(keyValue)) {
+          Object.keys(patch).forEach(function (k) {
+            var c = headers.indexOf(k);
+            if (c >= 0 && k !== keyField) sh.getRange(i + 2, c + 1).setNumberFormat('@').setValue(toCell(patch[k]));
+          });
+          return true;
+        }
+      }
+      return false;
+    });
+  }
+
+  /** Typed settings from the Config tab, cached for 5 minutes. */
+  function config() {
+    var cache = CacheService.getScriptCache();
+    var hit = cache.get(CONFIG_CACHE_KEY);
+    if (hit) return JSON.parse(hit);
+    var parsed = Schema.parseConfig(readTable('Config'));
+    cache.put(CONFIG_CACHE_KEY, JSON.stringify(parsed), CONFIG_CACHE_SECONDS);
+    return parsed;
+  }
+
+  function clearConfigCache() {
+    CacheService.getScriptCache().remove(CONFIG_CACHE_KEY);
+  }
+
+  return {
+    open: open,
+    sheet: sheet,
+    headersOf: headersOf,
+    toCell: toCell,
+    fromCell: fromCell,
+    withLock: withLock,
+    readTable: readTable,
+    append: append,
+    update: update,
+    config: config,
+    clearConfigCache: clearConfigCache
+  };
+})();
