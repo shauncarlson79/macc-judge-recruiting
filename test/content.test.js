@@ -13,7 +13,6 @@ test('Content.guide: empty tabs fall back to the starter rows', () => {
   assert.equal(g.scripts[0].id, 'sl-text-invite');
   assert.ok(g.resources.length >= 8);
   assert.ok(g.resources.every((r) => /^https:\/\//.test(r.url)));
-  assert.ok(g.scripts.every((s) => s.text && !/[<>]/.test(s.text)));
 });
 
 test('Content.guide: sheet rows replace the starter rows, sorted, and only usable rows are kept', () => {
@@ -47,22 +46,6 @@ test('Content.guide: resources need an https link, a known category, and default
     ['r1', 'printable', 'members', 'https://docs.google.com/presentation/d/x/edit'],
     ['r2', 'video', 'public', 'https://youtu.be/x'],
   ]);
-});
-
-test('Content.toPlain: keeps line breaks, bullets list items, shows links, and decodes entities', () => {
-  const html = '<h4>Opening</h4><p>Hi <b>there</b> &amp; welcome.<br>Line two</p><ul><li>One</li><li>Two</li></ul>' +
-    '<p><a href="https://ncfca.org/judge">NCFCA.org/judge</a> <a href="https://youtu.be/x">https://youtu.be/x</a></p>';
-  assert.equal(Content.toPlain(html),
-    'Opening\nHi there & welcome.\nLine two\n\n• One\n• Two\n\nNCFCA.org/judge (https://ncfca.org/judge) https://youtu.be/x');
-  assert.equal(Content.toPlain('Plain\n\n\n\ntext'), 'Plain\n\ntext');
-});
-
-test('Content.toPlain: copies only what the Guide shows (PR #14 review)', () => {
-  assert.equal(Content.toPlain('<p>Hi</p><script>evil()</script><style>p{}</style><svg><script>x()</script></svg><math>m</math>'), 'Hi');
-  assert.equal(Content.toPlain('<a href="javascript:alert(1)">unsafe</a> <a href=\'http://ncfca.org\'>plain</a>'), 'unsafe plain');
-  assert.equal(Content.toPlain('<a href="https://ncfca.org/judge?a=1&amp;b=2">Judge</a>'), 'Judge (https://ncfca.org/judge?a=1&b=2)');
-  assert.equal(Content.toPlain('takes < 3 hours and > 1 hour &amp;lt;b&amp;gt;'), 'takes < 3 hours and > 1 hour &lt;b&gt;');
-  assert.equal(Content.toPlain('Keep<!-- note --> this<iframe>and not this'), 'Keep this');
 });
 
 const ROSTER = [
@@ -133,7 +116,7 @@ test('GuideLibrary: subjects and key lines match the club docs exactly', () => {
   const by = Object.fromEntries(GuideLibrary.scripts.map((s) => [s.id, s]));
   assert.equal(by['sl-email-individual'].subject, 'Volunteer Opportunity  - NCFCA Moorhead Qualifier at Salem Church, January 28 - 30, 2027');
   assert.equal(by['sl-email-financial'].subject, 'Volunteer Opportunity – NCFCA Moorhead Qualifier at Salem Church on January 28 - 30, 2027');
-  assert.match(Content.toPlain(by['sl-text-invite'].html), /^Hello! Our family is participating in a speech and debate competition in Moorhead at Salem Church/);
-  assert.match(Content.toPlain(by['sl-social-sample'].html), /coming to Moorhead, MN on January 28-30, 2027, and we need community judges!/);
-  assert.match(Content.toPlain(by['sl-prayer'].html), /Colossians 4:3-4 NIV/);
+  assert.match(by['sl-text-invite'].html, /^<p>Hello! Our family is participating in a speech and debate competition in Moorhead at Salem Church/);
+  assert.match(by['sl-social-sample'].html, /coming to Moorhead, MN on January 28-30, 2027, and we need community judges!/);
+  assert.match(by['sl-prayer'].html, /Colossians 4:3-4 NIV/);
 });

@@ -938,7 +938,7 @@
         if (RICH_TAGS.indexOf(tag) < 0) { copyNodes(n, to); continue; } // unknown tag: keep its text only
         var el = document.createElement(tag.toLowerCase());
         if (tag === 'A') {
-          var href = n.getAttribute('href') || '';
+          var href = (n.getAttribute('href') || '').trim();
           if (/^https:\/\/[^\s"'<>]+$/i.test(href)) { el.href = href; el.target = '_blank'; el.rel = 'noopener noreferrer'; }
           else el = document.createElement('span');
         }
@@ -952,6 +952,29 @@
       box.className = 'rich';
       copyNodes(new DOMParser().parseFromString(String(html || ''), 'text/html').body, box);
       return box;
+    }
+
+    // Plain text of the rebuilt content on screen, for Copy. It reads the same nodes the page shows, so the copied text
+    // can't differ from what members see: line breaks kept, list items bulleted, links as "text (address)".
+    function plainText(box) {
+      var out = '';
+      (function walk(node) {
+        for (var n = node.firstChild; n; n = n.nextSibling) {
+          if (n.nodeType === 3) { out += n.nodeValue; continue; }
+          var tag = n.tagName;
+          if (tag === 'BR') { out += '\n'; continue; }
+          if (tag === 'A' && n.getAttribute('href')) {
+            var label = n.textContent.trim(), url = n.getAttribute('href');
+            out += label && label !== url ? label + ' (' + url + ')' : url;
+            continue;
+          }
+          if (tag === 'LI') out += '\u2022 ';
+          walk(n);
+          if (tag === 'P') out += '\n\n'; // a blank line between paragraphs, as in an email
+          else if (tag === 'LI' || tag === 'H4' || tag === 'UL' || tag === 'OL') out += '\n';
+        }
+      })(box);
+      return out.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
     }
 
     // Copies text; the button says "Copied!" for a moment. If the browser blocks copying (common inside Apps Script),
@@ -1005,12 +1028,13 @@
           d.className = 'guide-item';
           d.appendChild(text('summary', x.title));
           if (x.subject) d.appendChild(text('p', 'Subject: ' + x.subject, 'subject'));
-          d.appendChild(richText(x.html));
+          var box = richText(x.html);
+          d.appendChild(box);
           var row = document.createElement('div');
           row.className = 'copy-row';
           var help = copyHelp();
           if (x.subject) row.appendChild(copyButton('Copy subject', x.subject, help, true));
-          row.appendChild(copyButton(x.subject ? 'Copy email' : 'Copy text', x.text, help, false));
+          row.appendChild(copyButton(x.subject ? 'Copy email' : 'Copy text', plainText(box), help, false));
           d.appendChild(row);
           d.appendChild(help);
           body.appendChild(d);

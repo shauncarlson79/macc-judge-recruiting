@@ -473,6 +473,9 @@ async function signIn(page, email) {
   await page.click('#guide-body details:has(summary:has-text("Sample email")) button:has-text("Copy email")');
   const copied = await page.evaluate(() => window.copied);
   check(/Hello friend/.test(copied) && !/guideXss|javascript|SVG-STYLE/.test(copied), `guide: copied unsafe text ${JSON.stringify(copied)}`);
+  check(/Sign up \(https:\/\/ncfca\.org\/judge\) &#39;/.test(copied) && !/WRONG|HIDDEN-SVG/.test(copied) && /Part 1\n\nPart 2/.test(copied),
+    `guide: copied text differs from the screen ${JSON.stringify(copied)}`);
+  check(await page.locator('#guide-body a[href="https://ncfca.org/judge"]:has-text("Sign up")').count() === 1, 'guide: a link with spaces around it was not kept');
   // When copying is blocked, the help shows right under the button, with the link to press and hold.
   await page.evaluate(() => {
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: () => Promise.reject(new Error('blocked')) } });
