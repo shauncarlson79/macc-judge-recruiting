@@ -38,7 +38,7 @@ A mobile-first Google Apps Script web app for the Moorhead Area Communicators Cl
 
 ## 5. Next tasks for AI (in order)
 
-1. PR 0b: app foundation. `package.json` (Node test runner, clasp pinned), `src/` skeleton with `appsscript.json`, CI (`ci.yml`, `gemini-review.yml`), deploy workflow, staging/production setup docs (`docs/deploy.md`, Cloud Shell steps), architecture, data model, and no-AI policy docs. Needs its own approved plan.
+1. PR 0c: deploy pipeline. Add `@google/clasp` (pinned, Apache-2.0) as a dev dependency, `.github/workflows/deploy.yml` (production on merge to `main`, staging by manual run; skips cleanly until the `CLASPRC_JSON` secret exists), and `docs/deploy.md` (Google Cloud Shell login, staging and production projects, Script Properties, rollback). Needs its own approved plan.
 2. Phase 1 (target Dec 11): public page, sign-in and roster, "who's recruiting" picker, log-an-invite wizard, personal hub, club burn-up with manual daily slot entry, resources, prayer, scripts and templates (read and copy).
 3. Phase 2 (target Dec 20): rich-text editing per person, print and display modes, practice tips and drills, leaderboards, organization tracker, admin settings, lookups, and template library, weekly and funnel charts.
 4. Phase 3 (target Jan 6): NCFCA paste import, rule-based matching and review queue, per-student signups and slots, remaining charts.
@@ -47,5 +47,6 @@ A mobile-first Google Apps Script web app for the Moorhead Area Communicators Cl
 ## 6. Source docs
 
 - `AGENTS.md`, `GOVERNANCE.md`, `docs/ai-lessons.md`
+- `docs/architecture.md`, `docs/data-model.md`, `docs/no-ai-policy.md`
 - NCFCA: 2027 Judge Recruitment Supplement, Family and Club Recruiting 101, Cold-Contact Best Practices, Social Media Policy and Ideas, Praying for Recruitment Efforts, Judge Invitation Videos (provided by the Owner)
 - Moorhead, MN Qualifier: https://ncfca.org/tournaments/moorhead-mn-qualifier/ (judge sign-up: https://myplace.ncfca.org/set-judge-tournament/8a24785a-bcc8-46d5-bbc3-20280e5df119)

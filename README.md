@@ -14,6 +14,17 @@ recruit community judges for the **Moorhead, MN Qualifier, January 28–30, 2027
 - `AGENTS.md` and `GOVERNANCE.md`: rules for AI-assisted work in this repo (read first).
 - `docs/HANDOFF.md`: current status, decisions, and next tasks.
 - `docs/branch-protection.md`: GitHub settings the Owner applies.
-- App code, tests, and deploy docs arrive in PR 0b.
+- `docs/architecture.md`, `docs/data-model.md`, `docs/no-ai-policy.md`: how the app works and how judge data is protected.
+
+## Develop
+
+Needs Node 22. No packages to install yet.
+
+- `npm run check`: syntax and manifest check
+- `npm test`: unit tests and the no-AI guard
+- `npm run lint`: project rules
+- `npm run dev`: local preview at http://localhost:8080
+
+Deploy steps arrive in PR 0c.
 
 Questions: MoorheadJudges@ncfca.org

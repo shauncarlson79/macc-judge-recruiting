@@ -1,0 +1,67 @@
+# Data model
+
+The tracker is one private Google Sheet with one tab per table. The app's `setup()` function (Phase 1) creates every
+tab and header row, so nobody builds them by hand. **AI tools never read this sheet** (`docs/no-ai-policy.md`).
+
+Conventions:
+
+- The first row is the header; the app looks columns up by header name, so columns can be reordered safely.
+- `id` columns hold a UUID from `Utilities.getUuid()`.
+- `*_at` columns are UTC timestamps (ISO 8601). `*_date` columns are `YYYY-MM-DD` in America/Chicago.
+- Lists that admins edit (judge types, statuses, and so on) live in lookup tabs, never in code, so they can be added,
+  renamed, or retired without a code change. Retire an item with `active = FALSE` instead of deleting it, so history
+  keeps its meaning.
+- Every create, edit, and delete adds a row to `AuditLog`.
+
+## Settings and lookups (admin-editable)
+
+| Tab | Columns | Purpose |
+|---|---|---|
+| `Config` | `key`, `value`, `note` | One row per setting: tournament name and dates, `slot_need` (356), `slot_target` (380), `avg_slots_per_judge`, `ask_multiplier` (1.25), per-student overrides, recruiting start date, judge sign-up URL, contact email. |
+| `Milestones` | `id`, `date`, `pct`, `label`, `active` | 30% by 2026-12-25 and 90% by 2027-01-25, measured against `slot_need`. |
+| `JudgeTypes` | `id`, `label`, `counts_toward_goal`, `sort`, `active` | Community, Alumni competitor, Alumni parent, Current parent. |
+| `Relationships` | `id`, `label`, `sort`, `active` | How the recruiter knows them: Family, Friend, Church, Neighbor, Teacher, Work, Other. |
+| `ContactMethods` | `id`, `label`, `sort`, `active` | Phone, Text, Email, In person, Social. |
+| `Statuses` | `id`, `label`, `stage`, `sort`, `active` | Funnel stage for an invite: `asked`, `interested`, `said_yes`, `registered`, `declined`. |
+| `OrgCategories` | `id`, `label`, `sort`, `active` | Education, Clubs and organizations, Church and ministry, Government and media, Business, Financial. |
+| `Resources` | `id`, `title`, `url`, `category`, `audience`, `sort`, `active` | Links in the Resources section. `audience` is `public` or `members`. |
+
+## People and access
+
+| Tab | Columns | Purpose |
+|---|---|---|
+| `Families` | `id`, `name`, `active` | One row per family. |
+| `Roster` | `id`, `email`, `first_name`, `last_initial`, `role`, `family_id`, `is_student`, `active` | Who may sign in. `role` is `admin`, `parent`, or `student`. Students without an email get a row with no email and are reached through a parent. |
+| `Sessions` | `token_hash`, `roster_id`, `created_at`, `expires_at`, `last_seen_at` | SHA-256 hashes only; the raw token never touches the sheet. |
+
+## Recruiting activity
+
+| Tab | Columns | Purpose |
+|---|---|---|
+| `Invites` | `id`, `first_name`, `last_name`, `email`, `phone`, `judge_type_id`, `relationship_id`, `status_id`, `credited_to_id`, `entered_by_id`, `finals_candidate`, `notes`, `created_at`, `updated_at` | One row per person invited. **One row = one ask** for goals and leaderboards. Email and phone are optional and help matching. |
+| `Contacts` | `id`, `invite_id`, `method_id`, `contact_date`, `outcome`, `follow_up_date`, `entered_by_id`, `created_at` | Every call, text, email, or visit for an invite. Follow-ups never add to the ask count. |
+| `Organizations` | `id`, `name`, `category_id`, `public_contact`, `claimed_by_id`, `status_id`, `notes`, `created_at`, `updated_at` | Cold-contact tracker. Claiming stops two families from contacting the same place. |
+| `OrgContacts` | `id`, `org_id`, `method_id`, `contact_date`, `outcome`, `follow_up_date`, `entered_by_id`, `created_at` | Each contact with an organization. |
+
+## NCFCA imports and matching (Phase 3)
+
+| Tab | Columns | Purpose |
+|---|---|---|
+| `Imports` | `id`, `imported_at`, `imported_by_id`, `row_count`, `matched`, `needs_review`, `unmatched` | One row per paste. |
+| `RegisteredJudges` | `id`, `import_id`, `ncfca_key`, `first_name`, `last_name`, `email`, `phone`, `judge_type`, `referred_by_text`, `slots`, `first_seen_date` | The parsed paste. Columns are finalized once the Owner shares the paste format. |
+| `Matches` | `registered_judge_id`, `invite_id`, `credited_to_id`, `method`, `decided_by_id`, `decided_at` | `method` is `email`, `phone`, `name_referrer`, or `manual`. Matching is plain code rules; unclear rows go to the admin review screen. |
+
+## History, content, and audit
+
+| Tab | Columns | Purpose |
+|---|---|---|
+| `Snapshots` | `date`, `slots_filled`, `judges`, `asks`, `source` | One row per day for the burn-up charts. `source` is `manual` (typed in by the admin) or `import`. |
+| `ScriptLibrary` | `id`, `kind`, `title`, `subject`, `html`, `sort`, `version`, `active`, `updated_at` | Master scripts and email templates. `kind` is `script` or `template`. Admins paste new ones in the template library. |
+| `UserScripts` | `roster_id`, `script_id`, `html`, `based_on_version`, `updated_at` | Each person's saved copy. When the master's `version` is newer, they see an "updated original" notice. |
+| `AuditLog` | `at`, `actor_id`, `action`, `table`, `row_id`, `summary` | Who changed what. `summary` never repeats contact details. |
+
+## What the public page reads
+
+Only totals: slots filled, judges, the slot need and target, milestones, days left, and round coverage counts.
+These come from `Snapshots` and `Config` and are cached for 5 minutes. Public responses never include a name, email,
+or phone number.
