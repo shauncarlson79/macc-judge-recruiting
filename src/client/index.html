@@ -632,6 +632,16 @@
       };
     }
 
+    // Chips and date limits from the latest hubData/logInvite answer (used again by "Log another").
+    function setupChoices(r) {
+      fillChips('log-rel', r.lookups.relationships, 'rel');
+      fillChips('log-type', r.lookups.judgeTypes, 'jtype');
+      fillChips('log-method', r.lookups.methods, 'method');
+      fillChips('log-status', r.lookups.statuses.filter(function (st) { return LOG_STAGES.indexOf(st.stage) >= 0; }), 'status');
+      $('log-date').min = r.recruiting_start;
+      $('log-date').max = r.today;
+    }
+
     function startLog(section) {
       var actor = currentActor() || state.actors[0];
       call(section, 'hubData', [store.get(TOKEN_KEY), actor.id], function (r) {
@@ -639,12 +649,7 @@
         if (!r.ok) { say('msg-' + section, r.message || 'Something went wrong. Please try again.', 'error'); return; }
         state.hub = r;
         draft = blankDraft(actor.id, r);
-        fillChips('log-rel', r.lookups.relationships, 'rel');
-        fillChips('log-type', r.lookups.judgeTypes, 'jtype');
-        fillChips('log-method', r.lookups.methods, 'method');
-        fillChips('log-status', r.lookups.statuses.filter(function (st) { return LOG_STAGES.indexOf(st.stage) >= 0; }), 'status');
-        $('log-date').min = r.recruiting_start;
-        $('log-date').max = r.today;
+        setupChoices(r);
         var credit = $('log-credit');
         while (credit.firstChild) credit.removeChild(credit.firstChild);
         state.actors.forEach(function (a) {
@@ -951,8 +956,10 @@
     $('log-another').addEventListener('click', function () {
       var keep = lastLog || { method_id: '', contact_date: state.hub.today, credit: (currentActor() || state.actors[0]).id };
       draft = blankDraft(keep.credit, state.hub);
-      draft.method_id = keep.method_id;
-      draft.contact_date = keep.contact_date;
+      setupChoices(state.hub); // the saved answer may carry a new day or changed choices
+      var stillOffered = state.hub.lookups.methods.some(function (m) { return m.id === keep.method_id; });
+      draft.method_id = stillOffered ? keep.method_id : '';
+      draft.contact_date = keep.contact_date <= state.hub.today ? keep.contact_date : state.hub.today;
       showStep(1, true);
     });
     $('log-done').addEventListener('click', function () { draft = null; showWelcome(true); });
