@@ -465,6 +465,21 @@ async function signIn(page, email) {
   check(await page.locator('#guide-body button:has-text("Copy subject")').count() === 4, 'guide: no Copy subject button');
   check(await page.locator('#guide-body img, #guide-body script, #guide-body a[href^="javascript"]').count() === 0, 'guide: unsafe markup kept');
   check(await page.evaluate(() => window.__guideXss) === undefined, 'guide: unsafe markup ran');
+  check(!/SVG-STYLE-TEXT/.test(await page.textContent('#guide-body')), 'guide: text inside svg was shown');
+  // Copy puts only what the Guide shows on the clipboard (PR #14 review).
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: (v) => { window.copied = v; return Promise.resolve(); } } });
+  });
+  await page.click('#guide-body details:has(summary:has-text("Sample email")) button:has-text("Copy email")');
+  const copied = await page.evaluate(() => window.copied);
+  check(/Hello friend/.test(copied) && !/guideXss|javascript|SVG-STYLE/.test(copied), `guide: copied unsafe text ${JSON.stringify(copied)}`);
+  // When copying is blocked, the help shows right under the button, with the link to press and hold.
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: () => Promise.reject(new Error('blocked')) } });
+  });
+  await page.click('.glist button:has-text("Copy link") >> nth=0');
+  const help = page.locator('.glist li >> nth=0').locator('.copy-help');
+  check(await help.isVisible() && /youtu\.be\/wxBqqGrpOZY/.test(await help.textContent()), 'guide: blocked copy did not show the link under the button');
   check(await page.locator('.glist a[href="https://youtu.be/wxBqqGrpOZY"]').count() === 1, 'guide: video link missing');
   check(await page.locator('.glist a[target="_blank"][rel~="noopener"]').count() >= 8, 'guide: links should open safely in a new tab');
   await audit(page, 'guide');
