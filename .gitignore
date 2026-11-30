@@ -7,3 +7,5 @@ coverage/
 .clasp.json
 .clasp*.json
 !.clasp.example.json
+# ui-check screenshots (scripts/ui-check.mjs)
+ui-check-output/

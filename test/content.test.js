@@ -1,0 +1,87 @@
+'use strict';
+// Tests for the members' Guide (src/shared/content.js, src/server/content.js). Every person and address is made up.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const Content = require('../src/shared/content.js');
+const { createEnv } = require('./helpers/fake-apps-script.js');
+
+const plain = (x) => JSON.parse(JSON.stringify(x));
+
+test('Content.guide: empty tabs fall back to the starter rows', () => {
+  const g = Content.guide([], []);
+  assert.deepEqual(g.scripts.map((s) => s.id), ['sl-text-invite', 'sl-text-follow-up']);
+  assert.ok(g.resources.length >= 8);
+  assert.ok(g.resources.every((r) => /^https:\/\//.test(r.url)));
+});
+
+test('Content.guide: sheet rows replace the starter rows, sorted, and only usable rows are kept', () => {
+  const rows = [
+    { id: 's2', kind: 'email', title: 'Church email', subject: 'Judges needed', html: '<p>Hi</p>', sort: '2', active: 'TRUE' },
+    { id: 's1', kind: 'TEXT', title: 'Text', subject: '', html: 'Plain text', sort: '1', active: '' },
+    { id: 's3', kind: 'template', title: 'Older name', subject: 'S', html: '<p>x</p>', sort: '3', active: 'TRUE' },
+    { id: 'off', kind: 'text', title: 'Retired', html: '<p>x</p>', sort: '0', active: 'FALSE' },
+    { id: 'bad-kind', kind: 'secret', title: 'X', html: '<p>x</p>', sort: '0', active: 'TRUE' },
+    { id: 'no-title', kind: 'text', title: ' ', html: '<p>x</p>', sort: '0', active: 'TRUE' },
+    { id: 'empty', kind: 'text', title: 'Empty', html: '  ', sort: '0', active: 'TRUE' },
+    { id: 'huge', kind: 'text', title: 'Huge', html: 'x'.repeat(20001), sort: '0', active: 'TRUE' },
+    { id: '', kind: 'text', title: 'No id', html: '<p>x</p>', sort: '0', active: 'TRUE' },
+  ];
+  const g = Content.guide(rows, []);
+  assert.deepEqual(g.scripts.map((s) => [s.id, s.kind]), [['s1', 'text'], ['s2', 'email'], ['s3', 'email']]);
+  assert.equal(g.scripts[1].subject, 'Judges needed');
+});
+
+test('Content.guide: resources need an https link, a known category, and default to the public audience', () => {
+  const rows = [
+    { id: 'r1', title: 'Flyer', url: 'https://docs.google.com/presentation/d/x/edit', category: 'Printable', audience: 'members', sort: '1', active: 'TRUE' },
+    { id: 'r2', title: 'Video', url: ' https://youtu.be/x ', category: 'video', audience: '', sort: '2', active: 'TRUE' },
+    { id: 'r3', title: 'Plain http', url: 'http://ncfca.org/judge', category: 'ncfca', sort: '3', active: 'TRUE' },
+    { id: 'r4', title: 'Script link', url: 'javascript:alert(1)', category: 'link', sort: '4', active: 'TRUE' },
+    { id: 'r5', title: 'Odd category', url: 'https://ncfca.org', category: 'other', sort: '5', active: 'TRUE' },
+    { id: 'r6', title: 'Quote in link', url: 'https://ncfca.org/"onmouseover', category: 'link', sort: '6', active: 'TRUE' },
+  ];
+  const g = Content.guide([], rows);
+  assert.deepEqual(plain(g.resources).map((r) => [r.id, r.category, r.audience, r.url]), [
+    ['r1', 'printable', 'members', 'https://docs.google.com/presentation/d/x/edit'],
+    ['r2', 'video', 'public', 'https://youtu.be/x'],
+  ]);
+});
+
+const ROSTER = [
+  { id: 'r-pa', email: 'parent@example.com', first_name: 'Pat', last_initial: 'E', role: 'parent', family_id: 'fam-a', is_student: 'FALSE', active: 'TRUE' },
+];
+
+function setupEnv() {
+  const env = createEnv();
+  env.runSetup();
+  env.props.set('MAIL_MODE', 'live');
+  ROSTER.forEach((r) => env.context.Db.append('Roster', r));
+  env.context.authNow_ = () => Date.UTC(2026, 10, 30, 18, 0, 0);
+  env.signIn = (email) => {
+    env.context.requestCode(email);
+    const code = env.mail[env.mail.length - 1].body.match(/code is (\d{6})/)[1];
+    return env.context.verifyCode(email, code).token;
+  };
+  return env;
+}
+
+test('memberContent: signed-in members get the Guide; everyone else is asked to sign in', () => {
+  const env = setupEnv();
+  assert.deepEqual(plain(env.context.memberContent('not-a-token')), { ok: false, signedIn: false });
+  assert.deepEqual(plain(env.context.memberContent()), { ok: false, signedIn: false });
+  const r = plain(env.context.memberContent(env.signIn('parent@example.com')));
+  assert.equal(r.ok, true);
+  assert.equal(r.guide.scripts[0].id, 'sl-text-invite');
+});
+
+test('memberContent: rows an admin adds to the sheet are served, and only the Guide tabs are read', () => {
+  const env = setupEnv();
+  const token = env.signIn('parent@example.com');
+  env.context.Db.append('ScriptLibrary', { id: 'sl-1', kind: 'prayer', title: 'Pray', subject: '', html: '<p>Pray</p>', sort: '1', version: '1', active: 'TRUE' });
+  const read = [];
+  const original = env.context.Db.readTable;
+  env.context.Db.readTable = (name) => { read.push(name); return original(name); };
+  const r = plain(env.context.memberContent(token));
+  assert.deepEqual(r.guide.scripts.map((s) => s.id), ['sl-1']);
+  assert.ok(!read.includes('Invites') && !read.includes('Contacts'), `read ${read.join(', ')}`);
+});

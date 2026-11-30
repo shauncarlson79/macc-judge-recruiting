@@ -131,6 +131,18 @@
     .empty { color: var(--muted); font-size: 15px; margin: 0; }
     .warn-box { border: 2px solid var(--error); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
     .warn-box p { margin: 0; font-weight: 600; }
+    .guide-item { border: 2px solid var(--line); border-radius: 12px; padding: 0 14px; }
+    .guide-item[open] { padding-bottom: 14px; }
+    .rich { overflow-wrap: anywhere; white-space: pre-line; } /* plain text pasted into the sheet keeps its line breaks */
+    .rich p, .rich ul, .rich ol, .rich h4 { white-space: normal; margin: 0 0 10px; }
+    .rich a, .glist a { color: var(--blue); }
+    .glist a { display: inline-block; padding: 11px 0; } /* 44 px tall tap target */
+    .subject { margin: 0 0 10px; font-weight: 600; }
+    .copy-row { display: flex; flex-wrap: wrap; gap: 8px; }
+    .copy-row .btn { width: auto; flex: 1 1 140px; }
+    .glist { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
+    .copy-help { margin: 8px 0 0; flex-basis: 100%; overflow-wrap: anywhere; user-select: text; }
+    .glist li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; overflow-wrap: anywhere; }
     footer { color: var(--muted); font-size: 13px; text-align: center; padding-bottom: 24px; }
     @media (prefers-reduced-motion: no-preference) { .card { transition: opacity .15s; } }
   </style>
@@ -260,6 +272,7 @@
           <details id="declined-wrap" hidden><summary>Declined (<span id="declined-n">0</span>)</summary><ul class="plist" id="list-declined"></ul></details>
         </div>
         <button type="button" class="btn btn-secondary" id="go-log">Log an invite</button>
+        <button type="button" class="btn btn-secondary" id="go-guide">Scripts, emails &amp; help</button>
         <form id="form-snapshot" class="admin" novalidate hidden>
           <h3>Today's slot count</h3>
           <p class="note">Copy the numbers from the NCFCA judge sign-up page. Saving a date again replaces it.</p>
@@ -347,6 +360,14 @@
         </form>
       </section>
 
+      <!-- Members' Guide: club scripts, email templates, prayer, social media policy, videos, and resources -->
+      <section class="card" id="view-guide" aria-labelledby="h-guide" hidden>
+        <h2 id="h-guide" tabindex="-1">Scripts, emails &amp; help</h2>
+        <p class="note">Copy a script, make it your own, and send it from your phone or email.</p>
+        <div class="stack" id="guide-body"></div>
+        <button type="button" class="btn btn-secondary" id="guide-back">Back</button>
+      </section>
+
       <section class="card" id="view-logdone" aria-labelledby="h-logdone" hidden>
         <h2 id="h-logdone" tabindex="-1">Saved!</h2>
         <p id="done-text"></p>
@@ -367,8 +388,8 @@
     var STATS_KEY = 'macc.stats';
     var draft = null; // the invite being logged; kept while moving between steps
     var lastLog = null; // method, date and credit kept for "Log another" after a save
-    var VIEWS = ['public', 'email', 'code', 'picker', 'welcome', 'log1', 'log2', 'log3', 'log4', 'logdone', 'person'];
-    var state = { email: '', me: null, actors: [], seq: 0 };
+    var VIEWS = ['public', 'email', 'code', 'picker', 'welcome', 'log1', 'log2', 'log3', 'log4', 'logdone', 'person', 'guide'];
+    var state = { email: '', me: null, actors: [], seq: 0, guide: null };
     var pending = {}; // screen name -> number of the call that disabled its buttons
 
     // Browser storage can be blocked. A copy in memory keeps this tab working; storage only adds "remember me".
@@ -426,6 +447,7 @@
       else if (view === 'welcome') showWelcome(false);
       else if (/^log[1-4]$/.test(view)) showStep(Number(view.slice(3)), false);
       else if (view === 'person') { if (hubIsCurrent() && state.person) showPerson(state.person, false); else showWelcome(false); }
+      else if (view === 'guide') { if (state.me && state.guide) show('guide', false); else if (state.me) showWelcome(false); else show('public', false); }
       else show(view, false);
     }
 
@@ -501,6 +523,9 @@
       $('hub').hidden = true;
       $('next-link').hidden = true;
       delete $('next-link').dataset.actor;
+      state.guide = null;
+      var guideBody = $('guide-body');
+      while (guideBody.firstChild) guideBody.removeChild(guideBody.firstChild);
       ['list-yes', 'list-wait', 'list-declined'].forEach(function (id) { var l = $(id); while (l.firstChild) l.removeChild(l.firstChild); });
       // Wipe every wizard and person screen too, so nothing about the last person stays in the page on a shared device.
       ['log-first', 'log-last', 'log-email', 'log-phone', 'log-notes', 'log-date', 'person-note', 'person-date'].forEach(function (id) { $(id).value = ''; });
@@ -898,6 +923,178 @@
 
 
     $('go-log').addEventListener('click', function () { startLog('welcome'); });
+
+    // ---- Members' Guide (memberContent). Formatting from the sheet is rebuilt tag by tag, never inserted as HTML. ----
+    var RICH_TAGS = ['P', 'BR', 'B', 'STRONG', 'I', 'EM', 'U', 'UL', 'OL', 'LI', 'H4', 'A'];
+    // Dropped with everything inside them. Same list as src/shared/content.js (BLOCKED), so Copy matches the screen.
+    var DROP_TAGS = ['SCRIPT', 'STYLE', 'TEMPLATE', 'IFRAME', 'OBJECT', 'NOSCRIPT', 'SVG', 'MATH', 'FORM'];
+    // Read parsed nodes through the DOM's own getters: inputs named like "nextSibling" or "tagName" can override a
+    // <form>'s properties, which could otherwise make the walk loop forever or skip content.
+    var NODE_KIDS = Object.getOwnPropertyDescriptor(Node.prototype, 'childNodes').get;
+    var NODE_TYPE = Object.getOwnPropertyDescriptor(Node.prototype, 'nodeType').get;
+    var NODE_VALUE = Object.getOwnPropertyDescriptor(Node.prototype, 'nodeValue').get;
+    var EL_TAG = Object.getOwnPropertyDescriptor(Element.prototype, 'tagName').get;
+    var EL_ATTR = Element.prototype.getAttribute;
+
+    function copyNodes(from, to) {
+      Array.prototype.slice.call(NODE_KIDS.call(from)).forEach(function (n) {
+        var type = NODE_TYPE.call(n);
+        if (type === 3) { to.appendChild(document.createTextNode(NODE_VALUE.call(n))); return; }
+        if (type !== 1) return;
+        var tag = String(EL_TAG.call(n)).toUpperCase(); // tags inside svg or math keep lowercase names
+        if (DROP_TAGS.indexOf(tag) >= 0) return;
+        if (RICH_TAGS.indexOf(tag) < 0) { copyNodes(n, to); return; } // unknown tag: keep its text only
+        var el = document.createElement(tag.toLowerCase());
+        if (tag === 'A') {
+          var href = String(EL_ATTR.call(n, 'href') || '').trim();
+          if (/^https:\/\/[^\s"'<>]+$/i.test(href)) { el.href = href; el.target = '_blank'; el.rel = 'noopener noreferrer'; }
+          else el = document.createElement('span');
+        }
+        copyNodes(n, el);
+        to.appendChild(el);
+      });
+    }
+
+    function richText(html) {
+      var box = document.createElement('div');
+      box.className = 'rich';
+      copyNodes(new DOMParser().parseFromString(String(html || ''), 'text/html').body, box);
+      return box;
+    }
+
+    // Plain text of the rebuilt content on screen, for Copy. It reads the same nodes the page shows (only our own
+    // allowlisted elements), and spaces and line breaks follow the page's CSS: plain text in the box keeps its line
+    // breaks (pre-line), text inside p, ul, ol, li, and h4 flows (normal). Blocks start on a new line, list items are
+    // bulleted, paragraphs end with a blank line, and links copy as "text (address)".
+    var BLOCKS = ['P', 'UL', 'OL', 'LI', 'H4'];
+    function plainText(box) {
+      var out = '';
+      var newLine = function () { if (out && !/\n[ \t]*$/.test(out)) out += '\n'; };
+      (function walk(node, flowing) {
+        for (var n = node.firstChild; n; n = n.nextSibling) {
+          if (n.nodeType === 3) {
+            var t = n.nodeValue;
+            if (flowing && !t.trim() && (node.tagName === 'UL' || node.tagName === 'OL')) continue; // gaps between items
+            out += flowing ? t.replace(/\s+/g, ' ') : t.replace(/[ \t]+/g, ' ');
+            continue;
+          }
+          var tag = n.tagName;
+          if (tag === 'BR') { out += '\n'; continue; }
+          if (tag === 'A' && n.getAttribute('href')) {
+            var label = n.textContent.replace(/\s+/g, ' ').trim(), url = n.getAttribute('href');
+            out += label && label !== url ? label + ' (' + url + ')' : url;
+            continue;
+          }
+          var block = BLOCKS.indexOf(tag) >= 0;
+          if (block) newLine();
+          if (tag === 'LI') out += '\u2022 ';
+          walk(n, flowing || block);
+          if (block) newLine();
+          if (tag === 'P') out += '\n'; // a blank line between paragraphs, as in an email
+        }
+      })(box, false);
+      return out.replace(/ {2,}/g, ' ').replace(/ *\n */g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+    }
+
+    // Copies text; the button says "Copied!" for a moment. If the browser blocks copying (common inside Apps Script),
+    // the help line right under the button says how to copy by hand and, for a link, shows it to press and hold.
+    function copyButton(label, value, help, showValue) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'btn btn-secondary';
+      b.textContent = label;
+      b.addEventListener('click', function () {
+        var manual = function () {
+          help.textContent = showValue ? 'Copying is blocked here. Press and hold to copy: ' + value
+            : 'Copying is blocked here. Press and hold the text above to copy it.';
+          help.hidden = false;
+        };
+        try {
+          navigator.clipboard.writeText(value).then(function () {
+            help.hidden = true;
+            b.textContent = 'Copied!';
+            setTimeout(function () { b.textContent = label; }, 2000);
+          }, manual);
+        } catch (err) { manual(); }
+      });
+      return b;
+    }
+
+    function copyHelp() {
+      var p = text('p', '', 'note copy-help');
+      p.setAttribute('role', 'status');
+      p.hidden = true;
+      return p;
+    }
+
+    var GUIDE_SECTIONS = [
+      ['text', 'Text and phone scripts'], ['visit', 'In-person visits'], ['email', 'Email templates'],
+      ['prayer', 'Prayer'], ['social', 'Social media']
+    ];
+    var RESOURCE_SECTIONS = [['video', 'Videos'], ['printable', 'Flyers and graphics'], ['ncfca', 'NCFCA links'], ['link', 'More links']];
+
+    function guideHeading(body, label) { body.appendChild(text('h3', label)); }
+
+    function renderGuide(g) {
+      var body = $('guide-body');
+      while (body.firstChild) body.removeChild(body.firstChild);
+      GUIDE_SECTIONS.forEach(function (sec) {
+        var items = g.scripts.filter(function (x) { return x.kind === sec[0]; });
+        if (!items.length) return;
+        guideHeading(body, sec[1]);
+        items.forEach(function (x) {
+          var d = document.createElement('details');
+          d.className = 'guide-item';
+          d.appendChild(text('summary', x.title));
+          if (x.subject) d.appendChild(text('p', 'Subject: ' + x.subject, 'subject'));
+          var box = richText(x.html);
+          d.appendChild(box);
+          var row = document.createElement('div');
+          row.className = 'copy-row';
+          var help = copyHelp();
+          if (x.subject) row.appendChild(copyButton('Copy subject', x.subject, help, true));
+          row.appendChild(copyButton(x.subject ? 'Copy email' : 'Copy text', plainText(box), help, false));
+          d.appendChild(row);
+          d.appendChild(help);
+          body.appendChild(d);
+        });
+      });
+      RESOURCE_SECTIONS.forEach(function (sec) {
+        var items = g.resources.filter(function (x) { return x.category === sec[0]; });
+        if (!items.length) return;
+        guideHeading(body, sec[1]);
+        var list = document.createElement('ul');
+        list.className = 'glist';
+        items.forEach(function (x) {
+          var li = document.createElement('li');
+          var a = text('a', x.title);
+          a.href = x.url;
+          a.target = '_blank';
+          a.rel = 'noopener noreferrer';
+          li.appendChild(a);
+          if (sec[0] === 'video') {
+            var help = copyHelp();
+            li.appendChild(copyButton('Copy link', x.url, help, true));
+            li.appendChild(help);
+          }
+          list.appendChild(li);
+        });
+        body.appendChild(list);
+      });
+    }
+
+    function showGuide(push) {
+      if (state.guide) { show('guide', push); return; }
+      call('welcome', 'memberContent', [store.get(TOKEN_KEY)], function (r) {
+        if (authFailed(r)) return;
+        if (!r.ok || !r.guide) { say('msg-welcome', r.message || 'The guide didn\u2019t load. Please try again.', 'error'); return; }
+        state.guide = r.guide;
+        renderGuide(r.guide);
+        show('guide', push);
+      });
+    }
+    $('go-guide').addEventListener('click', function () { showGuide(true); });
+    $('guide-back').addEventListener('click', function () { showWelcome(true); });
 
     $('form-log1').addEventListener('submit', function (e) {
       e.preventDefault();

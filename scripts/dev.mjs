@@ -13,7 +13,7 @@ const port = Number(process.env.PORT) || 8080;
 const escape = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const vars = { version: 'dev' };
 
-const SHARED = ['src/shared/goals.js', 'src/shared/stats.js', 'src/shared/access.js', 'src/shared/invites.js'].map((f) => readFileSync(f, 'utf8')).join('\n');
+const SHARED = ['src/shared/goals.js', 'src/shared/stats.js', 'src/shared/access.js', 'src/shared/invites.js', 'src/shared/content.js'].map((f) => readFileSync(f, 'utf8')).join('\n');
 
 const FAKE_SERVER = `
 <script>
@@ -102,6 +102,19 @@ const FAKE_SERVER = `
       return { ok: true, me: people[0], actors: people };
     },
     signOut: function () { signedInAs = null; return { ok: true }; },
+    // The Guide: the real starter rows from src/shared/content.js, plus one email to show the subject and Copy buttons.
+    memberContent: function () {
+      if (!signedInAs) return { ok: false, signedIn: false };
+      return { ok: true, guide: Content.guide(Content.DEFAULT_SCRIPTS.concat([{ id: 'sl-email', kind: 'email', title: 'Sample email', subject: 'Will you judge?', html: '<p>Hello <b>friend</b>,</p><ul><li>One round</li><li>About 3 hours</li></ul><p>Thanks!</p>' +
+        // Unsafe markup a sheet cell could hold: the Guide must drop it (checked by scripts/ui-check.mjs).
+        '<img src=x onerror="window.__guideXss=1"><script>window.__guideXss=2<\\/script><a href="javascript:window.__guideXss=3">unsafe link</a><svg><style>SVG-STYLE-TEXT</style></svg>' +
+        // Cases where pattern matching and the browser disagree (PR #14 follow-up); Copy must match the screen.
+        '<p><a data-href="https://youtu.be/WRONG" href=" https://ncfca.org/judge ">Sign up</a> &amp;#39;</p>' +
+        '<svg><svg>x</svg>HIDDEN-SVG-TEXT</svg><p>Part 1</p><svg/><p>Part 2</p>' +
+        // A <form> whose inputs override its properties (must not freeze the page) and indented, multi-line HTML.
+        '<input name="nextSibling" form="f"><form id="f"><p>FORM-TEXT</p></form>' +
+        '<ul>\\n  <li>Alpha</li>\\n  <li>Beta</li>\\n</ul><b>Note:</b><p>Call\\n    them.</p>', sort: '3', active: 'TRUE' }]), []) };
+    },
     publicStats: stats,
     hubData: function (token, actorId) {
       if (token !== TOKEN) return { ok: false, signedIn: false };
