@@ -92,7 +92,7 @@
     .tip b { display: block; }
     .tip .tk { display: inline-block; width: 12px; height: 0; margin-right: 6px; vertical-align: middle; border-top: 2px solid var(--chart-actual); }
     .tip .tk-pace { border-top: 2px dashed var(--chart-pace); }
-    details summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 600; color: var(--blue); }
+    details summary { cursor: pointer; min-height: 44px; padding: 10px 0; font-weight: 600; color: var(--blue); } /* keeps the ▸ marker */
     table { width: 100%; border-collapse: collapse; font-size: 15px; font-variant-numeric: tabular-nums; }
     th, td { text-align: left; padding: 6px 4px; border-bottom: 1px solid var(--line); }
     .milestones { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
@@ -424,6 +424,7 @@
       $('form-snapshot').hidden = !admin;
       if (admin && !$('snap-date').value) $('snap-date').value = todayCentral();
       if (admin) $('snap-date').max = todayCentral();
+      if (admin && lastStats) $('snap-date').min = lastStats.chart.start;
       show('welcome', push);
     }
 
@@ -547,9 +548,14 @@
       return el;
     }
 
+    // Numbers from the server or this device's saved copy; anything not shaped like publicStats is refused.
+    function validStats(s) {
+      return Boolean(s && s.ok && typeof s.slots === 'number' && s.need > 0 && s.target > 0 && s.chart &&
+        Array.isArray(s.chart.points) && Array.isArray(s.chart.pace) && Array.isArray(s.milestones));
+    }
+
     function renderStats(s) {
-      if (!s || !s.ok) return;
-      lastStats = s;
+      if (!validStats(s)) return false;
       var max = Math.max(s.target, s.need, s.slots);
       $('slots-now').textContent = num(s.slots);
       $('slots-need').textContent = num(s.need);
@@ -610,6 +616,8 @@
         rows.appendChild(tr);
       });
       drawChart(s);
+      lastStats = s;
+      return true;
     }
 
     function svg(name, attrs, parent) {
@@ -638,7 +646,7 @@
       if (!(total > 0)) return;
       var W = Math.max(280, box.clientWidth || 600);
       var H = 250, L = 38, R = 14, T = 30, B = 26;
-      var yMax = Math.ceil(Math.max(s.target, s.slots) * 1.05 / 50) * 50;
+      var yMax = Math.ceil(Math.max(s.target, s.need, s.slots) * 1.05 / 50) * 50;
       var step = yMax <= 600 ? 100 : Math.ceil(yMax / 500) * 100;
       var x = function (d) { return L + (W - L - R) * dayIndex(c.start, d) / total; };
       var y = function (v) { return T + (H - T - B) * (1 - v / yMax); };
@@ -681,7 +689,7 @@
 
       // Crosshair readout. Values also appear in the table, so the tooltip never hides anything.
       var cross = svg('line', { y1: T, y2: H - B, 'class': 'c-cross', visibility: 'hidden' }, root);
-      var hit = svg('rect', { x: L, y: T, width: W - L - R, height: H - T - B, fill: 'transparent' }, root);
+      var hit = svg('rect', { x: L, y: T, width: W - L, height: H - T - B, fill: 'transparent' }, root); // reaches the edge
       var focusDay = Math.max(0, Math.min(total, dayIndex(c.start, s.today)));
       function showDay(i) {
         focusDay = Math.max(0, Math.min(total, i));
@@ -706,16 +714,23 @@
           if (m.date === date) tip.appendChild(text('div', 'Milestone: ' + num(m.slots) + ' slots (' + Math.round(m.pct * 100) + '%)'));
         });
         tip.hidden = false;
-        var left = px + 12;
-        if (left + tip.offsetWidth > W) left = px - 12 - tip.offsetWidth;
+        // The SVG can be drawn wider than it shows on small screens, so convert chart units to screen pixels.
+        var shown = root.getBoundingClientRect().width || W;
+        var cssX = px * shown / W;
+        var left = cssX + 12;
+        if (left + tip.offsetWidth > shown) left = cssX - 12 - tip.offsetWidth;
         tip.style.left = Math.max(0, left) + 'px';
       }
-      function hide() { cross.setAttribute('visibility', 'hidden'); $('tip').hidden = true; }
-      hit.addEventListener('pointermove', function (e) {
+      function dayAt(e) {
         var rect = root.getBoundingClientRect();
-        showDay(Math.round((e.clientX - rect.left - L) / (W - L - R) * total));
-      });
-      hit.addEventListener('pointerleave', hide);
+        var vx = (e.clientX - rect.left) * W / (rect.width || W);
+        return Math.round((vx - L) / (W - L - R) * total);
+      }
+      // Mouse: follows the pointer. Touch: a tap or drag shows the readout, which stays until a tap elsewhere.
+      hit.addEventListener('pointermove', function (e) { showDay(dayAt(e)); });
+      hit.addEventListener('pointerdown', function (e) { showDay(dayAt(e)); });
+      hit.addEventListener('pointerleave', function (e) { if (e.pointerType === 'mouse') hideReadout(); });
+      var hide = hideReadout;
       root.addEventListener('focus', function () { showDay(focusDay); });
       root.addEventListener('blur', hide);
       root.addEventListener('keydown', function (e) {
@@ -726,6 +741,13 @@
       });
     }
 
+    function hideReadout() {
+      var cross = document.querySelector('#chart .c-cross');
+      if (cross) cross.setAttribute('visibility', 'hidden');
+      $('tip').hidden = true;
+    }
+    document.addEventListener('pointerdown', function (e) { if (!$('chart').contains(e.target)) hideReadout(); });
+
     var resizeTimer = null;
     window.addEventListener('resize', function () {
       clearTimeout(resizeTimer);
@@ -734,7 +756,11 @@
 
     // Paints the last numbers this device saw right away, then asks the server for fresh ones.
     function loadStats() {
-      try { renderStats(JSON.parse(store.get(STATS_KEY) || 'null')); } catch (e) { /* nothing saved */ }
+      // A saved copy that can't be shown (older format, damaged) is thrown away.
+      try {
+        var saved = JSON.parse(store.get(STATS_KEY) || 'null');
+        if (saved && !renderStats(saved)) store.del(STATS_KEY);
+      } catch (e) { store.del(STATS_KEY); }
       var unavailable = function () { if (!lastStats) $('meter-pct').textContent = 'Progress is unavailable right now.'; };
       google.script.run
         .withSuccessHandler(function (r) {

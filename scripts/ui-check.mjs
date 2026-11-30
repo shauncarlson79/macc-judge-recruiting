@@ -200,6 +200,38 @@ async function signIn(page, email) {
   await page.close();
 }
 {
+  // PR #9 review: touch readout, 320 px screens, the disclosure arrow, and a damaged saved copy.
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const page = await ctx.newPage();
+  await page.goto(base);
+  await page.waitForFunction(() => document.getElementById('slots-now').textContent !== '–');
+  await page.locator('#chart svg').scrollIntoViewIfNeeded();
+  const t = await page.locator('#chart svg').boundingBox();
+  await page.touchscreen.tap(t.x + t.width * 0.5, t.y + t.height * 0.5);
+  check(!(await page.isHidden('#tip')), 'touch: tapping the chart did not show the readout');
+  check(await page.evaluate(() => getComputedStyle(document.querySelector('details summary')).display) === 'list-item',
+    '"Show the numbers" lost its arrow');
+  await ctx.close();
+  const narrow = await browser.newPage({ viewport: { width: 320, height: 800 } });
+  await narrow.goto(base);
+  await narrow.waitForFunction(() => document.getElementById('slots-now').textContent !== '–');
+  await narrow.locator('#chart svg').scrollIntoViewIfNeeded();
+  const n = await narrow.locator('#chart svg').boundingBox();
+  await narrow.mouse.move(n.x + n.width - 4, n.y + n.height / 2);
+  check(/Jan 28/.test(await narrow.textContent('#tip')), '320 px: the right edge of the chart does not reach Jan 28');
+  const tip = await narrow.locator('#tip').boundingBox();
+  check(tip && tip.x >= n.x - 1 && tip.x + tip.width <= n.x + n.width + 1, '320 px: the readout spills outside the chart');
+  await narrow.close();
+  const stale = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  const errors = [];
+  stale.on('pageerror', (e) => errors.push(e.message));
+  await stale.addInitScript(() => { try { localStorage.setItem('macc.stats', '{"ok":true,"slots":5}'); } catch (e) { /* blocked */ } });
+  await stale.goto(base);
+  await stale.waitForFunction(() => /^\d/.test(document.getElementById('slots-now').textContent));
+  check(errors.length === 0, `damaged saved copy caused errors ${JSON.stringify(errors)}`);
+  await stale.close();
+}
+{
   // Admin daily count: hidden for parents, validated, saved, and shown on the public page.
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   await page.goto(base);
