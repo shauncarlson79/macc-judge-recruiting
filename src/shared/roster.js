@@ -21,7 +21,8 @@ var Roster = (function () {
 
   function isOn(v) { return v === true || String(v).trim().toUpperCase() === 'TRUE'; }
 
-  function isAdmin(row) { return A.isValidMember(row) && row.role === 'admin'; }
+  /** An active admin who can actually sign in (has a valid email). */
+  function isAdmin(row) { return Boolean(A.isValidMember(row) && row.role === 'admin' && A.normalizeEmail(row.email)); }
 
   /**
    * Checks a person from the roster form. input: { id, first_name, last_initial, email, role, family_id,
@@ -31,6 +32,7 @@ var Roster = (function () {
   function validatePerson(input, roster, families, meId) {
     var e = input && typeof input === 'object' ? input : {};
     var rows = roster || [];
+    var me = typeof meId === 'string' ? meId.trim() : ''; // ids typed into the sheet may carry stray spaces
     var id = typeof e.id === 'string' ? e.id.trim() : '';
     var existing = null;
     if (id) {
@@ -44,7 +46,8 @@ var Roster = (function () {
     if (!initial || !/^[A-ZÀ-ɏ]$/i.test(initial)) return fail('Please enter the first letter of their last name.');
     var role = typeof e.role === 'string' ? e.role : '';
     if (ROLES.indexOf(role) < 0) return fail('Pick a role: admin, parent, or student.');
-    var active = e.active === undefined ? true : isOn(e.active);
+    // Left out on an edit, active keeps its stored value, so a save never reactivates someone by accident.
+    var active = e.active === undefined ? (existing ? A.isActive(existing) : true) : isOn(e.active);
 
     var emailText = text(e.email);
     var email = emailText ? A.normalizeEmail(emailText) : '';
@@ -65,13 +68,16 @@ var Roster = (function () {
       if (clash) return fail('That family is already on the roster. Pick it from the list.');
       newFamily = wantNew;
     } else if (typeof e.family_id === 'string' && e.family_id.trim()) {
-      var fam = (families || []).filter(function (f) { return A.isActive(f) && String(f.id).trim() === e.family_id.trim(); })[0];
+      var wantId = e.family_id.trim();
+      // Keeping a person's current family is fine even if that family was retired, so they can still be edited.
+      var keeping = existing && String(existing.family_id || '').trim() === wantId;
+      var fam = (families || []).filter(function (f) { return String(f.id).trim() === wantId && (keeping || A.isActive(f)); })[0];
       if (!fam) return fail('Pick a family from the list.');
-      familyId = String(fam.id).trim();
+      familyId = wantId;
     }
     if (!familyId && !newFamily && role !== 'admin') return fail('Pick their family, or add a new one.');
 
-    if (existing && meId && id === meId) {
+    if (existing && me && id === me) {
       if (!active) return fail('You can’t make yourself inactive.');
       if (role !== existing.role) return fail('You can’t change your own role.');
     }

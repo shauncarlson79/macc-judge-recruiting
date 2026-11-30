@@ -125,7 +125,9 @@ changes one person, checked by `src/shared/roster.js` again under the lock: firs
 parent, or student), an email for parents and admins (students may have none), an email no other active person uses, and
 a family (pick one or name a new one; admins need none). People are never deleted, only made inactive, which signs them
 out on their next action because every call checks the roster. An admin can't make themselves inactive or change their
-own role, and the last active admin can't be removed. Each save writes an AuditLog row naming only the fields changed.
+own role, and the last active admin (who can sign in) can't be removed. Changing someone's email or making them inactive
+also ends their existing sign-ins (`Auth.revokeSessions`; an admin editing themselves keeps the current one), and the
+admin is checked again under the lock. Each save writes an AuditLog row naming only the fields changed.
 
 ## 5. Speed
 
