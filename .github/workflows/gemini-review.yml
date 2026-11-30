@@ -124,8 +124,10 @@ jobs:
           # last review, to save tokens. A failure (no earlier review, force-push, API error, diff over 200 KB)
           # falls back to a full review; an automatic re-review with no new changes of the PR's own is skipped.
           since=""
+          # The PR head this run reviews. Gemini stamps its review with it, so a commit pushed while the review
+          # runs is not credited to this review and gets reviewed by the next run.
+          head_sha="$(gh api "repos/${REPO}/pulls/${PR_NUMBER}" --jq .head.sha || true)"
           if { [ "${EVENT}" = "issue_comment" ] && [ "${full}" = "false" ]; } || { [ "${auto}" = "true" ] && [ "${skip}" = "false" ]; }; then
-            head_sha="$(gh api "repos/${REPO}/pulls/${PR_NUMBER}" --jq .head.sha || true)"
             since="$(gh api --paginate "repos/${REPO}/pulls/${PR_NUMBER}/reviews" \
               --jq '.[] | select(.user.login == "github-actions[bot]" and .state == "COMMENTED") | select((.body // "") | startswith("Gemini adversarial review")) | select((.commit_id // "") != "") | .commit_id' \
               | tail -n 1 || true)"
@@ -141,7 +143,7 @@ jobs:
                gh api "repos/${REPO}/compare/${base_ref}...${head_sha}" --jq '[.files[] | {f: .filename, p: (.patch // ""), s: (.sha // ""), st: (.status // "")}]' > .gemini/new.json 2>/dev/null && \
                jq -r --slurpfile old .gemini/old.json \
                  '($old[0] | map({(.f): .}) | add // {}) as $o | (map({(.f): .}) | add // {}) as $n |
-                  (.[] | select(($o[.f].p // null) != .p or ($o[.f].s // null) != .s) |
+                  (.[] | select(($o[.f].p // null) != .p or ($o[.f].s // null) != .s or ($o[.f].st // null) != .st) |
                     "diff --git a/\(.f) b/\(.f)\n--- a/\(.f)\n+++ b/\(.f)\n\(if .p == "" then "(GitHub shows no patch for this file; it changed, status \(.st))" else .p end)"),
                   ($old[0][] | select($n[.f] == null) | "diff --git a/\(.f) b/\(.f)\n(No longer changed by this PR: deleted or reverted since the last review.)")' \
                  .gemini/new.json > .gemini/incremental.diff 2>/dev/null; then
@@ -158,8 +160,8 @@ jobs:
           fi
           echo "skip=${skip}" >> "$GITHUB_OUTPUT"
           echo "cap_note=${cap_note}" >> "$GITHUB_OUTPUT"
-          jq -n --arg focus "${extra}" --arg since "${since}" --argjson follow_up "${follow_up}" \
-            '{maintainer_extra_focus: $focus, incremental_since_commit: $since, follow_up: $follow_up}' > .gemini/context.json
+          jq -n --arg focus "${extra}" --arg since "${since}" --argjson follow_up "${follow_up}" --arg reviewed "${head_sha}" \
+            '{maintainer_extra_focus: $focus, incremental_since_commit: $since, follow_up: $follow_up, reviewed_sha: $reviewed}' > .gemini/context.json
 
       # Once 3 automatic re-reviews exist, pushes stop starting one. Say so on the PR once, not on every push.
       - name: Note that automatic re-reviews are used up
@@ -261,7 +263,9 @@ jobs:
             - Skip pure style, naming and formatting preferences.
 
             Output:
-            - Create a pending review with pull_request_review_write (method "create"). If that fails
+            - Create a pending review with pull_request_review_write (method "create"), passing commitID set
+              to reviewed_sha from .gemini/context.json when it is not empty (if that call fails, retry once
+              without commitID). If creating fails
               because a pending review already exists, submit the existing one first (method
               "submit_pending", event "COMMENT") and then create yours.
             - Add an inline comment with add_comment_to_pending_review for each finding, on the
