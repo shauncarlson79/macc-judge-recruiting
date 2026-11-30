@@ -43,6 +43,7 @@
     .btn:disabled { opacity: .6; cursor: progress; }
     .btn:focus-visible, .link:focus-visible, input:focus-visible, .person:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }
     .link { background: none; border: 0; padding: 8px 0; min-height: 44px; color: var(--blue); font: 600 16px var(--body); text-decoration: underline; cursor: pointer; text-align: left; }
+    a.link { display: inline-flex; align-items: center; align-self: flex-start; }
     .links { display: flex; flex-wrap: wrap; gap: 4px 20px; }
     label { font-weight: 600; }
     input[type="email"], input[type="text"], input[type="date"] { width: 100%; min-height: 52px; border: 2px solid var(--line); border-radius: 12px; padding: 10px 14px; font: 500 19px var(--body); color: var(--fg); background: var(--bg); }
@@ -136,6 +137,7 @@
             <li>Training provided</li>
             <li>About 3 hours per round</li>
           </ul>
+          <a class="link" href="https://ncfca.org/judge/" target="_blank" rel="noopener">More about judging at ncfca.org</a>
           <a class="btn btn-primary" id="signup" href="https://myplace.ncfca.org/set-judge-tournament/8a24785a-bcc8-46d5-bbc3-20280e5df119" target="_blank" rel="noopener">Sign up to judge</a>
           <a class="btn btn-secondary" href="https://ncfca.org/judge/judge-registration/" target="_blank" rel="noopener">How judge sign-up works</a>
           <a class="btn btn-secondary" href="https://www.youtube.com/watch?v=ocRlhRJk9i0" target="_blank" rel="noopener">Watch the 2-minute preview</a>
