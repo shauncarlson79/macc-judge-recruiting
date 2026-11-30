@@ -13,7 +13,7 @@ const port = Number(process.env.PORT) || 8080;
 const escape = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const vars = { version: 'dev' };
 
-const SHARED = ['src/shared/goals.js', 'src/shared/stats.js', 'src/shared/access.js', 'src/shared/invites.js', 'src/shared/content.js', 'src/shared/guide-library.js', 'src/shared/roster.js'].map((f) => readFileSync(f, 'utf8')).join('\n');
+const SHARED = ['src/shared/goals.js', 'src/shared/stats.js', 'src/shared/access.js', 'src/shared/invites.js', 'src/shared/content.js', 'src/shared/guide-library.js', 'src/shared/roster.js', 'src/shared/orgs.js'].map((f) => readFileSync(f, 'utf8')).join('\n');
 
 const FAKE_SERVER = `
 <script>
@@ -46,6 +46,19 @@ const FAKE_SERVER = `
     }).map(pub));
     adminPeople.length = 0;
     list.forEach(function (p) { adminPeople.push(p); });
+  }
+  // Organizations: the real rules from src/shared/orgs.js on made-up places (Grace Bible is claimed for Robin S.).
+  var orgRows = [
+    { id: 'org-1', name: 'Grace Bible Church', category_id: 'oc-church-and-ministry', public_contact: 'office@example.org', claimed_by_id: 's9', status_id: 'contacted', notes: 'Robin family notes', created_at: '', updated_at: '' },
+    { id: 'org-2', name: 'Riverside Library', category_id: 'oc-education', public_contact: '', claimed_by_id: '', status_id: 'open', notes: '', created_at: '', updated_at: '' }
+  ];
+  var orgContacts = [];
+  var orgCats = lk('oc', ['Education', 'Clubs and organizations', 'Church and ministry', 'Government and media', 'Business', 'Financial']);
+  function orgMe() { return rosterRows.filter(function (r) { return r.id === signedInAs[0].id; })[0]; }
+  function orgView() {
+    var active = function (rows) { return rows.map(function (r) { return { id: r.id, label: r.label }; }); };
+    return { ok: true, today: TODAY, recruiting_start: CONFIG.recruiting_start, categories: active(orgCats), methods: active(LOOKUPS.methods),
+      statuses: Orgs.STATUSES, orgs: Orgs.list(orgRows, orgContacts, orgMe(), rosterRows) };
   }
   function rosterView() {
     return {
@@ -132,6 +145,44 @@ const FAKE_SERVER = `
       return { ok: true, me: people[0], actors: people };
     },
     signOut: function () { signedInAs = null; return { ok: true }; },
+    orgData: function () { return signedInAs ? orgView() : { ok: false, signedIn: false }; },
+    orgSave: function (token, actorId, c) {
+      if (!signedInAs) return { ok: false, signedIn: false };
+      var me = orgMe();
+      c = c || {};
+      var claims = c.action === 'add' || c.action === 'claim';
+      if (claims && !Access.canActFor(me, rosterRows, actorId)) return { ok: false, message: 'You can\u2019t claim organizations for that person.' };
+      if (c.action === 'add') {
+        var v = Orgs.validateNew(c.org, orgCats);
+        if (!v.ok) return v;
+        var dup = Orgs.findDuplicate(v.value.name, orgRows);
+        if (dup) return { ok: false, duplicate: { id: dup.id, name: dup.name, claimed: Boolean(dup.claimed_by_id) }, message: dup.claimed_by_id ? 'That organization is already on the list and claimed.' : 'That organization is already on the list. You can claim it.' };
+        var nid = 'org-' + (orgRows.length + 1);
+        orgRows.push({ id: nid, name: v.value.name, category_id: v.value.category_id, public_contact: v.value.public_contact, claimed_by_id: actorId, status_id: 'claimed', notes: v.value.notes });
+        var o1 = orgView(); o1.saved = nid; return o1;
+      }
+      var org = orgRows.filter(function (o) { return o.id === c.org_id; })[0];
+      if (!org) return { ok: false, message: 'That organization wasn\u2019t found. Please reload.' };
+      if (c.action === 'claim') {
+        if (org.claimed_by_id) return { ok: false, message: 'Someone already claimed that organization.' };
+        org.claimed_by_id = actorId; org.status_id = 'claimed';
+      } else {
+        if (!Orgs.canEdit(me, rosterRows, org)) return { ok: false, message: 'Only the family it\u2019s claimed for, or an admin, can change that.' };
+        if (c.action === 'status') { var st = Orgs.validateStatus(c.status_id); if (!st.ok) return st; org.status_id = st.value; }
+        else if (c.action === 'notes') { var n = Orgs.validateNotes(c.notes); if (!n.ok) return n; org.notes = n.value; }
+        else if (c.action === 'contact') {
+          var f = Invites.validateFollowUp(c.contact, LOOKUPS.methods, TODAY, CONFIG.recruiting_start);
+          if (!f.ok) return f;
+          orgContacts.push({ org_id: org.id, method_id: f.value.method_id, contact_date: f.value.contact_date, outcome: f.value.outcome });
+          if (org.status_id === 'claimed') org.status_id = 'contacted';
+        } else if (c.action === 'release') { org.claimed_by_id = ''; org.status_id = 'open'; }
+        else if (c.action === 'reassign') {
+          if (me.role !== 'admin') return { ok: false, message: 'Only an admin can reassign an organization.' };
+          org.claimed_by_id = c.to_id;
+        } else return { ok: false, message: 'Nothing to save.' };
+      }
+      var o2 = orgView(); o2.saved = org.id; return o2;
+    },
     // Roster admin: the real rules from src/shared/roster.js on made-up people (admin@example.com is the admin).
     rosterData: function () {
       if (!signedInAs) return { ok: false, signedIn: false };
