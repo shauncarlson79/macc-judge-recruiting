@@ -110,6 +110,13 @@ optional note. Choices are native radio buttons styled as large chips. Answers a
 phone's back button), and "Log another" keeps the method and date. A duplicate shows the warning with "Log it anyway" or
 "Don't log it". In `npm run dev`, Grace Hopper is already invited, to try the warning.
 
+The welcome screen is the student's hub: a "next step" card (log a first invite, send the sign-up link to people who said
+yes, follow up with asks over a week old, or ask someone new), tiles for asks vs. goal, "said yes" (self-reported until
+the NCFCA import) vs. the judges goal, and club slots, then "Said yes", "Asked, not signed up yet", and a folded
+"Declined" list. Tapping a person shows their details and lets the recruiter change where things stand and/or log a
+follow-up (method, date, short note) in one save. The hub refreshes in the background each time it's shown without
+disabling buttons, and drops an answer for a student who is no longer selected.
+
 ## 5. Speed
 
 Apps Script calls take about half a second to a second, so the app:

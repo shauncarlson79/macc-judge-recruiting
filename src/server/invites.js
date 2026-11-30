@@ -21,7 +21,7 @@ var InvitesApi = (function () {
       .map(function (r) {
         var o = { id: r.id, label: r.label };
         if (r.stage) o.stage = r.stage;
-        if (r.counts_toward_goal !== undefined) o.counts_toward_goal = String(r.counts_toward_goal).toUpperCase() !== 'FALSE';
+        if (r.counts_toward_goal !== undefined) o.counts_toward_goal = String(r.counts_toward_goal).trim().toUpperCase() !== 'FALSE';
         return o;
       });
   }
@@ -149,13 +149,13 @@ var InvitesApi = (function () {
       if (!Db.update('Invites', 'id', wanted, patch)) return refuse('That invite wasn\u2019t found.');
       if (follow) {
         Db.append('Contacts', {
-          id: 'ct-' + Utilities.getUuid(), invite_id: wanted, method_id: follow.value.method_id,
+          id: 'ct-' + Utilities.getUuid(), invite_id: row.id, method_id: follow.value.method_id,
           contact_date: follow.value.contact_date, outcome: follow.value.outcome, follow_up_date: '',
           entered_by_id: g.s.me.id, created_at: now
         });
       }
       Db.append('AuditLog', {
-        at: now, actor_id: g.s.me.id, action: 'invite_update', table: 'Invites', row_id: wanted,
+        at: now, actor_id: g.s.me.id, action: 'invite_update', table: 'Invites', row_id: row.id,
         summary: [status ? 'Status ' + status.id : '', follow ? 'Follow-up ' + follow.value.method_id : ''].filter(String).join(', ')
       });
       return { ok: true };

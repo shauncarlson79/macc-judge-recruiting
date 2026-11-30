@@ -57,7 +57,10 @@ const FAKE_SERVER = `
     });
   }
   var LOOKUPS = {
-    judgeTypes: lk('jt', ['Community', 'Alumni competitor', 'Alumni parent', 'Current parent']),
+    judgeTypes: lk('jt', ['Community', 'Alumni competitor', 'Alumni parent', 'Current parent']).map(function (t) {
+      t.counts_toward_goal = t.id === 'jt-current-parent' ? 'FALSE' : 'TRUE';
+      return t;
+    }),
     relationships: lk('rel', ['Family', 'Friend', 'Church', 'Neighbor', 'Teacher', 'Work', 'Other']),
     methods: lk('cm', ['Phone call', 'Text', 'Email', 'In person', 'Social media']),
     statuses: lk('st', ['Asked', 'Interested', 'Said yes', 'Registered', 'Declined'], ['asked', 'interested', 'said_yes', 'registered', 'declined'])
@@ -75,7 +78,7 @@ const FAKE_SERVER = `
     return {
       ok: true, actor: actor, today: TODAY, recruiting_start: CONFIG.recruiting_start,
       lookups: { judgeTypes: slim(LOOKUPS.judgeTypes), relationships: slim(LOOKUPS.relationships), methods: slim(LOOKUPS.methods), statuses: slim(LOOKUPS.statuses) },
-      hub: Invites.hub(mine, contacts, LOOKUPS.statuses, { totalJudges: 173, judgesPerStudent: 5, asksPerStudent: 7 }, TODAY),
+      hub: Invites.hub(mine, contacts, LOOKUPS.statuses, { totalJudges: 173, judgesPerStudent: 5, asksPerStudent: 7 }, TODAY, LOOKUPS.judgeTypes),
       club: { slots: stats().slots, need: 356, target: 380 }
     };
   }
@@ -120,6 +123,19 @@ const FAKE_SERVER = `
       out.saved = id;
       return out;
     },
+    updateInvite: function (token, actorId, inviteId, change) {
+      if (token !== TOKEN) return { ok: false, signedIn: false };
+      if (!mayAct(token, actorId)) return { ok: false, message: 'You can’t log invites for that person.' };
+      var row = invites.filter(function (r) { return r.id === inviteId && r.credited_to_id === actorId; })[0];
+      if (!row) return { ok: false, message: 'That invite wasn’t found.' };
+      if (change.status_id) row.status_id = change.status_id;
+      if (change.follow_up) {
+        var f = Invites.validateFollowUp(change.follow_up, LOOKUPS.methods, TODAY, CONFIG.recruiting_start);
+        if (!f.ok) return f;
+        contacts.push({ invite_id: inviteId, contact_date: f.value.contact_date });
+      }
+      return JSON.parse(JSON.stringify(hubFor(actorId)));
+    },
     saveSnapshot: function (token, e) {
       if (token !== TOKEN) return { ok: false, signedIn: false };
       if (!signedInAs || signedInAs[0].role !== 'admin') return { ok: false, message: 'Only an admin can enter the slot count.' };
@@ -137,7 +153,8 @@ const FAKE_SERVER = `
     Object.keys(handlers).forEach(function (name) {
       r[name] = function () {
         var args = arguments;
-        setTimeout(function () { if (success) success(handlers[name].apply(null, args)); }, 250);
+        // ui-check can set window.previewDelay to make the next calls slow and test overlapping requests.
+        setTimeout(function () { if (success) success(handlers[name].apply(null, args)); }, window.previewDelay || 250);
       };
     });
     return r;
