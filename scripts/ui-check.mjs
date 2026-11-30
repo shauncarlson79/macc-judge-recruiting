@@ -333,22 +333,43 @@ async function signIn(page, email) {
   check(/Church/.test(await page.textContent('#person-info')), 'person: details missing');
   await page.click('#form-person button[type=submit]');
   check(/Change where things stand/.test(await page.textContent('#msg-person')), 'person: no message when nothing changed');
+  check(await page.isChecked('#person-method input[value=""]'), 'person: "No follow-up" not picked by default');
   await page.click('#person-status label.chip:has-text("Said yes")');
   await page.click('#person-method label.chip:has-text("Text")');
+  await page.click('#person-method label.chip:has-text("No follow-up")');
+  check(!(await page.isChecked('#person-method input[value="cm-text"]')), 'person: a tapped follow-up chip could not be undone');
   await page.fill('#person-note', 'Will register tonight');
+  await page.click('#form-person button[type=submit]');
+  check(/Pick how you followed up/.test(await page.textContent('#msg-person')), 'person: a note without a follow-up method was dropped');
+  await page.click('#person-method label.chip:has-text("Text")');
   await audit(page, 'person');
   await page.click('#form-person button[type=submit]');
   await page.waitForSelector('#view-welcome:not([hidden])');
   await page.waitForFunction(() => /Saved/.test(document.getElementById('msg-welcome').textContent));
+  // Reveal the sign-up link while the background refresh is still on its way; the refresh must leave it showing.
+  await page.click('#next-btn');
+  await page.waitForTimeout(600);
+  check(!(await page.isHidden('#next-link')), 'hub: a background refresh hid the sign-up link');
   check(await page.locator('#list-yes .prow:has-text("Maria Lopez")').count() === 1, 'hub: Maria not under Said yes');
   check(await page.textContent('#h-yes') === '1', 'hub: said-yes count did not go up');
   check(await page.textContent('#h-asks') === '2', 'hub: a follow-up added an ask');
   check(/sign-up link/.test(await page.textContent('#next-text')), 'hub: next step should be the sign-up link');
-  await page.click('#next-btn');
-  check(!(await page.isHidden('#next-link')), 'hub: sign-up link not shown');
   await page.goBack();
   await page.waitForSelector('#view-person:not([hidden])');
   check(/Maria Lopez/.test(await page.textContent('#h-person')), 'person: Back did not reopen Maria');
+  // Sign-out wipes the hub and person screens, and Back afterwards can't reopen them (or crash).
+  await page.click('#person-back');
+  await page.waitForSelector('#view-welcome:not([hidden])');
+  await page.click('#sign-out');
+  check(await page.isHidden('#hub'), 'sign-out left the hub showing');
+  for (const id of ['#list-yes', '#list-wait', '#list-declined', '#person-info', '#h-person', '#next-link']) {
+    check((await page.textContent(id)) === '', `sign-out left ${id} in the page`);
+  }
+  check(await page.inputValue('#person-note') === '', 'sign-out left the follow-up note in the page');
+  await page.goBack();
+  await page.goBack();
+  await page.waitForTimeout(300);
+  check(await page.isHidden('#view-person'), 'Back after sign-out reopened a person');
   const sw = await page.evaluate(() => document.documentElement.scrollWidth);
   check(sw <= 390, `wizard: page scrolls sideways (${sw})`);
   check(errors.length === 0, `wizard: errors ${JSON.stringify(errors)}`);

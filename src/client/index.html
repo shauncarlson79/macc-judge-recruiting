@@ -415,7 +415,7 @@
       cancelCalls();
       var view = (viewState && viewState.view) || 'public';
       if (view === 'code' && !state.email) view = 'public';
-      if ((view === 'picker' || view === 'welcome') && !state.me) view = 'public';
+      if ((view === 'picker' || view === 'welcome' || view === 'person') && !state.me) view = 'public';
       if (view === 'picker' && state.actors.length <= 1) view = 'welcome';
       if (draft) syncDraft(); // keep edits made on the step being left
       if (view === 'logdone') { draft = null; view = state.me ? 'welcome' : 'public'; } // never reopen a saved invite
@@ -425,7 +425,7 @@
       if (view === 'picker') showPicker(false);
       else if (view === 'welcome') showWelcome(false);
       else if (/^log[1-4]$/.test(view)) showStep(Number(view.slice(3)), false);
-      else if (view === 'person') { if (state.hub && state.person) showPerson(state.person, false); else showWelcome(false); }
+      else if (view === 'person') { if (hubIsCurrent() && state.person) showPerson(state.person, false); else showWelcome(false); }
       else show(view, false);
     }
 
@@ -495,9 +495,12 @@
       ['msg-email', 'msg-code', 'msg-welcome', 'msg-snapshot'].forEach(function (id) { say(id, ''); });
       draft = null;
       lastLog = null;
+      hubSeq++; // a refresh still in flight belongs to the person signing out
       state.hub = null;
       state.person = null;
       $('hub').hidden = true;
+      $('next-link').hidden = true;
+      delete $('next-link').dataset.actor;
       ['list-yes', 'list-wait', 'list-declined'].forEach(function (id) { var l = $(id); while (l.firstChild) l.removeChild(l.firstChild); });
       // Wipe every wizard and person screen too, so nothing about the last person stays in the page on a shared device.
       ['log-first', 'log-last', 'log-email', 'log-phone', 'log-notes', 'log-date', 'person-note', 'person-date'].forEach(function (id) { $(id).value = ''; });
@@ -523,6 +526,15 @@
       for (var i = 0; i < state.actors.length; i++) if (state.actors[i].id === id) return state.actors[i];
       return null;
     }
+
+    /** True when the loaded hub belongs to the student being recruited for right now. */
+    function hubIsCurrent() {
+      var actor = currentActor() || state.actors[0];
+      return !!(state.hub && state.hub.actor && actor && state.hub.actor.id === actor.id);
+    }
+
+    /** Fresh hub data from a save: an older background refresh still in flight must not replace it. */
+    function setHub(r) { hubSeq++; state.hub = r; }
 
     // push='replace' on page load, so a reload doesn't add a second back-button step and Back still has one to return to.
     function signedIn(result, push) {
@@ -555,6 +567,7 @@
         b.appendChild(name);
         b.appendChild(role);
         b.addEventListener('click', function () {
+          if (p.id !== store.get(ACTOR_KEY)) state.person = null; // never reopen another student's invite
           store.set(ACTOR_KEY, p.id);
           showWelcome(true);
         });
@@ -575,8 +588,7 @@
       if (admin && !$('snap-date').value) $('snap-date').value = todayCentral();
       if (admin) $('snap-date').max = todayCentral();
       if (admin && lastStats) $('snap-date').min = lastStats.chart.start;
-      var hubActor = currentActor() || state.actors[0];
-      if (state.hub && state.hub.actor && state.hub.actor.id === hubActor.id) renderHub(state.hub);
+      if (hubIsCurrent()) renderHub(state.hub);
       else $('hub').hidden = true;
       show('welcome', push);
       loadHub();
@@ -647,7 +659,7 @@
       call(section, 'hubData', [store.get(TOKEN_KEY), actor.id], function (r) {
         if (authFailed(r)) return;
         if (!r.ok) { say('msg-' + section, r.message || 'Something went wrong. Please try again.', 'error'); return; }
-        state.hub = r;
+        setHub(r);
         draft = blankDraft(actor.id, r);
         setupChoices(r);
         var credit = $('log-credit');
@@ -741,17 +753,22 @@
           if (mine !== hubSeq || !state.me) return;
           r = r || {};
           if (authFailed(r)) return;
-          if (!r.ok) { if (!state.hub) say('msg-welcome', r.message || 'Your hub didn’t load. Please try again.', 'error'); return; }
+          // Say so unless this student's hub is already on screen (a quiet refresh that failed).
+          if (!r.ok) { if (!hubIsCurrent()) say('msg-welcome', r.message || 'Your hub didn’t load. Please try again.', 'error'); return; }
           var shown = currentActor() || state.actors[0];
           if (!shown || shown.id !== actor.id) return;
           state.hub = r;
           if (!$('view-welcome').hidden) renderHub(r);
         })
-        .withFailureHandler(function () { if (mine === hubSeq && !state.hub) say('msg-welcome', 'We could not reach the hub. Check your connection.', 'error'); })
+        .withFailureHandler(function () {
+          if (mine === hubSeq && state.me && !hubIsCurrent()) say('msg-welcome', 'We could not reach the hub. Check your connection.', 'error');
+        })
         .hubData(store.get(TOKEN_KEY), actor.id);
     }
 
-    function stageLabel(p) { return labelFor(state.hub.lookups.statuses, p.status_id) || 'Asked'; }
+    var STAGE_LABEL = { asked: 'Asked', interested: 'Interested', said_yes: 'Said yes', registered: 'Registered', declined: 'Declined' };
+    // A retired status isn't in the active list, so fall back to its stage's plain name.
+    function stageLabel(p) { return labelFor(state.hub.lookups.statuses, p.status_id) || STAGE_LABEL[p.stage] || 'Asked'; }
 
     function fillList(id, people, emptyText) {
       var list = $(id);
@@ -784,8 +801,9 @@
       var copy = NEXT[h.next.kind] || NEXT.ask;
       $('next-text').textContent = copy[0].replace('{n}', n);
       $('next-btn').textContent = copy[1];
+      // A refresh keeps a revealed sign-up link on screen while it still applies to the same student.
+      if (h.next.kind !== 'send_link' || $('next-link').dataset.actor !== r.actor.id) $('next-link').hidden = true;
       $('next-btn').dataset.kind = h.next.kind;
-      $('next-link').hidden = true;
       $('h-asks').textContent = num(h.counts.asks);
       $('h-asks-l').textContent = g.asksPerStudent ? 'asks (goal ' + num(g.asksPerStudent) + ')' : 'asks';
       $('h-yes').textContent = num(h.counts.said_yes);
@@ -794,7 +812,7 @@
       $('h-club-l').textContent = 'club slots of ' + num(r.club.need);
       var by = function (stages) { return h.people.filter(function (p) { return stages.indexOf(p.stage) >= 0; }); };
       fillList('list-yes', by(['said_yes', 'registered']), 'No one yet. You’ve got this!');
-      fillList('list-wait', by(['asked', 'interested']), 'Everyone you asked has answered.');
+      fillList('list-wait', by(['asked', 'interested']), h.people.length ? 'Everyone you asked has answered.' : 'No one waiting yet.');
       var declined = by(['declined']);
       fillList('list-declined', declined, '');
       $('declined-n').textContent = String(declined.length);
@@ -806,7 +824,11 @@
       var kind = e.currentTarget.dataset.kind;
       if (kind === 'send_link') {
         var url = $('signup').href;
-        var shown = function (msg) { $('next-link').textContent = msg + ' ' + url; $('next-link').hidden = false; };
+        var shown = function (msg) {
+          $('next-link').textContent = msg + ' ' + url;
+          $('next-link').dataset.actor = state.hub.actor.id;
+          $('next-link').hidden = false;
+        };
         shown('Press and hold to copy:'); // shown right away; copying can be blocked or wait on a permission prompt
         try { navigator.clipboard.writeText(url).then(function () { shown('Copied:'); }, function () { /* keep the hint */ }); } catch (err) { /* keep the hint */ }
       } else if (kind === 'follow_up') {
@@ -826,11 +848,13 @@
       var dl = $('person-info');
       while (dl.firstChild) dl.removeChild(dl.firstChild);
       [['Email', p.email || '—'], ['Phone', p.phone || '—'], ['Connected through', labelFor(lk.relationships, p.relationship_id) || '—'],
-        ['Judge type', labelFor(lk.judgeTypes, p.judge_type_id) || '—'], ['Logged', fmtDate(p.logged)],
+        ['Judge type', labelFor(lk.judgeTypes, p.judge_type_id) || '—'], ['Logged', p.logged ? fmtDate(p.logged) : '—'],
         ['Last contact', p.last_contact ? fmtDate(p.last_contact) : '—'], ['Contacts so far', num(p.contacts)], ['Note', p.notes || '—']]
         .forEach(function (row) { dl.appendChild(text('dt', row[0])); dl.appendChild(text('dd', row[1])); });
       fillChips('person-status', lk.statuses, 'pstatus');
-      fillChips('person-method', lk.methods, 'pmethod');
+      // "No follow-up" first, so a chip tapped by mistake can be undone.
+      fillChips('person-method', [{ id: '', label: 'No follow-up' }].concat(lk.methods), 'pmethod');
+      setChip('pmethod', '');
       setChip('pstatus', p.status_id);
       $('person-date').value = state.hub.today;
       $('person-date').min = state.hub.recruiting_start;
@@ -848,16 +872,18 @@
       var status = chipValue('pstatus');
       if (status && status !== p.status_id) change.status_id = status;
       var method = chipValue('pmethod');
+      var note = $('person-note').value.trim();
+      if (note && !method) { say('msg-person', 'Pick how you followed up so your note is saved.', 'error'); return; }
       if (method) {
         var date = $('person-date').value;
         if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date > state.hub.today) { say('msg-person', 'Pick the date of the follow-up.', 'error'); return; }
-        change.follow_up = { method_id: method, contact_date: date, outcome: $('person-note').value.trim() };
+        change.follow_up = { method_id: method, contact_date: date, outcome: note };
       }
       if (!change.status_id && !change.follow_up) { say('msg-person', 'Change where things stand or pick how you followed up.', 'error'); return; }
       call('person', 'updateInvite', [store.get(TOKEN_KEY), state.hub.actor.id, p.id, change], function (r) {
         if (authFailed(r)) return;
         if (!r.ok) { say('msg-person', r.message || 'That didn’t save. Please try again.', 'error'); return; }
-        state.hub = r;
+        setHub(r);
         showWelcome(true);
         say('msg-welcome', 'Saved. ' + p.first_name + '’s update is in your hub.', 'ok');
       });
@@ -926,7 +952,7 @@
           return;
         }
         if (!r.ok) { say('msg-log4', r.message || 'That didn’t save. Please try again.', 'error'); return; }
-        state.hub = r;
+        setHub(r);
         var name = draft.first_name + ' ' + draft.last_name;
         lastLog = { method_id: draft.method_id, contact_date: draft.contact_date, credit: draft.credit };
         draft = null; // saved: Back can't reopen this invite to save it again
