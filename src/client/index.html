@@ -782,7 +782,7 @@
         b.appendChild(text('span', p.first_name + ' ' + p.last_name));
         b.appendChild(text('small', stageLabel(p) + (p.last_contact ? ' · ' + fmtDate(p.last_contact) : '') +
           (p.counts_toward_goal === false ? ' · doesn\u2019t count toward your goal' : '')));
-        b.addEventListener('click', function () { showPerson(p.id, true); });
+        b.addEventListener('click', function () { cancelCalls(); showPerson(p.id, true); }); // drop a pending "Log an invite" load
         li.appendChild(b);
         list.appendChild(li);
       });
@@ -818,19 +818,24 @@
       $('declined-n').textContent = String(declined.length);
       $('declined-wrap').hidden = declined.length === 0;
       $('hub').hidden = false;
+      if (pending.welcome) setBusy('welcome', true); // redrawn rows stay disabled while this screen waits on a call
     }
 
     $('next-btn').addEventListener('click', function (e) {
       var kind = e.currentTarget.dataset.kind;
       if (kind === 'send_link') {
         var url = $('signup').href;
+        var actorId = state.hub.actor.id;
         var shown = function (msg) {
           $('next-link').textContent = msg + ' ' + url;
-          $('next-link').dataset.actor = state.hub.actor.id;
+          $('next-link').dataset.actor = actorId;
           $('next-link').hidden = false;
         };
         shown('Press and hold to copy:'); // shown right away; copying can be blocked or wait on a permission prompt
-        try { navigator.clipboard.writeText(url).then(function () { shown('Copied:'); }, function () { /* keep the hint */ }); } catch (err) { /* keep the hint */ }
+        try { navigator.clipboard.writeText(url).then(function () {
+          // Copying can wait on a permission prompt; only update the link if the same student's sign-up step is still showing.
+          if (state.me && hubIsCurrent() && state.hub.actor.id === actorId && $('next-btn').dataset.kind === 'send_link') shown('Copied:');
+        }, function () { /* keep the hint */ }); } catch (err) { /* keep the hint */ }
       } else if (kind === 'follow_up') {
         $('h-list-wait').focus();
         $('h-list-wait').scrollIntoView({ block: 'start' });
@@ -876,7 +881,8 @@
       if (note && !method) { say('msg-person', 'Pick how you followed up so your note is saved.', 'error'); return; }
       if (method) {
         var date = $('person-date').value;
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date > state.hub.today) { say('msg-person', 'Pick the date of the follow-up.', 'error'); return; }
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { say('msg-person', 'Pick the date of the follow-up.', 'error'); $('person-date').focus(); return; }
+        if (date > state.hub.today) { say('msg-person', 'The date can\u2019t be in the future.', 'error'); $('person-date').focus(); return; }
         change.follow_up = { method_id: method, contact_date: date, outcome: note };
       }
       if (!change.status_id && !change.follow_up) { say('msg-person', 'Change where things stand or pick how you followed up.', 'error'); return; }

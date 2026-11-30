@@ -357,8 +357,22 @@ async function signIn(page, email) {
   await page.goBack();
   await page.waitForSelector('#view-person:not([hidden])');
   check(/Maria Lopez/.test(await page.textContent('#h-person')), 'person: Back did not reopen Maria');
-  // Sign-out wipes the hub and person screens, and Back afterwards can't reopen them (or crash).
+  // PR #13 follow-up: a future follow-up date gets its own message.
+  await page.fill('#person-date', '2099-01-01');
+  await page.click('#person-method label.chip:has-text("Text")');
+  await page.click('#form-person button[type=submit]');
+  check(/can’t be in the future/.test(await page.textContent('#msg-person')), 'person: future date has the wrong message');
+  // A hub refresh that lands while "Log an invite" is still loading keeps the person rows disabled.
   await page.click('#person-back');
+  await page.waitForSelector('#view-welcome:not([hidden])');
+  await page.evaluate(() => { window.previewDelay = 1500; });
+  await page.click('#go-log');
+  await page.waitForTimeout(500); // the refresh (250 ms) has redrawn the rows; "Log an invite" (1500 ms) has not answered
+  check(await page.locator('#view-welcome .prow:enabled').count() === 0, 'hub: a refresh re-enabled rows during "Log an invite"');
+  await page.waitForSelector('#view-log1:not([hidden])');
+  await page.evaluate(() => { window.previewDelay = 0; });
+  await page.click('#form-log1 [data-log-back="0"]');
+  // Sign-out wipes the hub and person screens, and Back afterwards can't reopen them (or crash).
   await page.waitForSelector('#view-welcome:not([hidden])');
   await page.click('#sign-out');
   check(await page.isHidden('#hub'), 'sign-out left the hub showing');

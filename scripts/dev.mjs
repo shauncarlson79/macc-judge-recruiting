@@ -153,7 +153,8 @@ const FAKE_SERVER = `
     Object.keys(handlers).forEach(function (name) {
       r[name] = function () {
         var args = arguments;
-        setTimeout(function () { if (success) success(handlers[name].apply(null, args)); }, 250);
+        // ui-check can set window.previewDelay to make the next calls slow and test overlapping requests.
+        setTimeout(function () { if (success) success(handlers[name].apply(null, args)); }, window.previewDelay || 250);
       };
     });
     return r;
