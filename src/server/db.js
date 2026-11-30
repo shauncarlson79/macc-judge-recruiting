@@ -110,9 +110,14 @@ var Db = (function () {
     });
   }
 
-  /** Updates the first row whose keyField equals keyValue. Returns false if no row matched. */
-  function update(name, keyField, keyValue, patch) {
-    if (keyValue === null || keyValue === undefined || String(keyValue) === '') return false; // never match blank rows
+  /**
+   * Updates the first row whose keyField equals keyValue (every matching row with opts.all).
+   * Returns false if no row matched.
+   */
+  function update(name, keyField, keyValue, patch, opts) {
+    var all = Boolean(opts && opts.all);
+    var target = keyValue === null || keyValue === undefined ? '' : String(keyValue).trim();
+    if (target === '') return false; // never match blank rows
     return withLock(function () {
       var sh = sheet(name);
       var headers = headersOf(sh);
@@ -121,16 +126,19 @@ var Db = (function () {
       var rows = sh.getLastRow() - 1;
       if (rows <= 0) return false;
       var keys = sh.getRange(2, keyCol + 1, rows, 1).getValues();
+      var matched = false;
       for (var i = 0; i < keys.length; i++) {
-        if (fromCell(keys[i][0]) === String(keyValue)) {
+        if (fromCell(keys[i][0]).trim() === target) { // both sides trimmed, like Stats.series
+          var row = i + 2;
           Object.keys(patch).forEach(function (k) {
             var c = headers.indexOf(k);
-            if (c >= 0 && k !== keyField) sh.getRange(i + 2, c + 1).setNumberFormat('@').setValue(toCell(patch[k]));
+            if (c >= 0 && k !== keyField) sh.getRange(row, c + 1).setNumberFormat('@').setValue(toCell(patch[k]));
           });
-          return true;
+          matched = true;
+          if (!all) return true;
         }
       }
-      return false;
+      return matched;
     });
   }
 
