@@ -1,0 +1,19 @@
+{
+  "CHECK_CMD": "npm run check",
+  "DEV_CMD": "npx wrangler dev",
+  "HOSTING": "Cloudflare",
+  "SECRET_STORE": "Worker secrets and `.dev.vars` (gitignored)",
+  "MERGE_MEANS": "a merge to `main` is a production deploy (Cloudflare Workers Builds)",
+  "MERGE_MEANS_SENTENCE": "Merging to `main` deploys to production.",
+  "DEPLOY_ON_MERGE": "Workers Builds deploys production",
+  "CI_DEPLOY_NOTE": "Production deploys come from Cloudflare Workers Builds on merge to main.",
+  "FORBIDDEN_COMMANDS": "`wrangler deploy`, `wrangler secret`, any `--remote` D1 command",
+  "MIGRATION_APPLY": "`npx wrangler d1 migrations apply {{D1_DB}} --remote`; deploys don't run migrations",
+  "ROLLBACK_SHORT": "roll back in Cloudflare",
+  "ROLLBACK_STEPS": "revert the squash commit on `main` (Workers Builds redeploys), or roll back to the previous version in Cloudflare → Workers → the Worker → Deployments.",
+  "CREDENTIALS": "Cloudflare API token, Worker secrets, any service-account keys",
+  "DEPLOY_NOTE": "Workers Builds deploys on merge, by design. The merge is the release, so the Owner merges only after CI is green and the rollback steps below are known.",
+  "TIER2_PATHS": "`package.json`, `package-lock.json`, `wrangler.jsonc`, `.dev.vars.example`, `.gitignore`, `migrations/**`, auth, security headers (CSP), outbound email, admin code",
+  "TIER2_INLINE": "package.json, package-lock.json, wrangler.jsonc, .dev.vars.example, .gitignore, migrations/**, auth, security headers, outbound email, admin code",
+  "DEPLOY_SETTINGS": "Cloudflare → Workers → the Worker → Settings → Build:\n\n- [ ] Production branch: `main`\n- [ ] **Non-production branch builds:** decide on purpose. Preview versions use the **same bindings, so production D1 and R2**. Recommended: off, or on only if you accept that preview URLs touch real data.\n- [ ] Build command is the default (`npx wrangler deploy`); no secrets in build variables."
+}

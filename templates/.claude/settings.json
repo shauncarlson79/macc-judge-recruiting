@@ -1,0 +1,41 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(git status*)",
+      "Bash(git diff*)",
+      "Bash(git log*)"
+    ],
+    "ask": [],
+    "deny": [
+      "Read(./.dev.vars)",
+      "Read(./.env)",
+      "Read(./**/*.pem)",
+      "Read(./.env.*)",
+      "Bash(git push --force*)",
+      "Bash(git push -f*)",
+      "Bash(git push*--force*)",
+      "Bash(git push* -f*)",
+      "Bash(git push*+*)",
+      "Bash(git push* main*)",
+      "Bash(git push*:main*)",
+      "Bash(git push*:refs/heads/main*)",
+      "Bash(git push*--delete*)",
+      "Bash(git push*--tags*)",
+      "Bash(git tag*)",
+      "Bash(gh pr merge*)",
+      "Bash(gh pr ready*)",
+      "Bash(gh release*)",
+      "Bash(gh workflow run*)",
+      "Bash(gh api*merge*)",
+      "Bash(gh api*protection*)",
+      "Bash(gh api*rulesets*)",
+      "Bash(gh secret*)",
+      "mcp__github__merge_pull_request",
+      "mcp__github__enable_pr_auto_merge",
+      "mcp__github__actions_run_trigger",
+      "mcp__github__push_files",
+      "mcp__github__create_or_update_file",
+      "mcp__github__delete_file"
+    ]
+  }
+}

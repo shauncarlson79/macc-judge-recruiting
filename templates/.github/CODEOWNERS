@@ -1,0 +1,20 @@
+# CODEOWNERS — maps path tiers (GOVERNANCE.md §3) to required reviewers.
+# Later lines win. Add a second reviewer's handle to Tier 2 when one joins.
+
+# Tier 3 — application code, docs (default)
+*                         @{{OWNER_HANDLE}}
+
+# Tier 2 — build, dependencies, infra, security, data
+{{TIER2_CODEOWNERS}}
+
+# Tier 1 — governance and guardrails (Owner only)
+/GOVERNANCE.md            @{{OWNER_HANDLE}}
+/AGENTS.md                @{{OWNER_HANDLE}}
+/ADDENDA.md               @{{OWNER_HANDLE}}
+/CLAUDE.md                @{{OWNER_HANDLE}}
+/GEMINI.md                @{{OWNER_HANDLE}}
+/SECURITY.md              @{{OWNER_HANDLE}}
+/LICENSE                  @{{OWNER_HANDLE}}
+/.mcp.json                @{{OWNER_HANDLE}}
+/.claude/                 @{{OWNER_HANDLE}}
+/.github/                 @{{OWNER_HANDLE}}

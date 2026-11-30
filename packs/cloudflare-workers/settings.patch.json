@@ -1,0 +1,16 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npx wrangler dev*)",
+      "Bash(npx wrangler deploy --dry-run*)",
+      "Bash(npx wrangler d1 migrations create*)",
+      "Bash(npx wrangler d1 execute {{D1_DB}} --local*)"
+    ],
+    "ask": [
+      "Bash(npx wrangler deploy)",
+      "Bash(npx wrangler d1 migrations apply*--remote*)",
+      "Bash(npx wrangler d1 execute*--remote*)",
+      "Bash(npx wrangler secret*)"
+    ]
+  }
+}
