@@ -148,12 +148,23 @@
     var ACTOR_KEY = 'macc.actor';
     var VIEWS = ['public', 'email', 'code', 'picker', 'welcome'];
     var state = { email: '', me: null, actors: [], seq: 0 };
+    var pending = {}; // screen name -> number of the call that disabled its buttons
 
-    // Browser storage can be blocked; the app still works, it just won't remember the sign-in.
+    // Browser storage can be blocked. A copy in memory keeps this tab working; storage only adds "remember me".
+    var mem = {};
     var store = {
-      get: function (k) { try { return window.localStorage.getItem(k); } catch (e) { return null; } },
-      set: function (k, v) { try { window.localStorage.setItem(k, v); } catch (e) { /* not remembered */ } },
-      del: function (k) { try { window.localStorage.removeItem(k); } catch (e) { /* nothing stored */ } }
+      get: function (k) {
+        if (Object.prototype.hasOwnProperty.call(mem, k)) return mem[k];
+        try { return window.localStorage.getItem(k); } catch (e) { return null; }
+      },
+      set: function (k, v) {
+        mem[k] = v;
+        try { window.localStorage.setItem(k, v); } catch (e) { /* not remembered */ }
+      },
+      del: function (k) {
+        delete mem[k];
+        try { window.localStorage.removeItem(k); } catch (e) { /* nothing stored */ }
+      }
     };
 
     function $(id) { return document.getElementById(id); }
@@ -174,10 +185,16 @@
       }
     }
 
+    // Browser back/forward. Pending answers are dropped so they can't jump to another screen.
     function onBack(viewState) {
-      var view = viewState && viewState.view;
-      if ((view === 'code' && !state.email) || ((view === 'picker' || view === 'welcome') && !store.get(TOKEN_KEY))) view = 'public';
-      show(view || 'public', false);
+      cancelCalls();
+      var view = (viewState && viewState.view) || 'public';
+      if (view === 'code' && !state.email) view = 'public';
+      if ((view === 'picker' || view === 'welcome') && !state.me) view = 'public';
+      if (view === 'picker' && state.actors.length <= 1) view = 'welcome';
+      if (view === 'picker') showPicker(false);
+      else if (view === 'welcome') showWelcome(false);
+      else show(view, false);
     }
 
     if (hasHistoryApi()) {
@@ -197,27 +214,51 @@
       for (var i = 0; i < buttons.length; i++) buttons[i].disabled = busy;
       var submit = $('view-' + section).querySelector('button[type="submit"]');
       if (submit) {
-        if (busy) { submit.dataset.label = submit.textContent; submit.textContent = 'Working…'; }
-        else if (submit.dataset.label) { submit.textContent = submit.dataset.label; }
+        if (!submit.dataset.label) submit.dataset.label = submit.textContent;
+        submit.textContent = busy ? 'Working…' : submit.dataset.label;
       }
     }
 
-    // Calls a server function. Answers to an older request are ignored.
+    // Calls a server function. Answers to an older request are ignored, but its screen's buttons are always
+    // turned back on unless a newer call on that screen is still running.
     function call(section, fn, args, onDone) {
       var mine = ++state.seq;
+      pending[section] = mine;
       setBusy(section, true);
+      function finish(result) {
+        if (pending[section] === mine) { delete pending[section]; setBusy(section, false); }
+        if (mine === state.seq) onDone(result);
+      }
       var runner = google.script.run
-        .withSuccessHandler(function (result) {
-          if (mine !== state.seq) return;
-          setBusy(section, false);
-          onDone(result || { ok: false });
-        })
+        .withSuccessHandler(function (result) { finish(result || { ok: false }); })
         .withFailureHandler(function () {
-          if (mine !== state.seq) return;
-          setBusy(section, false);
-          onDone({ ok: false, message: 'We could not reach the hub. Check your connection and try again.' });
+          finish({ ok: false, message: 'We could not reach the hub. Check your connection and try again.' });
         });
       runner[fn].apply(runner, args);
+    }
+
+    // The person moved to another screen: drop pending answers and turn every screen's buttons back on.
+    function cancelCalls() {
+      state.seq++;
+      Object.keys(pending).forEach(function (section) { setBusy(section, false); });
+      pending = {};
+    }
+
+    // Forgets the signed-in person and wipes their details from every screen (shared devices).
+    function forget() {
+      store.del(TOKEN_KEY);
+      store.del(ACTOR_KEY);
+      state.me = null;
+      state.actors = [];
+      state.email = '';
+      $('email').value = '';
+      $('code').value = '';
+      $('code-sent-to').textContent = '';
+      var list = $('people');
+      while (list.firstChild) list.removeChild(list.firstChild);
+      $('h-welcome').textContent = 'Welcome';
+      $('recruiting-as').textContent = '';
+      ['msg-email', 'msg-code', 'msg-welcome'].forEach(function (id) { say(id, ''); });
     }
 
     function fullName(p) {
@@ -230,16 +271,17 @@
       return null;
     }
 
-    function signedIn(result) {
+    // push=false on page load, so a reload doesn't add a second step to the back-button history.
+    function signedIn(result, push) {
       state.me = result.me;
       state.actors = result.actors || [];
       if (state.actors.length <= 1) {
         if (state.actors[0]) store.set(ACTOR_KEY, state.actors[0].id);
-        showWelcome(true);
+        showWelcome(push);
       } else if (currentActor()) {
-        showWelcome(true);
+        showWelcome(push);
       } else {
-        showPicker(true);
+        showPicker(push);
       }
     }
 
@@ -279,6 +321,7 @@
     }
 
     $('go-signin').addEventListener('click', function () {
+      cancelCalls();
       say('msg-email', '');
       show('email', true);
     });
@@ -287,6 +330,7 @@
     for (var i = 0; i < backLinks.length; i++) {
       backLinks[i].addEventListener('click', function (e) {
         var target = e.currentTarget.getAttribute('data-back');
+        cancelCalls();
         if (target === 'email') { say('msg-email', ''); $('email').value = state.email; }
         show(target, true);
       });
@@ -337,30 +381,28 @@
           return;
         }
         store.set(TOKEN_KEY, r.token);
-        signedIn(r);
+        signedIn(r, true);
       });
     });
 
     $('change-person').addEventListener('click', function () { showPicker(true); });
 
+    // Sign out on this device right away, then end the session on the server in the background.
     $('sign-out').addEventListener('click', function () {
       var token = store.get(TOKEN_KEY);
-      call('welcome', 'signOut', [token], function () {
-        store.del(TOKEN_KEY);
-        store.del(ACTOR_KEY);
-        state.me = null;
-        state.actors = [];
-        state.email = '';
-        show('public', true);
-      });
+      cancelCalls();
+      if (token) google.script.run.withFailureHandler(function () { /* device is signed out either way */ }).signOut(token);
+      forget();
+      show('public', true);
     });
 
-    // On load: if this device is signed in, check the session is still good.
+    // On load: if this device is signed in, check the session is still good. Forget it only when the server
+    // says it has ended, not after a dropped connection.
     var saved = store.get(TOKEN_KEY);
     if (saved) {
       call('public', 'whoAmI', [saved], function (r) {
-        if (r.ok) signedIn(r);
-        else store.del(TOKEN_KEY);
+        if (r.ok) signedIn(r, false);
+        else if (r.signedIn === false) forget();
       });
     }
   })();

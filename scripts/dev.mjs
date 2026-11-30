@@ -30,7 +30,7 @@ const FAKE_SERVER = `
       return { ok: true, token: TOKEN, me: signedInAs[0], actors: signedInAs };
     },
     whoAmI: function (token) {
-      if (token !== TOKEN) return { ok: false };
+      if (token !== TOKEN) return { ok: false, signedIn: false };
       var people = signedInAs || family;
       return { ok: true, me: people[0], actors: people };
     },

@@ -4,6 +4,8 @@
 // Needs Playwright with Chromium available on the machine (not a project dependency).
 // Checks at phone (390 px) and desktop (1280 px), light and dark: no sideways scroll, 44 px tap targets,
 // no console errors, wrong-code message, back button, and that a one-person account skips the picker.
+// Then at 390 px: blocked browser storage, leaving a screen mid-request, Back after a reload, and that sign-out
+// clears the last person's details.
 import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -85,6 +87,80 @@ for (const [width, theme] of [[390, 'light'], [390, 'dark'], [1280, 'light'], [1
   check(/Robin S\./.test(await page.textContent('#recruiting-as')), `${tag}: one-person account did not skip the picker`);
 
   check(errors.length === 0, `${tag}: console errors ${JSON.stringify(errors)}`);
+  await page.close();
+}
+
+// Regression cases from the PR #7 review.
+async function signIn(page, email) {
+  await page.click('#go-signin');
+  await page.fill('#email', email);
+  await page.click('#form-email button[type=submit]');
+  await page.waitForSelector('#view-code:not([hidden])');
+  await page.fill('#code', '123456');
+  await page.click('#form-code button[type=submit]');
+}
+{
+  // Browser storage blocked: the chosen student still sticks for this tab, and sign-out wipes the screens.
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('blocked', 'SecurityError'); } });
+  });
+  await page.goto(base);
+  await signIn(page, 'parent@example.com');
+  await page.waitForSelector('#view-picker:not([hidden])');
+  await page.click('.person >> nth=1');
+  await page.waitForSelector('#view-welcome:not([hidden])');
+  check(/Sam E\./.test(await page.textContent('#recruiting-as')), 'blocked storage: chosen student did not stick');
+  await page.goBack();
+  await page.waitForSelector('#view-picker:not([hidden])');
+  check(await page.getAttribute('.person >> nth=1', 'aria-pressed') === 'true', 'blocked storage: Back lost the picker state');
+  await page.goForward();
+  await page.waitForSelector('#view-welcome:not([hidden])');
+  await page.click('#sign-out');
+  await page.waitForSelector('#view-public:not([hidden])');
+  await page.click('#go-signin');
+  check(await page.inputValue('#email') === '', 'sign-out left the last email on screen');
+  check(await page.locator('.person').count() === 0, 'sign-out left family names in the page');
+  await page.close();
+}
+{
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await page.goto(base);
+  // Leaving the code screen mid-request must not leave its buttons stuck on "Working…".
+  await page.click('#go-signin');
+  await page.fill('#email', 'parent@example.com');
+  await page.click('#form-email button[type=submit]');
+  await page.waitForSelector('#view-code:not([hidden])');
+  await page.fill('#code', '123456');
+  await page.click('#form-code button[type=submit]');
+  await page.goBack();
+  await page.waitForSelector('#view-email:not([hidden])');
+  await page.click('#form-email button[type=submit]');
+  await page.waitForSelector('#view-code:not([hidden])');
+  await page.waitForTimeout(600);
+  check(!(await page.isDisabled('#form-code button[type=submit]')), 'code screen stuck disabled after leaving mid-request');
+  check(await page.textContent('#form-code button[type=submit]') === 'Sign in', 'code screen button stuck on Working…');
+  // Going back to the public page mid-request must not jump to the code screen when the answer arrives.
+  await page.goto(base);
+  await page.click('#go-signin');
+  await page.fill('#email', 'parent@example.com');
+  await page.click('#form-email button[type=submit]');
+  await page.goBack();
+  await page.waitForTimeout(600);
+  check(!(await page.isHidden('#view-public')), 'Back mid-request did not return to the public page');
+  check(await page.isHidden('#view-code'), 'a late answer jumped to the code screen after Back');
+  check(!(await page.isDisabled('#go-signin')), 'public page button stuck disabled after Back');
+  // After a reload, Back to the picker still lists the family.
+  await page.goto(base);
+  await signIn(page, 'parent@example.com');
+  await page.waitForSelector('#view-picker:not([hidden])');
+  await page.click('.person >> nth=2');
+  await page.waitForSelector('#view-welcome:not([hidden])');
+  await page.reload();
+  await page.waitForSelector('#view-welcome:not([hidden])');
+  await page.goBack();
+  await page.waitForSelector('#view-picker:not([hidden])');
+  check(await page.locator('.person').count() === 3, 'Back after reload showed an empty picker');
   await page.close();
 }
 await browser.close();
