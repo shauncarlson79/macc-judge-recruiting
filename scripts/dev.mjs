@@ -110,7 +110,10 @@ const FAKE_SERVER = `
         '<img src=x onerror="window.__guideXss=1"><script>window.__guideXss=2<\\/script><a href="javascript:window.__guideXss=3">unsafe link</a><svg><style>SVG-STYLE-TEXT</style></svg>' +
         // Cases where pattern matching and the browser disagree (PR #14 follow-up); Copy must match the screen.
         '<p><a data-href="https://youtu.be/WRONG" href=" https://ncfca.org/judge ">Sign up</a> &amp;#39;</p>' +
-        '<svg><svg>x</svg>HIDDEN-SVG-TEXT</svg><p>Part 1</p><svg/><p>Part 2</p>', sort: '3', active: 'TRUE' }]), []) };
+        '<svg><svg>x</svg>HIDDEN-SVG-TEXT</svg><p>Part 1</p><svg/><p>Part 2</p>' +
+        // A <form> whose inputs override its properties (must not freeze the page) and indented, multi-line HTML.
+        '<input name="nextSibling" form="f"><form id="f"><p>FORM-TEXT</p></form>' +
+        '<ul>\\n  <li>Alpha</li>\\n  <li>Beta</li>\\n</ul><b>Note:</b><p>Call\\n    them.</p>', sort: '3', active: 'TRUE' }]), []) };
     },
     publicStats: stats,
     hubData: function (token, actorId) {
