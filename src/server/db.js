@@ -116,7 +116,8 @@ var Db = (function () {
    */
   function update(name, keyField, keyValue, patch, opts) {
     var all = Boolean(opts && opts.all);
-    if (keyValue === null || keyValue === undefined || String(keyValue) === '') return false; // never match blank rows
+    var target = keyValue === null || keyValue === undefined ? '' : String(keyValue).trim();
+    if (target === '') return false; // never match blank rows
     return withLock(function () {
       var sh = sheet(name);
       var headers = headersOf(sh);
@@ -127,7 +128,7 @@ var Db = (function () {
       var keys = sh.getRange(2, keyCol + 1, rows, 1).getValues();
       var matched = false;
       for (var i = 0; i < keys.length; i++) {
-        if (fromCell(keys[i][0]).trim() === String(keyValue)) {
+        if (fromCell(keys[i][0]).trim() === target) { // both sides trimmed, like Stats.series
           var row = i + 2;
           Object.keys(patch).forEach(function (k) {
             var c = headers.indexOf(k);

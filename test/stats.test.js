@@ -225,3 +225,16 @@ test('Db.update: changes only the first match unless asked for all', () => {
   assert.deepEqual(Db.readTable('Snapshots').map((r) => r.slots_filled), ['9', '9']);
   assert.equal(Db.update('Snapshots', 'date', '2026-11-21', { slots_filled: '9' }, { all: true }), false);
 });
+
+// Review fix (Gemini re-review on PR #8)
+test('Db.update: spaces around a key are ignored on both sides; an all-space key matches nothing', () => {
+  const env = setupEnv();
+  const { Db } = env.context;
+  Db.append('Families', { id: 'fam-1 ', name: 'A', active: 'TRUE' });
+  Db.append('Families', { id: '', name: 'Blank', active: 'TRUE' });
+  const key = Db.readTable('Families')[0].id; // 'fam-1 ', as read back
+  assert.equal(Db.update('Families', 'id', key, { name: 'B' }), true);
+  assert.equal(Db.update('Families', 'id', ' fam-1', { name: 'C' }), true);
+  assert.equal(Db.update('Families', 'id', '   ', { name: 'X' }), false);
+  assert.deepEqual(Db.readTable('Families').map((r) => r.name), ['C', 'Blank']);
+});
