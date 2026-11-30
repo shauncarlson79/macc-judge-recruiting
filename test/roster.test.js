@@ -120,7 +120,7 @@ test('rosterSave: deactivating someone signs them out on their next call', () =>
   const admin = env.signIn('admin@example.com');
   const r = plain(env.context.rosterSave(admin, { id: 'r-pa', first_name: 'Pat', last_initial: 'E', email: 'parent@example.com', role: 'parent', family_id: 'fam-a', active: false }));
   assert.equal(r.ok, true, r.message);
-  assert.equal(env.context.Db.readTable('AuditLog').filter((a) => a.action === 'roster_save')[0].summary, 'Changed active');
+  assert.equal(env.context.Db.readTable('AuditLog').filter((a) => a.action === 'roster_save')[0].summary, 'Changed active; ended 1 sign-in');
   assert.equal(env.context.whoAmI(parent).signedIn, false);
 });
 
@@ -133,4 +133,51 @@ test('rosterSave: refuses non-admins, bad input, no-op saves, and self lock-out'
   assert.match(env.context.rosterSave(admin, { id: 'r-admin', first_name: 'Alex', last_initial: 'A', email: 'admin@example.com', role: 'admin', family_id: '', active: false }).message, /yourself/);
   assert.match(env.context.rosterSave(admin, 'not an object').message, /first name/);
   assert.equal(env.context.Db.readTable('Roster').length, 4); // nothing was written
+});
+
+// PR #16 review fixes.
+test('rosterSave: a new email or deactivation ends old sign-ins, for good; your own current one stays', () => {
+  const env = setupEnv();
+  const parent = env.signIn('parent@example.com');
+  const admin = env.signIn('admin@example.com');
+  const adminOther = env.signIn('admin@example.com'); // the same admin on another device
+  const pat = { id: 'r-pa', first_name: 'Pat', last_initial: 'E', email: 'parent@example.com', role: 'parent', family_id: 'fam-a' };
+  assert.equal(env.context.rosterSave(admin, { ...pat, email: 'pat.new@example.com' }).ok, true);
+  assert.equal(env.context.whoAmI(parent).signedIn, false); // the old email's sign-in ended
+  // Deactivate and reactivate: a sign-in from before stays ended.
+  const parent2 = env.signIn('pat.new@example.com');
+  assert.equal(env.context.rosterSave(admin, { ...pat, email: 'pat.new@example.com', active: false }).ok, true);
+  assert.equal(env.context.rosterSave(admin, { ...pat, email: 'pat.new@example.com', active: true }).ok, true);
+  assert.equal(env.context.whoAmI(parent2).signedIn, false);
+  // An admin changing their own email keeps this sign-in; their other device is signed out.
+  const me = { id: 'r-admin', first_name: 'Alex', last_initial: 'A', email: 'alex@example.com', role: 'admin', family_id: '' };
+  assert.equal(env.context.rosterSave(admin, me).ok, true);
+  assert.equal(env.context.whoAmI(admin).ok, true);
+  assert.equal(env.context.whoAmI(adminOther).signedIn, false);
+});
+
+test('rosterSave: an admin made inactive or demoted while waiting for the lock can\u2019t save', () => {
+  const env = setupEnv();
+  const admin = env.signIn('admin@example.com');
+  const stale = env.context.Auth.session(admin); // what the gate saw before the lock
+  env.context.Db.update('Roster', 'id', 'r-admin', { role: 'parent', family_id: 'fam-a' });
+  env.context.Auth.session = () => stale;
+  assert.match(env.context.rosterSave(admin, NEW).message, /Only an admin/);
+  env.context.Db.update('Roster', 'id', 'r-admin', { active: 'FALSE' });
+  assert.equal(env.context.rosterSave(admin, NEW).signedIn, false);
+  assert.equal(env.context.Db.readTable('Roster').length, 4); // nothing was written
+});
+
+test('Roster.validatePerson: trimmed ids, a kept inactive state, a retired family kept, and admins who can sign in', () => {
+  const me = { id: 'r-admin', first_name: 'Alex', last_initial: 'A', email: 'admin@example.com', role: 'admin', family_id: '' };
+  const two = ROWS.concat([{ id: 'r-ad2', email: 'ad2@example.com', first_name: 'Bo', last_initial: 'B', role: 'admin', family_id: '', active: 'TRUE' }]);
+  assert.match(Roster.validatePerson({ ...me, active: false }, two, FAMS, ' r-admin ').message, /yourself inactive/);
+  const old = { id: 'r-old', first_name: 'Oli', last_initial: 'D', email: 'old@example.com', role: 'parent', family_id: 'fam-a' };
+  assert.equal(Roster.validatePerson(old, ROWS, FAMS, 'r-admin').value.active, 'FALSE'); // active left out
+  const retired = ROWS.concat([{ id: 'r-ret', email: 'ret@example.com', first_name: 'Rae', last_initial: 'R', role: 'parent', family_id: 'fam-x', active: 'TRUE' }]);
+  const rae = { id: 'r-ret', first_name: 'Rae', last_initial: 'R', email: 'ret@example.com', role: 'parent', family_id: 'fam-x', active: false };
+  assert.equal(Roster.validatePerson(rae, retired, FAMS, 'r-admin').ok, true);
+  assert.match(Roster.validatePerson({ ...NEW, family_id: 'fam-x' }, retired, FAMS, 'r-admin').message, /family/); // new people can't join it
+  const noEmail = ROWS.concat([{ id: 'r-ad3', email: '', first_name: 'Cy', last_initial: 'C', role: 'admin', family_id: '', active: 'TRUE' }]);
+  assert.match(Roster.validatePerson({ ...me, active: false }, noEmail, FAMS, 'r-ad3').message, /at least one active admin/);
 });

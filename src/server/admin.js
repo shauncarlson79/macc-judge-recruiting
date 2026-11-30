@@ -40,16 +40,20 @@ var AdminApi = (function () {
 
   function rosterData(token) {
     var g = gate(token);
-    return g.error || data(g.s.me.id);
+    return g.error || data(String(g.s.me.id).trim());
   }
 
   function rosterSave(token, person) {
     var g = gate(token);
     if (g.error) return g.error;
-    var meId = g.s.me.id;
+    var meId = String(g.s.me.id).trim();
     var done = Db.withLock(function () {
-      // Checked again under the lock against the current tabs, so two admins can't both take the same email.
+      // Checked again under the lock against the current tabs, so two admins can't both take the same email, and an
+      // admin made inactive or demoted while this call waited for the lock can't still save.
       var roster = Db.readTable('Roster');
+      var meRow = roster.filter(function (r) { return String(r.id).trim() === meId; })[0];
+      if (!meRow || !Access.isValidMember(meRow)) return { ok: false, signedIn: false };
+      if (meRow.role !== 'admin') return refuse('Only an admin can manage the roster.');
       var families = Db.readTable('Families');
       var checked = Roster.validatePerson(person, roster, families, meId);
       if (!checked.ok) return checked;
@@ -67,6 +71,11 @@ var AdminApi = (function () {
         if (!fields.length) return refuse('Nothing to save.');
         if (!Db.update('Roster', 'id', id, v)) return refuse('That person wasn’t found. Please reload the roster.');
         summary = 'Changed ' + fields.join(', ');
+        // A new email or making someone inactive ends their sign-ins (yours stays if you edit yourself).
+        if (fields.indexOf('email') >= 0 || (fields.indexOf('active') >= 0 && v.active === 'FALSE')) {
+          var ended = Auth.revokeSessions(id, token);
+          if (ended) summary += '; ended ' + ended + ' sign-in' + (ended === 1 ? '' : 's');
+        }
       } else {
         id = 'r-' + Utilities.getUuid();
         v.id = id;
