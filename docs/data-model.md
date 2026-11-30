@@ -71,5 +71,6 @@ Conventions:
 ## What the public page reads
 
 Only totals: slots filled, judges, the slot need and target, milestones, days left, and round coverage counts.
-These come from `Snapshots` and `Config` and are cached for 5 minutes. Public responses never include a name, email,
-or phone number.
+These come from `Snapshots`, `Milestones`, and `Config` (`publicStats`) and are cached for 5 minutes. Public responses
+never include a name, email, or phone number. The admin adds each day's count with `saveSnapshot` (`source` = `manual`;
+the same day again replaces the row; `asks` stays blank until invites are logged).

@@ -54,7 +54,7 @@ Hiding something in the UI is never the only control.
    **credited to** (the student). Who may act for whom (`src/shared/access.js`): an admin for any active student, a
    parent for the active students in their family, a student only for themselves. Anything else gets nobody.
 6. Browser-callable functions are `doGet`, `health`, `setup` (locked by `ALLOW_SETUP`), `requestCode`, `verifyCode`,
-   `whoAmI`, and `signOut`. `test/schema.test.js` fails if another one appears, so each addition gets a security review.
+   `whoAmI`, `signOut`, `publicStats` (totals only, no sign-in), and `saveSnapshot` (admins only). `test/schema.test.js` fails if another one appears, so each addition gets a security review.
    They return `{ ok, ... }` and turn unexpected errors into a plain message with no internal detail.
 
 ### Sign-in screens
@@ -65,6 +65,17 @@ blocked, sign-in still works but isn't remembered. The phone back button moves b
 `google.script.history`. Text is always set with `textContent`, never as HTML. Each server call disables its buttons
 while it runs, and answers to an older request are ignored. In `npm run dev`, a fake `google.script.run` with made-up
 people stands in for the server (any email; code `123456`).
+
+### Public progress (Phase 1c)
+
+`publicStats` builds the public numbers from `Config`, `Milestones`, and `Snapshots` (`src/shared/stats.js`): slots
+filled (the latest day's count), the optional judge count, need and target, days until the tournament starts, each
+milestone as met, upcoming, or missed (judged by the count on the milestone's date), and the burn-up series with its pace
+line (recruiting start → each milestone → the need on the first tournament day). It returns totals and dates only and is
+cached for 5 minutes. Rows with a bad date or count are skipped, so a typo in the sheet can't break the public page.
+
+`saveSnapshot` is the admin's daily entry: a date from the recruiting start through today, whole-number slots, and
+optional judges. Saving a day again replaces it. Each save adds an AuditLog row and clears the public cache.
 
 ## 5. Speed
 

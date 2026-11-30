@@ -103,8 +103,8 @@ function createEnv({ trackerId = 'fake-tracker', spreadsheet = new FakeSpreadshe
   };
   const context = vm.createContext({ ...globals });
   const root = path.join(__dirname, '..', '..', 'src');
-  for (const rel of ['shared/goals.js', 'shared/schema.js', 'shared/access.js', 'server/db.js', 'server/schema.js',
-    'server/email.js', 'server/auth.js', 'server/main.js']) {
+  for (const rel of ['shared/goals.js', 'shared/schema.js', 'shared/access.js', 'shared/stats.js', 'server/db.js',
+    'server/schema.js', 'server/email.js', 'server/auth.js', 'server/stats.js', 'server/main.js']) {
     vm.runInContext(fs.readFileSync(path.join(root, rel), 'utf8'), context, { filename: rel });
   }
   // Runs setup() the way the Owner does: set the one-time ALLOW_SETUP flag first.
