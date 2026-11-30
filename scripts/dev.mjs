@@ -94,7 +94,8 @@ const FAKE_SERVER = `
     },
     whoAmI: function (token) {
       if (token !== TOKEN) return { ok: false, signedIn: false };
-      var people = signedInAs || family;
+      signedInAs = signedInAs || family; // a reload keeps the preview's sign-in usable
+      var people = signedInAs;
       return { ok: true, me: people[0], actors: people };
     },
     signOut: function () { signedInAs = null; return { ok: true }; },

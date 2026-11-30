@@ -326,6 +326,55 @@ async function signIn(page, email) {
   check(errors.length === 0, `wizard: errors ${JSON.stringify(errors)}`);
   await page.close();
 }
+{
+  // PR #12 review: edits survive Back, a saved invite can't be reopened, earlier checks, and sign-out wipes the wizard.
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await page.goto(base);
+  await signIn(page, 'parent@example.com');
+  await page.waitForSelector('#view-picker:not([hidden])');
+  await page.click('.person >> nth=1');
+  await page.waitForSelector('#view-welcome:not([hidden])');
+  await page.click('#go-log');
+  await page.waitForSelector('#view-log1:not([hidden])');
+  await page.fill('#log-first', 'Ana');
+  await page.fill('#log-last', 'Diaz');
+  await page.fill('#log-phone', '555-010-2000 ext 4');
+  await page.click('#form-log1 button[type=submit]');
+  check(/phone/.test(await page.textContent('#msg-log1')), 'wizard: a phone with letters passed step 1');
+  await page.fill('#log-phone', '');
+  await page.fill('#log-email', 'ana@example.com');
+  await page.click('#form-log1 button[type=submit]');
+  await page.click('#log-rel label.chip:has-text("Work")');
+  await page.click('#log-type label.chip:has-text("Community")');
+  await page.click('[data-log-back="1"]');
+  await page.click('#form-log1 button[type=submit]');
+  check(await page.isChecked('#log-rel input[value="rel-work"]'), 'wizard: Back lost a step 2 choice');
+  await page.click('#form-log2 button[type=submit]');
+  await page.click('#log-method label.chip:has-text("Email")');
+  await page.click('#form-log3 button[type=submit]');
+  await page.waitForSelector('#view-log4:not([hidden])');
+  await page.selectOption('#log-credit', 's2');
+  await page.fill('#log-notes', 'Coworker');
+  await page.click('[data-log-back="3"]');
+  await page.click('#form-log3 button[type=submit]');
+  await page.waitForSelector('#view-log4:not([hidden])');
+  check(await page.inputValue('#log-credit') === 's2', 'wizard: credit went back after Back');
+  check(await page.inputValue('#log-notes') === 'Coworker', 'wizard: note lost after Back');
+  await page.click('#form-log4 button[type=submit]');
+  await page.waitForSelector('#view-logdone:not([hidden])');
+  check(/for Sky E\./.test(await page.textContent('#done-text')), 'wizard: saved for the wrong student');
+  await page.goBack();
+  await page.waitForTimeout(300);
+  check(await page.isHidden('#view-log4'), 'wizard: Back after saving reopened the saved invite');
+  await page.waitForSelector('#view-welcome:not([hidden])');
+  await page.click('#sign-out');
+  await page.waitForSelector('#view-public:not([hidden])');
+  check((await page.textContent('#log-summary')) === '', 'sign-out left the invite summary in the page');
+  check(await page.locator('#log-credit option').count() === 0, 'sign-out left family names in the credit list');
+  check((await page.textContent('#done-text')) === '', 'sign-out left the saved message in the page');
+  check(await page.inputValue('#log-email') === '', 'sign-out left the invitee email in the page');
+  await page.close();
+}
 await browser.close();
 
 if (problems.length) {

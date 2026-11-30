@@ -300,9 +300,9 @@
           <dl class="summary" id="log-summary"></dl>
           <div class="field" id="log-credit-field"><label for="log-credit">Credit this invite to</label><select id="log-credit"></select></div>
           <div class="field"><label for="log-notes">Note (optional)</label><textarea id="log-notes" maxlength="500"></textarea></div>
-          <div class="warn-box" id="log-dup" hidden>
+          <div class="warn-box" id="log-dup" role="alert" hidden>
             <p id="log-dup-text"></p>
-            <button type="button" class="btn btn-primary" id="log-anyway">Log it anyway</button>
+            <button type="button" class="btn btn-primary" id="log-anyway" aria-describedby="log-dup-text">Log it anyway</button>
             <button type="button" class="btn btn-secondary" id="log-cancel">Don't log it</button>
           </div>
           <p class="msg" id="msg-log4" role="status" aria-live="polite"></p>
@@ -329,6 +329,7 @@
     var ACTOR_KEY = 'macc.actor';
     var STATS_KEY = 'macc.stats';
     var draft = null; // the invite being logged; kept while moving between steps
+    var lastLog = null; // method, date and credit kept for "Log another" after a save
     var VIEWS = ['public', 'email', 'code', 'picker', 'welcome', 'log1', 'log2', 'log3', 'log4', 'logdone'];
     var state = { email: '', me: null, actors: [], seq: 0 };
     var pending = {}; // screen name -> number of the call that disabled its buttons
@@ -379,6 +380,7 @@
       if (view === 'code' && !state.email) view = 'public';
       if ((view === 'picker' || view === 'welcome') && !state.me) view = 'public';
       if (view === 'picker' && state.actors.length <= 1) view = 'welcome';
+      if (draft) syncDraft(); // keep edits made on the step being left
       if (/^log/.test(view) && !(state.me && state.hub && draft)) view = state.me ? 'welcome' : 'public';
       if (view === 'picker') showPicker(false);
       else if (view === 'welcome') showWelcome(false);
@@ -451,8 +453,21 @@
       ['snap-date', 'snap-slots', 'snap-judges'].forEach(function (id) { $(id).value = ''; });
       ['msg-email', 'msg-code', 'msg-welcome', 'msg-snapshot'].forEach(function (id) { say(id, ''); });
       draft = null;
+      lastLog = null;
       state.hub = null;
-      ['log-first', 'log-last', 'log-email', 'log-phone', 'log-notes'].forEach(function (id) { $(id).value = ''; });
+      // Wipe every wizard screen too, so nothing about the last person stays in the page on a shared device.
+      ['log-first', 'log-last', 'log-email', 'log-phone', 'log-notes', 'log-date'].forEach(function (id) { $(id).value = ''; });
+      ['log-summary', 'log-credit'].forEach(function (id) { var el = $(id); while (el.firstChild) el.removeChild(el.firstChild); });
+      ['log-rel', 'log-type', 'log-method', 'log-status'].forEach(function (id) {
+        var box = $(id);
+        while (box.lastChild && box.lastChild.tagName !== 'LEGEND') box.removeChild(box.lastChild);
+      });
+      var whoNames = document.querySelectorAll('.who-name');
+      for (var w = 0; w < whoNames.length; w++) whoNames[w].textContent = 'them';
+      ['done-text', 'done-goal', 'log-dup-text'].forEach(function (id) { $(id).textContent = ''; });
+      $('log-dup').hidden = true;
+      $('log4-nav').hidden = false;
+      ['msg-log1', 'msg-log2', 'msg-log3', 'msg-log4'].forEach(function (id) { say(id, ''); });
     }
 
     function fullName(p) {
@@ -632,6 +647,22 @@
       rows.forEach(function (r) { dl.appendChild(text('dt', r[0])); dl.appendChild(text('dd', r[1])); });
     }
 
+    // Copies what's on the wizard screens into the draft (every step's fields stay in the page), so going back keeps edits.
+    function syncDraft() {
+      if (!draft) return;
+      draft.first_name = $('log-first').value.trim();
+      draft.last_name = $('log-last').value.trim();
+      draft.email = $('log-email').value.trim();
+      draft.phone = $('log-phone').value.trim();
+      draft.relationship_id = chipValue('rel');
+      draft.judge_type_id = chipValue('jtype');
+      draft.method_id = chipValue('method');
+      draft.status_id = chipValue('status');
+      draft.contact_date = $('log-date').value;
+      draft.credit = $('log-credit').value || draft.credit;
+      draft.notes = $('log-notes').value.trim();
+    }
+
     function stepError(n, message, focusId) {
       say('msg-log' + n, message, 'error');
       if (focusId) $(focusId).focus();
@@ -647,8 +678,14 @@
       draft.phone = $('log-phone').value.trim();
       if (!draft.first_name) return stepError(1, 'Please enter their first name.', 'log-first');
       if (!draft.last_name) return stepError(1, 'Please enter their last name. It helps us match them to the NCFCA list.', 'log-last');
-      if (draft.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(draft.email)) return stepError(1, 'That email doesn’t look right. You can leave it blank.', 'log-email');
-      if (draft.phone && draft.phone.replace(/\D/g, '').length < 7) return stepError(1, 'That phone number looks too short. You can leave it blank.', 'log-phone');
+      // Same rules as the server (src/shared/invites.js), so problems show here, not at the final Save.
+      if (draft.email && (draft.email.length > 254 || !/^[^@\s"'<>]+@[^@\s"'<>]+\.[^@\s"'<>]+$/.test(draft.email))) {
+        return stepError(1, 'That email doesn\u2019t look right. You can leave it blank.', 'log-email');
+      }
+      var phoneDigits = draft.phone.replace(/\D/g, '').length;
+      if (draft.phone && (draft.phone.length > 30 || !/^[0-9 ()+.\-]+$/.test(draft.phone) || phoneDigits < 7 || phoneDigits > 15)) {
+        return stepError(1, 'Use only numbers for the phone (spaces, dashes and parentheses are fine), or leave it blank.', 'log-phone');
+      }
       showStep(2, true);
     });
 
@@ -668,21 +705,23 @@
       draft.status_id = chipValue('status');
       if (!draft.method_id) return stepError(3, 'Pick how you asked.');
       if (!/^\d{4}-\d{2}-\d{2}$/.test(draft.contact_date)) return stepError(3, 'Pick the date you asked.', 'log-date');
-      if (draft.contact_date > state.hub.today) return stepError(3, 'The date can’t be in the future.', 'log-date');
+      if (draft.contact_date > state.hub.today) return stepError(3, 'The date can\u2019t be in the future.', 'log-date');
+      if (state.hub.recruiting_start && draft.contact_date < state.hub.recruiting_start) return stepError(3, 'The date is before recruiting started.', 'log-date');
       if (!draft.status_id) return stepError(3, 'Pick where things stand.');
       showStep(4, true);
     });
 
     function saveInvite(confirmDuplicate) {
-      draft.credit = $('log-credit').value || draft.credit;
-      draft.notes = $('log-notes').value.trim();
+      syncDraft();
+      say('msg-log4', '');
       var entry = {};
       ['first_name', 'last_name', 'email', 'phone', 'relationship_id', 'judge_type_id', 'method_id', 'contact_date', 'status_id', 'notes']
         .forEach(function (k) { entry[k] = draft[k]; });
       call('log4', 'logInvite', [store.get(TOKEN_KEY), draft.credit, entry, confirmDuplicate], function (r) {
         if (authFailed(r)) return;
         if (r.duplicate) {
-          $('log-dup-text').textContent = 'Someone in the club already invited this person on ' + fmtDate(r.duplicate.date) +
+          var when = /^\d{4}-\d{2}-\d{2}$/.test(r.duplicate.date || '') ? ' on ' + fmtDate(r.duplicate.date) : '';
+          $('log-dup-text').textContent = 'Someone in the club already invited this person' + when +
             '. Log it anyway? It will count as another ask.';
           $('log-dup').hidden = false;
           $('log4-nav').hidden = true;
@@ -692,6 +731,8 @@
         if (!r.ok) { say('msg-log4', r.message || 'That didn’t save. Please try again.', 'error'); return; }
         state.hub = r;
         var name = draft.first_name + ' ' + draft.last_name;
+        lastLog = { method_id: draft.method_id, contact_date: draft.contact_date, credit: draft.credit };
+        draft = null; // saved: Back can't reopen this invite to save it again
         var credited = fullName(r.actor);
         $('done-text').textContent = name + ' is logged for ' + credited + (/\.$/.test(credited) ? '' : '.');
         var g = r.hub.goals || {};
@@ -703,19 +744,20 @@
 
     $('form-log4').addEventListener('submit', function (e) { e.preventDefault(); saveInvite(false); });
     $('log-anyway').addEventListener('click', function () { saveInvite(true); });
-    $('log-cancel').addEventListener('click', function () { showWelcome(true); });
+    $('log-cancel').addEventListener('click', function () { draft = null; showWelcome(true); });
 
     var stepBacks = document.querySelectorAll('[data-log-back]');
     for (var sb = 0; sb < stepBacks.length; sb++) {
       stepBacks[sb].addEventListener('click', function (e) {
         var to = Number(e.currentTarget.getAttribute('data-log-back'));
         cancelCalls();
+        syncDraft();
         if (to === 0) showWelcome(true); else showStep(to, true);
       });
     }
 
     $('log-another').addEventListener('click', function () {
-      var keep = { method_id: draft.method_id, contact_date: draft.contact_date, credit: draft.credit };
+      var keep = lastLog || { method_id: '', contact_date: state.hub.today, credit: (currentActor() || state.actors[0]).id };
       draft = blankDraft(keep.credit, state.hub);
       draft.method_id = keep.method_id;
       draft.contact_date = keep.contact_date;
