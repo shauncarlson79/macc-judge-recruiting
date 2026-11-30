@@ -927,24 +927,32 @@
     // ---- Members' Guide (memberContent). Formatting from the sheet is rebuilt tag by tag, never inserted as HTML. ----
     var RICH_TAGS = ['P', 'BR', 'B', 'STRONG', 'I', 'EM', 'U', 'UL', 'OL', 'LI', 'H4', 'A'];
     // Dropped with everything inside them. Same list as src/shared/content.js (BLOCKED), so Copy matches the screen.
-    var DROP_TAGS = ['SCRIPT', 'STYLE', 'TEMPLATE', 'IFRAME', 'OBJECT', 'NOSCRIPT', 'SVG', 'MATH'];
+    var DROP_TAGS = ['SCRIPT', 'STYLE', 'TEMPLATE', 'IFRAME', 'OBJECT', 'NOSCRIPT', 'SVG', 'MATH', 'FORM'];
+    // Read parsed nodes through the DOM's own getters: inputs named like "nextSibling" or "tagName" can override a
+    // <form>'s properties, which could otherwise make the walk loop forever or skip content.
+    var NODE_KIDS = Object.getOwnPropertyDescriptor(Node.prototype, 'childNodes').get;
+    var NODE_TYPE = Object.getOwnPropertyDescriptor(Node.prototype, 'nodeType').get;
+    var NODE_VALUE = Object.getOwnPropertyDescriptor(Node.prototype, 'nodeValue').get;
+    var EL_TAG = Object.getOwnPropertyDescriptor(Element.prototype, 'tagName').get;
+    var EL_ATTR = Element.prototype.getAttribute;
 
     function copyNodes(from, to) {
-      for (var n = from.firstChild; n; n = n.nextSibling) {
-        if (n.nodeType === 3) { to.appendChild(document.createTextNode(n.nodeValue)); continue; }
-        if (n.nodeType !== 1) continue;
-        var tag = String(n.tagName).toUpperCase(); // tags inside svg or math keep lowercase names
-        if (DROP_TAGS.indexOf(tag) >= 0) continue;
-        if (RICH_TAGS.indexOf(tag) < 0) { copyNodes(n, to); continue; } // unknown tag: keep its text only
+      Array.prototype.slice.call(NODE_KIDS.call(from)).forEach(function (n) {
+        var type = NODE_TYPE.call(n);
+        if (type === 3) { to.appendChild(document.createTextNode(NODE_VALUE.call(n))); return; }
+        if (type !== 1) return;
+        var tag = String(EL_TAG.call(n)).toUpperCase(); // tags inside svg or math keep lowercase names
+        if (DROP_TAGS.indexOf(tag) >= 0) return;
+        if (RICH_TAGS.indexOf(tag) < 0) { copyNodes(n, to); return; } // unknown tag: keep its text only
         var el = document.createElement(tag.toLowerCase());
         if (tag === 'A') {
-          var href = (n.getAttribute('href') || '').trim();
+          var href = String(EL_ATTR.call(n, 'href') || '').trim();
           if (/^https:\/\/[^\s"'<>]+$/i.test(href)) { el.href = href; el.target = '_blank'; el.rel = 'noopener noreferrer'; }
           else el = document.createElement('span');
         }
         copyNodes(n, el);
         to.appendChild(el);
-      }
+      });
     }
 
     function richText(html) {
@@ -954,27 +962,38 @@
       return box;
     }
 
-    // Plain text of the rebuilt content on screen, for Copy. It reads the same nodes the page shows, so the copied text
-    // can't differ from what members see: line breaks kept, list items bulleted, links as "text (address)".
+    // Plain text of the rebuilt content on screen, for Copy. It reads the same nodes the page shows (only our own
+    // allowlisted elements), and spaces and line breaks follow the page's CSS: plain text in the box keeps its line
+    // breaks (pre-line), text inside p, ul, ol, li, and h4 flows (normal). Blocks start on a new line, list items are
+    // bulleted, paragraphs end with a blank line, and links copy as "text (address)".
+    var BLOCKS = ['P', 'UL', 'OL', 'LI', 'H4'];
     function plainText(box) {
       var out = '';
-      (function walk(node) {
+      var newLine = function () { if (out && !/\n[ \t]*$/.test(out)) out += '\n'; };
+      (function walk(node, flowing) {
         for (var n = node.firstChild; n; n = n.nextSibling) {
-          if (n.nodeType === 3) { out += n.nodeValue; continue; }
+          if (n.nodeType === 3) {
+            var t = n.nodeValue;
+            if (flowing && !t.trim() && (node.tagName === 'UL' || node.tagName === 'OL')) continue; // gaps between items
+            out += flowing ? t.replace(/\s+/g, ' ') : t.replace(/[ \t]+/g, ' ');
+            continue;
+          }
           var tag = n.tagName;
           if (tag === 'BR') { out += '\n'; continue; }
           if (tag === 'A' && n.getAttribute('href')) {
-            var label = n.textContent.trim(), url = n.getAttribute('href');
+            var label = n.textContent.replace(/\s+/g, ' ').trim(), url = n.getAttribute('href');
             out += label && label !== url ? label + ' (' + url + ')' : url;
             continue;
           }
+          var block = BLOCKS.indexOf(tag) >= 0;
+          if (block) newLine();
           if (tag === 'LI') out += '\u2022 ';
-          walk(n);
-          if (tag === 'P') out += '\n\n'; // a blank line between paragraphs, as in an email
-          else if (tag === 'LI' || tag === 'H4' || tag === 'UL' || tag === 'OL') out += '\n';
+          walk(n, flowing || block);
+          if (block) newLine();
+          if (tag === 'P') out += '\n'; // a blank line between paragraphs, as in an email
         }
-      })(box);
-      return out.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+      })(box, false);
+      return out.replace(/ {2,}/g, ' ').replace(/ *\n */g, '\n').replace(/\n{3,}/g, '\n\n').trim();
     }
 
     // Copies text; the button says "Copied!" for a moment. If the browser blocks copying (common inside Apps Script),
