@@ -3,10 +3,14 @@
 # requests changes, merges, or pushes, and it is not a required check.
 #
 # Runs when (kept to a few calls per PR to limit Gemini spend, Owner request Nov 12 2026):
-#   - a PR is opened as ready, or a draft is marked "Ready for review" (one full review). Pushes
-#     after that do NOT re-run it.
-#     Skipped when the PR only changes docs/** or Markdown (governance .md files still count),
-#     or carries the label "skip-gemini".
+#   - a PR is opened as ready, or a draft is marked "Ready for review" (one full review).
+#   - a push to a ready PR after that first review: an automatic re-review of only the new commits, up to
+#     3 follow-up reviews per PR (Owner request, Nov 30 2026). Every follow-up counts, including /review
+#     comments. After 3, pushes don't start one; the workflow says so once on the PR, and the AI asks the
+#     Owner before each further review (AGENTS.md "Gemini re-reviews"). A push with no new changes of the
+#     PR's own (for example "update branch") is skipped.
+#     All of these are skipped when the PR only changes docs/** or Markdown (governance .md files still
+#     count), or carries the label "skip-gemini".
 #   - the Owner or a collaborator comments "@gemini-cli /review" on a PR. This reviews only the
 #     commits pushed since Gemini's last review (a full review if there is none, or with
 #     "@gemini-cli /review full"). Any other text after it is passed as extra focus.
@@ -21,7 +25,7 @@ name: Gemini review
 
 on:
   pull_request:
-    types: [opened, ready_for_review]
+    types: [opened, ready_for_review, synchronize]
     # Skip PRs that only touch docs. Later patterns win, so governance and AI-instruction files
     # (Tier 1, all Markdown) still trigger a review.
     paths:
@@ -88,6 +92,7 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number || inputs.pr_number }}
           COMMENT: ${{ github.event.comment.body }}
           EVENT: ${{ github.event_name }}
+          ACTION: ${{ github.event.action }}
           REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -98,10 +103,27 @@ jobs:
           extra="$(printf '%s' "${COMMENT#@gemini-cli /review}" | tr '\r\n' '  ' | sed 's/^ *//' | cut -c1-300)"
           full=false
           case "${extra}" in full|full\ *) full=true; extra="$(printf '%s' "${extra#full}" | sed 's/^ *//')" ;; esac
-          # Follow-up /review: review only the commits since Gemini's last review, to save tokens.
-          # Any failure (no earlier review, force-push, API error, diff over 200 KB) falls back to a full review.
+          # Gemini's earlier reviews on this PR (first line of each). Every review after the first is a
+          # follow-up, whatever started it, and counts toward the cap of 3 automatic re-reviews.
+          reviews="$(gh api --paginate "repos/${REPO}/pulls/${PR_NUMBER}/reviews" \
+            --jq '.[] | select(.user.login == "github-actions[bot]" and .state == "COMMENTED") | select((.body // "") | startswith("Gemini adversarial review")) | (.body | split("\n")[0])' || true)"
+          total="$(printf '%s\n' "${reviews}" | grep -c . || true)"
+          followups="$(printf '%s\n' "${reviews}" | grep -c -- ' - follow-up' || true)"
+          follow_up=false; [ "${total}" -gt 0 ] && follow_up=true
+          # A push to a ready PR re-reviews automatically, up to 3 follow-ups (Owner request, Nov 30 2026).
+          # Skipped before the first review, and once 3 follow-ups exist (the step after this posts a note).
+          auto=false; skip=false; cap_note=false
+          if [ "${EVENT}" = "pull_request" ] && [ "${ACTION}" = "synchronize" ]; then
+            auto=true
+            if [ "${total}" -eq 0 ]; then skip=true
+            elif [ "${followups}" -ge 3 ]; then skip=true; cap_note=true
+            fi
+          fi
+          # Follow-up (a /review comment or an automatic re-review): review only the commits since Gemini's
+          # last review, to save tokens. A failure (no earlier review, force-push, API error, diff over 200 KB)
+          # falls back to a full review; an automatic re-review with no new changes of the PR's own is skipped.
           since=""
-          if [ "${EVENT}" = "issue_comment" ] && [ "${full}" = "false" ]; then
+          if { [ "${EVENT}" = "issue_comment" ] && [ "${full}" = "false" ]; } || { [ "${auto}" = "true" ] && [ "${skip}" = "false" ]; }; then
             head_sha="$(gh api "repos/${REPO}/pulls/${PR_NUMBER}" --jq .head.sha || true)"
             since="$(gh api --paginate "repos/${REPO}/pulls/${PR_NUMBER}/reviews" \
               --jq '.[] | select(.user.login == "github-actions[bot]" and .state == "COMMENTED") | select((.body // "") | startswith("Gemini adversarial review")) | select((.commit_id // "") != "") | .commit_id' \
@@ -110,21 +132,45 @@ jobs:
             # reviewed commit and now, and keep files whose patch changed. Changes that arrive by merging
             # the base branch into the PR are left out, so a follow-up after "update branch" stays small.
             base_ref="$(gh api "repos/${REPO}/pulls/${PR_NUMBER}" --jq .base.ref || true)"
-            if [ -n "${since}" ] && [ "${since}" != "${head_sha}" ] && [ -n "${base_ref}" ] && \
+            inc=fail
+            if [ -n "${since}" ] && [ "${since}" = "${head_sha}" ]; then
+              inc=empty
+            elif [ -n "${since}" ] && [ -n "${base_ref}" ] && \
                gh api "repos/${REPO}/compare/${base_ref}...${since}" --jq '[.files[] | {f: .filename, p: (.patch // "")}]' > .gemini/old.json 2>/dev/null && \
                gh api "repos/${REPO}/compare/${base_ref}...${head_sha}" --jq '[.files[] | {f: .filename, p: (.patch // "")}]' > .gemini/new.json 2>/dev/null && \
                jq -r --slurpfile old .gemini/old.json \
                  '($old[0] | map({(.f): .p}) | add // {}) as $o | .[] | select($o[.f] != .p) | "diff --git a/\(.f) b/\(.f)\n--- a/\(.f)\n+++ b/\(.f)\n\(.p)"' \
-                 .gemini/new.json > .gemini/incremental.diff 2>/dev/null && [ -s .gemini/incremental.diff ] && \
-               [ "$(wc -c < .gemini/incremental.diff)" -le 200000 ]; then
-              : # small enough to review on its own; a larger follow-up gets a full review instead
-            else
+                 .gemini/new.json > .gemini/incremental.diff 2>/dev/null; then
+              if [ ! -s .gemini/incremental.diff ]; then inc=empty
+              elif [ "$(wc -c < .gemini/incremental.diff)" -le 200000 ]; then inc=ok
+              fi
+            fi
+            if [ "${inc}" != "ok" ]; then
+              # A larger or failed follow-up gets a full review instead; nothing new means nothing to review.
+              if [ "${auto}" = "true" ] && [ "${inc}" = "empty" ]; then skip=true; fi
               since=""; rm -f .gemini/incremental.diff
             fi
             rm -f .gemini/old.json .gemini/new.json
           fi
-          jq -n --arg focus "${extra}" --arg since "${since}" \
-            '{maintainer_extra_focus: $focus, incremental_since_commit: $since}' > .gemini/context.json
+          echo "skip=${skip}" >> "$GITHUB_OUTPUT"
+          echo "cap_note=${cap_note}" >> "$GITHUB_OUTPUT"
+          jq -n --arg focus "${extra}" --arg since "${since}" --argjson follow_up "${follow_up}" \
+            '{maintainer_extra_focus: $focus, incremental_since_commit: $since, follow_up: $follow_up}' > .gemini/context.json
+
+      # Once 3 automatic re-reviews exist, pushes stop starting one. Say so on the PR once, not on every push.
+      - name: Note that automatic re-reviews are used up
+        if: steps.ctx.outputs.cap_note == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ steps.ctx.outputs.pr }}
+        run: |
+          marker='<!-- gemini-auto-rereview-cap -->'
+          if ! gh api --paginate "repos/${REPO}/issues/${PR_NUMBER}/comments" --jq '.[].body' | grep -qF -- "${marker}"; then
+            gh api -X POST "repos/${REPO}/issues/${PR_NUMBER}/comments" -f body="Gemini has done 3 automatic re-reviews on this PR, so new pushes no longer start one. Comment \`@gemini-cli /review\` to run another.
+
+          ${marker}" > /dev/null || true
+          fi
 
       # A visible "I'm on it" on the /review comment, so a re-review request never looks ignored.
       - name: Acknowledge the /review comment
@@ -136,6 +182,7 @@ jobs:
         run: gh api -X POST "repos/${REPO}/issues/comments/${COMMENT_ID}/reactions" -f content=eyes > /dev/null || true
 
       - name: Run Gemini review
+        if: steps.ctx.outputs.skip != 'true'
         # Below the job limit: a step timeout is a failure (so the step below reports it); a job timeout is a silent cancel.
         timeout-minutes: 17
         uses: google-github-actions/run-gemini-cli@f77273f4c914e4bf38440cf36a0369cb64a37489 # v0.1.22
@@ -217,7 +264,7 @@ jobs:
               Never use APPROVE or REQUEST_CHANGES.
             - The review body must start with exactly "Gemini adversarial review (gemini-4-neon)"
               (the workflow uses it to find your last review), add " - follow-up" if
-              incremental_since_commit was set, then a count per
+              follow_up is true in .gemini/context.json, then a count per
               severity and a 1-3 line summary. If you found nothing at MEDIUM or above, say so
               plainly in one line.
 

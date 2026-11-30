@@ -19,7 +19,7 @@ Stack-specific sections only apply when the stack matches; delete the ones that 
 - Fake secrets in tests are built at runtime (`"ab".repeat(16)`), or gitleaks fails the PR and history can't be rewritten to fix it.
 - A CI job that dies in seconds with no runner assigned needs the Owner to re-run it. Don't push to retrigger.
 - An AI review that fails with a tool error gets one retry (`@gemini-cli /review`), then stop.
-- Reproduce every review finding before fixing it. Fixes get one review of the fixes only, never a fresh review of the whole branch.
+- Reproduce every review finding before fixing it. Gemini re-reviews fix pushes automatically (new commits only), up to 3 follow-ups; after that, ask the Owner before each further review with a summary and risk check (`AGENTS.md` §2). Never ask for a fresh review of the whole branch.
 - Commit each logical chunk as soon as it passes; don't sit on one big uncommitted change.
 
 ## Web
