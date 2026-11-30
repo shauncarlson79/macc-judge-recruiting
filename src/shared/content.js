@@ -5,7 +5,7 @@
  * ScriptLibrary.html holds simple formatting only (p, br, b, i, u, ul, ol, li, h4, and https links). The browser
  * rebuilds just those tags (src/client/index.html, richText), so nothing pasted into the sheet can run as code, and
  * Copy reads that same rebuilt text, so what is copied always matches what is shown.
- * When a tab has no active rows, the starter rows below are shown so the Guide is never empty.
+ * When a tab has no active rows, the club's starter rows (src/shared/guide-library.js) are shown instead.
  */
 var Content = (function () {
   'use strict';
@@ -17,41 +17,8 @@ var Content = (function () {
   var CATEGORIES = ['video', 'printable', 'ncfca', 'link'];
   var MAX = { title: 200, subject: 300, html: 20000, url: 500 };
 
-  var SIGNUP = 'https://ncfca.org/tournaments/moorhead-mn-qualifier/';
-  var LINKS = '<p><a href="' + SIGNUP + '">Moorhead Qualifier</a> <a href="https://ncfca.org/judge">NCFCA.org/judge</a></p>';
-
-  // Starter rows, copied exactly from the club's "2027 Moorhead _ Text & Phone Invitation Scripts" doc and the
-  // "Judge Invitation Videos" list. The full library arrives in Phase 1e-2 or is pasted into the sheet by an admin.
-  var DEFAULT_SCRIPTS = [
-    {
-      id: 'sl-text-invite', kind: 'text', title: 'Text Message Template', subject: '', sort: '1', version: '1', active: 'TRUE',
-      html: '<p>Hello! Our family is participating in a speech and debate competition in Moorhead at Salem Church from ' +
-        'January 28 - 30, 2027. We need community volunteers to serve as judges. I think you would be an excellent person ' +
-        'to provide feedback to the students. It takes about 3 hours for 1 round of speech or debate, and we have many ' +
-        'time slots available. Would you consider judging a round of speech or debate for this event?</p>' + LINKS
-    },
-    {
-      id: 'sl-text-follow-up', kind: 'text', title: 'Follow-Up Text Message', subject: '', sort: '2', version: '1', active: 'TRUE',
-      html: '<p>Thank you for speaking with me earlier about our upcoming speech and debate competition in Moorhead at ' +
-        'Salem Church from January 28 - 30, 2027.  I wanted to follow up to make sure you had the information about the ' +
-        'tournament.  We really appreciate your considering joining us and serving as a community judge.  The link to ' +
-        'sign up is below.</p>' + LINKS
-    }
-  ];
-
-  var DEFAULT_RESOURCES = [
-    ['res-video-sizzle', 'Two-Minute “sizzle reel”', 'https://youtu.be/wxBqqGrpOZY', 'video'],
-    ['res-video-preview', 'Judge Experience Preview', 'https://youtu.be/ocRlhRJk9i0', 'video'],
-    ['res-tournament', 'Moorhead, MN Qualifier (tournament page)', SIGNUP, 'ncfca'],
-    ['res-judge', 'Volunteer as a Judge', 'https://ncfca.org/judge', 'ncfca'],
-    ['res-protocols', 'Judge Protocols', 'https://ncfca.org/judge/judge-protocols/', 'ncfca'],
-    ['res-speech-prep', 'Speech Judge Prep Information', 'https://ncfca.org/judge/speech/judge-prep/', 'ncfca'],
-    ['res-debate-prep', 'Debate Judge Prep Information', 'https://ncfca.org/judge/debate/judge-prep/', 'ncfca'],
-    ['res-registration', 'Judge Quick-Start Instructions', 'https://ncfca.org/judge/judge-registration/', 'ncfca'],
-    ['res-mission', 'Mission, Values, and Beliefs', 'https://ncfca.org/policies/mission-values-beliefs', 'ncfca']
-  ].map(function (r, i) {
-    return { id: r[0], title: r[1], url: r[2], category: r[3], audience: 'public', sort: String(i + 1), active: 'TRUE' };
-  });
+  /** The club's starter rows (src/shared/guide-library.js). Looked up when needed, so file load order doesn't matter. */
+  function library() { return typeof GuideLibrary !== 'undefined' ? GuideLibrary : require('./guide-library.js'); }
 
   function text(v) { return String(v == null ? '' : v).trim(); }
 
@@ -92,14 +59,13 @@ var Content = (function () {
   /** The Guide for a signed-in member. A tab with no usable rows falls back to the starter rows. */
   function guide(scriptRows, resourceRows) {
     var s = scripts(scriptRows), r = resources(resourceRows);
-    return { scripts: s.length ? s : scripts(DEFAULT_SCRIPTS), resources: r.length ? r : resources(DEFAULT_RESOURCES) };
+    return { scripts: s.length ? s : scripts(library().scripts), resources: r.length ? r : resources(library().resources) };
   }
 
   return {
     KINDS: KINDS,
     CATEGORIES: CATEGORIES,
-    DEFAULT_SCRIPTS: DEFAULT_SCRIPTS,
-    DEFAULT_RESOURCES: DEFAULT_RESOURCES,
+    library: library,
     guide: guide
   };
 })();
