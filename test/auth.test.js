@@ -180,3 +180,69 @@ test('random codes are 6 digits and tokens are 64 hex characters', () => {
   assert.ok(codes.size > 190, 'codes repeat too often');
   assert.match(env.context.Auth.randomHex(64), /^[0-9a-f]{64}$/);
 });
+
+// Review fixes (Gemini review on PR #6)
+test('requestCode: made-up emails cannot use up the hourly limit', () => {
+  const env = setupEnv();
+  for (let i = 0; i < 150; i++) env.context.requestCode(`bogus${i}@example.com`);
+  env.context.requestCode('admin@example.com');
+  assert.equal(env.mail.length, 1);
+  assert.equal(env.mail[0].to, 'admin@example.com');
+});
+
+test('requestCode: the hourly limit counts real emails sent', () => {
+  const env = setupEnv();
+  for (let i = 0; i < 120; i++) {
+    env.context.Db.append('Roster', { id: `r-x${i}`, email: `m${i}@example.com`, first_name: 'M', last_initial: 'X', role: 'parent', family_id: 'fam-x', is_student: 'FALSE', active: 'TRUE' });
+  }
+  for (let i = 0; i < 120; i++) env.context.requestCode(`m${i}@example.com`);
+  assert.equal(env.mail.length, 100);
+});
+
+test('only valid members sign in: wrong role or blank id are refused everywhere', () => {
+  const env = setupEnv();
+  env.context.Db.append('Roster', { id: 'r-v', email: 'vol@example.com', first_name: 'V', last_initial: 'V', role: 'volunteer', is_student: 'FALSE', active: 'TRUE' });
+  env.context.Db.append('Roster', { id: '', email: 'blank@example.com', first_name: 'B', last_initial: 'B', role: 'parent', is_student: 'FALSE', active: 'TRUE' });
+  env.context.requestCode('vol@example.com');
+  env.context.requestCode('blank@example.com');
+  assert.equal(env.mail.length, 0); // treated like unknown emails
+  // A session that already exists stops working if the role becomes invalid.
+  env.context.requestCode('sky@example.com');
+  const { token } = plain(env.context.verifyCode('sky@example.com', env.lastCode()));
+  env.context.Db.update('Roster', 'id', 'r-s2', { role: 'Student ' });
+  env.context.CacheService.getScriptCache().remove('sess:' + env.context.Auth.sha256Hex(token));
+  assert.equal(env.context.Auth.session(token), null);
+  assert.equal(Access.canActFor({ id: '', role: 'student', active: 'TRUE' }, [], ''), false);
+  assert.equal(Access.isValidMember({ id: 'r1', role: 'admin', active: 'TRUE' }), true);
+  assert.equal(Access.isValidMember({ id: 'r1', role: 'Admin', active: 'TRUE' }), false);
+});
+
+test('requestCode: a failed email gives the same answer and keeps the earlier code', () => {
+  const env = setupEnv();
+  env.context.requestCode('admin@example.com');
+  const first = env.lastCode();
+  env.context.MailApp.sendEmail = () => { throw new Error('Gmail quota'); };
+  const known = plain(env.context.requestCode('admin@example.com'));
+  const unknown = plain(env.context.requestCode('stranger@example.com'));
+  assert.deepEqual(known, unknown);
+  assert.equal(known.ok, true);
+  assert.equal(env.lock.held, false);
+  assert.equal(plain(env.context.verifyCode('admin@example.com', first)).ok, true); // earlier code still works
+});
+
+test('requestCode: the email is sent after the lock is released', () => {
+  const env = setupEnv();
+  let heldDuringSend = null;
+  env.context.MailApp.sendEmail = () => { heldDuringSend = env.lock.held; };
+  env.context.requestCode('admin@example.com');
+  assert.equal(heldDuringSend, false);
+});
+
+test('signOut: a cached session is revoked at once', () => {
+  const env = setupEnv();
+  env.context.requestCode('robin@example.com');
+  const { token } = plain(env.context.verifyCode('robin@example.com', env.lastCode()));
+  assert.equal(plain(env.context.whoAmI(token)).ok, true); // fills the session cache
+  env.context.signOut(token);
+  assert.equal(plain(env.context.whoAmI(token)).ok, false);
+});

@@ -3,7 +3,8 @@
  *
  * - Codes and session tokens come from Utilities.getUuid() (Java's SecureRandom); only their SHA-256 hashes are kept.
  * - requestCode always gives the same answer, so nobody can learn who is on the roster.
- * - Limits: 3 codes per email per 15 minutes, 100 per hour for the whole app, 5 wrong tries per code.
+ * - Limits: 3 codes per email per 15 minutes, 100 emails sent per hour for the whole app, 5 wrong tries per code.
+ *   Unknown emails never count toward the hourly limit, so they can't be used to lock others out.
  * - Nothing here logs. Browser-callable functions return { ok, ... } and never expose internal errors.
  *
  * Browser-callable: requestCode, verifyCode, whoAmI, signOut (pinned by test/schema.test.js).
@@ -67,7 +68,7 @@ var Auth = (function () {
   function findActiveByEmail(email) {
     var rows = Db.readTable('Roster');
     for (var i = 0; i < rows.length; i++) {
-      if (Access.isActive(rows[i]) && Access.normalizeEmail(rows[i].email) === email) return rows[i];
+      if (Access.isValidMember(rows[i]) && Access.normalizeEmail(rows[i].email) === email) return rows[i];
     }
     return null;
   }
@@ -75,22 +76,30 @@ var Auth = (function () {
   function requestCode(email) {
     var e = Access.normalizeEmail(email);
     if (!e) return { ok: true, message: SENT };
-    return Db.withLock(function () {
+    var emailKey = sha256Hex(e);
+    var codeKey = 'code:' + emailKey;
+    // Under the lock: limits and the new code. The email itself is sent after the lock is released.
+    var pending = Db.withLock(function () {
       var now = authNow_();
-      var emailKey = sha256Hex(e);
-      if (!allow('rl:global', GLOBAL, now) || !allow('rl:email:' + emailKey, PER_EMAIL, now)) {
-        return { ok: true, message: SENT };
-      }
-      var person = findActiveByEmail(e);
-      if (person) {
-        var code = randomDigits(6);
-        cache().put('code:' + emailKey,
-          JSON.stringify({ hash: sha256Hex(code + ':' + e), tries: 0, expiresAt: now + CODE_TTL_MS }),
-          Math.ceil(CODE_TTL_MS / 1000));
-        Email.sendCode(e, code, Db.config().values.contact_email);
-      }
-      return { ok: true, message: SENT };
+      if (!allow('rl:email:' + emailKey, PER_EMAIL, now)) return null;
+      if (!findActiveByEmail(e)) return null;
+      if (!allow('rl:global', GLOBAL, now)) return null; // counts only real members about to be emailed
+      var code = randomDigits(6);
+      var previous = cache().get(codeKey);
+      cache().put(codeKey, JSON.stringify({ hash: sha256Hex(code + ':' + e), tries: 0, expiresAt: now + CODE_TTL_MS }),
+        Math.ceil(CODE_TTL_MS / 1000));
+      return { code: code, previous: previous };
     });
+    if (pending) {
+      try {
+        Email.sendCode(e, pending.code, Db.config().values.contact_email);
+      } catch (err) {
+        // Keep the earlier code usable and give the same answer as for any other email.
+        if (pending.previous) cache().put(codeKey, pending.previous, Math.ceil(CODE_TTL_MS / 1000));
+        else cache().remove(codeKey);
+      }
+    }
+    return { ok: true, message: SENT };
   }
 
   function verifyCode(email, code) {
@@ -154,7 +163,7 @@ var Auth = (function () {
     if (!rosterId) return null;
     var roster = Db.readTable('Roster');
     for (var j = 0; j < roster.length; j++) {
-      if (roster[j].id === rosterId) return Access.isActive(roster[j]) ? { me: roster[j], roster: roster } : null;
+      if (roster[j].id === rosterId) return Access.isValidMember(roster[j]) ? { me: roster[j], roster: roster } : null;
     }
     return null;
   }
@@ -176,8 +185,9 @@ var Auth = (function () {
   function signOut(token) {
     if (typeof token !== 'string' || !/^[0-9a-f]{64}$/.test(token)) return { ok: true };
     var hash = sha256Hex(token);
-    cache().remove('sess:' + hash);
+    // Expire the row first, then drop the cached copy, so a request in between can't re-cache a live session.
     Db.update('Sessions', 'token_hash', hash, { expires_at: new Date(authNow_()).toISOString() });
+    cache().remove('sess:' + hash);
     return { ok: true };
   }
 

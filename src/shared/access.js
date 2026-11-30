@@ -28,14 +28,19 @@ var Access = (function () {
     return String(row && row.is_student).toUpperCase() === 'TRUE';
   }
 
+  /** A roster row that may sign in: active, has an id, and has exactly one of the known roles. */
+  function isValidMember(row) {
+    return Boolean(row && row.id && isActive(row) && ROLES.indexOf(row.role) >= 0);
+  }
+
   function publicPerson(row) {
     return { id: row.id, first_name: row.first_name, last_initial: row.last_initial, role: row.role };
   }
 
   /** People this roster member may act for, starting with themselves. */
   function actorsFor(me, roster) {
-    if (!me || !isActive(me) || ROLES.indexOf(me.role) < 0) return [];
-    var people = (roster || []).filter(function (r) { return r && r.id && isActive(r); });
+    if (!isValidMember(me)) return [];
+    var people = (roster || []).filter(isValidMember);
     var others = [];
     if (me.role === 'admin') {
       others = people.filter(function (r) { return isStudent(r); });
@@ -66,6 +71,7 @@ var Access = (function () {
     ROLES: ROLES,
     normalizeEmail: normalizeEmail,
     isActive: isActive,
+    isValidMember: isValidMember,
     actorsFor: actorsFor,
     canActFor: canActFor,
     safeEqual: safeEqual
