@@ -13,7 +13,7 @@ const port = Number(process.env.PORT) || 8080;
 const escape = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const vars = { version: 'dev' };
 
-const SHARED = ['src/shared/goals.js', 'src/shared/stats.js'].map((f) => readFileSync(f, 'utf8')).join('\n');
+const SHARED = ['src/shared/goals.js', 'src/shared/stats.js', 'src/shared/access.js', 'src/shared/invites.js'].map((f) => readFileSync(f, 'utf8')).join('\n');
 
 const FAKE_SERVER = `
 <script>
@@ -47,6 +47,39 @@ const FAKE_SERVER = `
       snaps.push({ date: d, slots_filled: String(total), judges: String(Math.round(total / 2.4)) });
     }
   }
+  // Invites: the real rules from src/shared/invites.js with made-up lookups. Grace Hopper was already invited by
+  // another family, so logging her shows the duplicate warning.
+  function lk(prefix, labels, stages) {
+    return labels.map(function (l, i) {
+      var r = { id: prefix + '-' + l.toLowerCase().replace(/[^a-z]+/g, '-'), label: l, sort: String(i + 1), active: 'TRUE' };
+      if (stages) r.stage = stages[i];
+      return r;
+    });
+  }
+  var LOOKUPS = {
+    judgeTypes: lk('jt', ['Community', 'Alumni competitor', 'Alumni parent', 'Current parent']),
+    relationships: lk('rel', ['Family', 'Friend', 'Church', 'Neighbor', 'Teacher', 'Work', 'Other']),
+    methods: lk('cm', ['Phone call', 'Text', 'Email', 'In person', 'Social media']),
+    statuses: lk('st', ['Asked', 'Interested', 'Said yes', 'Registered', 'Declined'], ['asked', 'interested', 'said_yes', 'registered', 'declined'])
+  };
+  var invites = [{ id: 'inv-0', first_name: 'Grace', last_name: 'Hopper', email: '', phone: '', status_id: 'st-asked',
+    credited_to_id: 'other', created_at: '2026-11-20T12:00:00Z' }];
+  var contacts = [{ invite_id: 'inv-0', contact_date: '2026-11-20' }];
+  function slim(rows) { return rows.map(function (r) { var o = { id: r.id, label: r.label }; if (r.stage) o.stage = r.stage; return o; }); }
+  function mayAct(token, actorId) {
+    return token === TOKEN && signedInAs && signedInAs.some(function (p) { return p.id === actorId; });
+  }
+  function hubFor(actorId) {
+    var mine = invites.filter(function (r) { return r.credited_to_id === actorId; });
+    var actor = signedInAs.filter(function (p) { return p.id === actorId; })[0];
+    return {
+      ok: true, actor: actor, today: TODAY, recruiting_start: CONFIG.recruiting_start,
+      lookups: { judgeTypes: slim(LOOKUPS.judgeTypes), relationships: slim(LOOKUPS.relationships), methods: slim(LOOKUPS.methods), statuses: slim(LOOKUPS.statuses) },
+      hub: Invites.hub(mine, contacts, LOOKUPS.statuses, { totalJudges: 173, judgesPerStudent: 5, asksPerStudent: 7 }, TODAY),
+      club: { slots: stats().slots, need: 356, target: 380 }
+    };
+  }
+
   function stats() {
     var s = Stats.build({ config: CONFIG, milestones: MILESTONES, snapshots: snaps, today: TODAY });
     s.ok = true;
@@ -66,6 +99,26 @@ const FAKE_SERVER = `
     },
     signOut: function () { signedInAs = null; return { ok: true }; },
     publicStats: stats,
+    hubData: function (token, actorId) {
+      if (token !== TOKEN) return { ok: false, signedIn: false };
+      return mayAct(token, actorId) ? JSON.parse(JSON.stringify(hubFor(actorId))) : { ok: false, message: 'You can’t log invites for that person.' };
+    },
+    logInvite: function (token, actorId, entry, confirmDuplicate) {
+      if (token !== TOKEN) return { ok: false, signedIn: false };
+      if (!mayAct(token, actorId)) return { ok: false, message: 'You can’t log invites for that person.' };
+      var v = Invites.validateNew(entry, LOOKUPS, TODAY, CONFIG.recruiting_start);
+      if (!v.ok) return v;
+      var dup = Invites.findDuplicate(v.value, invites);
+      if (dup && confirmDuplicate !== true) return { ok: false, duplicate: { date: dup.date } };
+      var id = 'inv-' + (invites.length + 1);
+      var row = JSON.parse(JSON.stringify(v.value));
+      row.id = id; row.credited_to_id = actorId; row.created_at = TODAY + 'T12:00:00Z';
+      invites.push(row);
+      contacts.push({ invite_id: id, contact_date: v.value.contact_date });
+      var out = JSON.parse(JSON.stringify(hubFor(actorId)));
+      out.saved = id;
+      return out;
+    },
     saveSnapshot: function (token, e) {
       if (token !== TOKEN) return { ok: false, signedIn: false };
       if (!signedInAs || signedInAs[0].role !== 'admin') return { ok: false, message: 'Only an admin can enter the slot count.' };

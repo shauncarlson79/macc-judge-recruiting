@@ -6,7 +6,7 @@
 // no console errors, wrong-code message, back button, and that a one-person account skips the picker.
 // Then at 390 px: blocked browser storage, leaving a screen mid-request, Back after a reload, and that sign-out
 // clears the last person's details. Also the public progress numbers, chart readout, table, empty state, and the
-// admin's daily slot count.
+// admin's daily slot count, and the "log an invite" wizard.
 import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -265,6 +265,65 @@ async function signIn(page, email) {
   check(await page.textContent('#t-judges') === '60', 'admin: public page did not show the judges count');
   const sw = await page.evaluate(() => document.documentElement.scrollWidth);
   check(sw <= 390, `public after admin save: page scrolls sideways (${sw})`);
+  await page.close();
+}
+{
+  // Log an invite (PR 1d-2): every step, validation, Back keeps answers, save, duplicate warning.
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(base);
+  await signIn(page, 'parent@example.com');
+  await page.waitForSelector('#view-picker:not([hidden])');
+  await page.click('.person >> nth=1');
+  await page.waitForSelector('#view-welcome:not([hidden])');
+  await page.click('#go-log');
+  await page.waitForSelector('#view-log1:not([hidden])');
+  await page.click('#form-log1 button[type=submit]');
+  check(/first name/.test(await page.textContent('#msg-log1')), 'wizard: no message for a blank name');
+  await page.fill('#log-first', 'Maria');
+  await page.fill('#log-last', 'Lopez');
+  await page.click('#form-log1 button[type=submit]');
+  await page.waitForSelector('#view-log2:not([hidden])');
+  await audit(page, 'wizard step 2');
+  await page.click('#form-log2 button[type=submit]');
+  check(/how you know/.test(await page.textContent('#msg-log2')), 'wizard: no message when nothing is picked');
+  await page.click('#log-rel label.chip:has-text("Church")');
+  await page.click('#log-type label.chip:has-text("Community")');
+  await page.click('#form-log2 button[type=submit]');
+  await page.waitForSelector('#view-log3:not([hidden])');
+  await page.click('#log-method label.chip:has-text("Phone call")');
+  check(await page.isChecked('#log-status input[value="st-asked"]'), 'wizard: Asked is not the default');
+  await page.click('#form-log3 button[type=submit]');
+  await page.waitForSelector('#view-log4:not([hidden])');
+  await audit(page, 'wizard step 4');
+  await page.goBack();
+  await page.waitForSelector('#view-log3:not([hidden])');
+  check(await page.isChecked('#log-method input[value="cm-phone-call"]'), 'wizard: Back lost an answer');
+  await page.click('#form-log3 button[type=submit]');
+  await page.click('#form-log4 button[type=submit]');
+  await page.waitForSelector('#view-logdone:not([hidden])');
+  check(/Maria Lopez is logged for Sam E\.$/.test(await page.textContent('#done-text')), 'wizard: wrong saved message');
+  await page.click('#log-another');
+  await page.waitForSelector('#view-log1:not([hidden])');
+  check(await page.inputValue('#log-first') === '', 'wizard: Log another kept the last name');
+  await page.fill('#log-first', 'Grace');
+  await page.fill('#log-last', 'Hopper');
+  await page.click('#form-log1 button[type=submit]');
+  await page.click('#log-rel label.chip:has-text("Friend")');
+  await page.click('#log-type label.chip:has-text("Community")');
+  await page.click('#form-log2 button[type=submit]');
+  await page.click('#form-log3 button[type=submit]');
+  await page.click('#form-log4 button[type=submit]');
+  await page.waitForSelector('#log-dup:not([hidden])');
+  check(/already invited this person on Nov 20/.test(await page.textContent('#log-dup-text')), 'wizard: no duplicate warning');
+  check(!/Pat|Robin|Sky/.test(await page.textContent('#log-dup-text')), 'wizard: duplicate warning names someone');
+  await page.click('#log-anyway');
+  await page.waitForSelector('#view-logdone:not([hidden])');
+  check(/2 asks/.test(await page.textContent('#done-goal')), 'wizard: ask count did not go up');
+  const sw = await page.evaluate(() => document.documentElement.scrollWidth);
+  check(sw <= 390, `wizard: page scrolls sideways (${sw})`);
+  check(errors.length === 0, `wizard: errors ${JSON.stringify(errors)}`);
   await page.close();
 }
 await browser.close();
