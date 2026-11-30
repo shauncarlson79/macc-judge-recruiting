@@ -122,6 +122,13 @@
     .summary { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 0; }
     .summary dt { color: var(--muted); }
     .summary dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+    .next-card { background: var(--soft); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 8px; }
+    .next-card .eyebrow { color: var(--muted); }
+    .next-card p { margin: 0; }
+    .plist { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+    .prow { width: 100%; min-height: 56px; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 14px; border: 2px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--fg); font: 600 17px var(--body); cursor: pointer; text-align: left; }
+    .prow small { color: var(--muted); font-weight: 500; font-size: 14px; text-align: right; }
+    .empty { color: var(--muted); font-size: 15px; margin: 0; }
     .warn-box { border: 2px solid var(--error); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
     .warn-box p { margin: 0; font-weight: 600; }
     footer { color: var(--muted); font-size: 13px; text-align: center; padding-bottom: 24px; }
@@ -235,9 +242,24 @@
       <section class="card" id="view-welcome" aria-labelledby="h-welcome" hidden>
         <h2 id="h-welcome" tabindex="-1">Welcome</h2>
         <p id="recruiting-as" class="note"></p>
-        <p>Your recruiting hub opens soon. For now you can log the people you've asked to judge.</p>
-        <button type="button" class="btn btn-primary" id="go-log">Log an invite</button>
         <p class="msg" id="msg-welcome" role="status" aria-live="polite"></p>
+        <div id="hub" class="stack" hidden>
+          <div class="next-card">
+            <span class="eyebrow">Your next step</span>
+            <p id="next-text"></p>
+            <button type="button" class="btn btn-primary" id="next-btn"></button>
+            <p class="note" id="next-link" hidden></p>
+          </div>
+          <div class="tiles">
+            <div class="tile"><b id="h-asks">0</b><span id="h-asks-l">asks</span></div>
+            <div class="tile"><b id="h-yes">0</b><span id="h-yes-l">said yes (self-reported)</span></div>
+            <div class="tile"><b id="h-club">0</b><span id="h-club-l">club slots filled</span></div>
+          </div>
+          <section class="stack" aria-labelledby="h-list-yes"><h3 id="h-list-yes">Said yes</h3><ul class="plist" id="list-yes"></ul></section>
+          <section class="stack" aria-labelledby="h-list-wait"><h3 id="h-list-wait" tabindex="-1">Asked, not signed up yet</h3><ul class="plist" id="list-wait"></ul></section>
+          <details id="declined-wrap" hidden><summary>Declined (<span id="declined-n">0</span>)</summary><ul class="plist" id="list-declined"></ul></details>
+        </div>
+        <button type="button" class="btn btn-secondary" id="go-log">Log an invite</button>
         <form id="form-snapshot" class="admin" novalidate hidden>
           <h3>Today's slot count</h3>
           <p class="note">Copy the numbers from the NCFCA judge sign-up page. Saving a date again replaces it.</p>
@@ -310,6 +332,21 @@
         </form>
       </section>
 
+      <!-- One invited person: change where things stand and/or log a follow-up -->
+      <section class="card" id="view-person" aria-labelledby="h-person" hidden>
+        <h2 id="h-person" tabindex="-1"></h2>
+        <dl class="summary" id="person-info"></dl>
+        <form id="form-person" novalidate class="stack">
+          <fieldset class="chips" id="person-status"><legend>Where do things stand?</legend></fieldset>
+          <h3>Log a follow-up (optional)</h3>
+          <fieldset class="chips" id="person-method"><legend>I followed up by</legend></fieldset>
+          <div class="field"><label for="person-date">Date</label><input id="person-date" type="date"></div>
+          <div class="field"><label for="person-note">What happened? (optional)</label><textarea id="person-note" maxlength="200"></textarea></div>
+          <p class="msg" id="msg-person" role="status" aria-live="polite"></p>
+          <div class="wiz-nav"><button type="button" class="btn btn-secondary" id="person-back">Back</button><button type="submit" class="btn btn-primary">Save</button></div>
+        </form>
+      </section>
+
       <section class="card" id="view-logdone" aria-labelledby="h-logdone" hidden>
         <h2 id="h-logdone" tabindex="-1">Saved!</h2>
         <p id="done-text"></p>
@@ -330,7 +367,7 @@
     var STATS_KEY = 'macc.stats';
     var draft = null; // the invite being logged; kept while moving between steps
     var lastLog = null; // method, date and credit kept for "Log another" after a save
-    var VIEWS = ['public', 'email', 'code', 'picker', 'welcome', 'log1', 'log2', 'log3', 'log4', 'logdone'];
+    var VIEWS = ['public', 'email', 'code', 'picker', 'welcome', 'log1', 'log2', 'log3', 'log4', 'logdone', 'person'];
     var state = { email: '', me: null, actors: [], seq: 0 };
     var pending = {}; // screen name -> number of the call that disabled its buttons
 
@@ -388,6 +425,7 @@
       if (view === 'picker') showPicker(false);
       else if (view === 'welcome') showWelcome(false);
       else if (/^log[1-4]$/.test(view)) showStep(Number(view.slice(3)), false);
+      else if (view === 'person') { if (state.hub && state.person) showPerson(state.person, false); else showWelcome(false); }
       else show(view, false);
     }
 
@@ -458,19 +496,22 @@
       draft = null;
       lastLog = null;
       state.hub = null;
-      // Wipe every wizard screen too, so nothing about the last person stays in the page on a shared device.
-      ['log-first', 'log-last', 'log-email', 'log-phone', 'log-notes', 'log-date'].forEach(function (id) { $(id).value = ''; });
-      ['log-summary', 'log-credit'].forEach(function (id) { var el = $(id); while (el.firstChild) el.removeChild(el.firstChild); });
-      ['log-rel', 'log-type', 'log-method', 'log-status'].forEach(function (id) {
+      state.person = null;
+      $('hub').hidden = true;
+      ['list-yes', 'list-wait', 'list-declined'].forEach(function (id) { var l = $(id); while (l.firstChild) l.removeChild(l.firstChild); });
+      // Wipe every wizard and person screen too, so nothing about the last person stays in the page on a shared device.
+      ['log-first', 'log-last', 'log-email', 'log-phone', 'log-notes', 'log-date', 'person-note', 'person-date'].forEach(function (id) { $(id).value = ''; });
+      ['log-summary', 'log-credit', 'person-info'].forEach(function (id) { var el = $(id); while (el.firstChild) el.removeChild(el.firstChild); });
+      ['log-rel', 'log-type', 'log-method', 'log-status', 'person-status', 'person-method'].forEach(function (id) {
         var box = $(id);
         while (box.lastChild && box.lastChild.tagName !== 'LEGEND') box.removeChild(box.lastChild);
       });
       var whoNames = document.querySelectorAll('.who-name');
       for (var w = 0; w < whoNames.length; w++) whoNames[w].textContent = 'them';
-      ['done-text', 'done-goal', 'log-dup-text'].forEach(function (id) { $(id).textContent = ''; });
+      ['done-text', 'done-goal', 'log-dup-text', 'h-person', 'next-text', 'next-link'].forEach(function (id) { $(id).textContent = ''; });
       $('log-dup').hidden = true;
       $('log4-nav').hidden = false;
-      ['msg-log1', 'msg-log2', 'msg-log3', 'msg-log4'].forEach(function (id) { say(id, ''); });
+      ['msg-log1', 'msg-log2', 'msg-log3', 'msg-log4', 'msg-person'].forEach(function (id) { say(id, ''); });
     }
 
     function fullName(p) {
@@ -534,7 +575,11 @@
       if (admin && !$('snap-date').value) $('snap-date').value = todayCentral();
       if (admin) $('snap-date').max = todayCentral();
       if (admin && lastStats) $('snap-date').min = lastStats.chart.start;
+      var hubActor = currentActor() || state.actors[0];
+      if (state.hub && state.hub.actor && state.hub.actor.id === hubActor.id) renderHub(state.hub);
+      else $('hub').hidden = true;
       show('welcome', push);
+      loadHub();
     }
 
     // ---- Log an invite (4 steps). Lookups and the hub come from hubData; the server checks everything again. ----
@@ -678,6 +723,141 @@
       say('msg-log' + n, message, 'error');
       if (focusId) $(focusId).focus();
     }
+
+    // ---- The student's hub: next step, counts vs. goals, and their people. Refreshed from hubData. ----
+    // A background refresh: it doesn't disable buttons, and an answer for someone no longer shown is dropped.
+    var hubSeq = 0;
+    function loadHub() {
+      var actor = currentActor() || state.actors[0];
+      if (!actor) return;
+      var mine = ++hubSeq;
+      google.script.run
+        .withSuccessHandler(function (r) {
+          if (mine !== hubSeq || !state.me) return;
+          r = r || {};
+          if (authFailed(r)) return;
+          if (!r.ok) { if (!state.hub) say('msg-welcome', r.message || 'Your hub didn’t load. Please try again.', 'error'); return; }
+          var shown = currentActor() || state.actors[0];
+          if (!shown || shown.id !== actor.id) return;
+          state.hub = r;
+          if (!$('view-welcome').hidden) renderHub(r);
+        })
+        .withFailureHandler(function () { if (mine === hubSeq && !state.hub) say('msg-welcome', 'We could not reach the hub. Check your connection.', 'error'); })
+        .hubData(store.get(TOKEN_KEY), actor.id);
+    }
+
+    function stageLabel(p) { return labelFor(state.hub.lookups.statuses, p.status_id) || 'Asked'; }
+
+    function fillList(id, people, emptyText) {
+      var list = $(id);
+      while (list.firstChild) list.removeChild(list.firstChild);
+      if (!people.length && emptyText) { var li0 = text('li', emptyText, 'empty'); list.appendChild(li0); return; }
+      people.forEach(function (p) {
+        var li = document.createElement('li');
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'prow';
+        b.appendChild(text('span', p.first_name + ' ' + p.last_name));
+        b.appendChild(text('small', stageLabel(p) + (p.last_contact ? ' · ' + fmtDate(p.last_contact) : '')));
+        b.addEventListener('click', function () { showPerson(p.id, true); });
+        li.appendChild(b);
+        list.appendChild(li);
+      });
+    }
+
+    var NEXT = {
+      first: ['Log your first invite. Think of someone from church, work, or your neighborhood.', 'Log an invite'],
+      send_link: ['{n} said yes. Send them the judge sign-up link so they can register.', 'Copy the sign-up link'],
+      follow_up: ['Follow up with {n} you asked over a week ago. A quick text works.', 'See who'],
+      ask: ['Nice work! Ask someone new today.', 'Log an invite']
+    };
+
+    function renderHub(r) {
+      var h = r.hub, g = h.goals || {};
+      var n = h.next.count === 1 ? '1 person' : num(h.next.count) + ' people';
+      var copy = NEXT[h.next.kind] || NEXT.ask;
+      $('next-text').textContent = copy[0].replace('{n}', n);
+      $('next-btn').textContent = copy[1];
+      $('next-btn').dataset.kind = h.next.kind;
+      $('next-link').hidden = true;
+      $('h-asks').textContent = num(h.counts.asks);
+      $('h-asks-l').textContent = g.asksPerStudent ? 'asks (goal ' + num(g.asksPerStudent) + ')' : 'asks';
+      $('h-yes').textContent = num(h.counts.said_yes);
+      $('h-yes-l').textContent = 'said yes, self-reported' + (g.judgesPerStudent ? ' (goal ' + num(g.judgesPerStudent) + ' judges)' : '');
+      $('h-club').textContent = num(r.club.slots);
+      $('h-club-l').textContent = 'club slots of ' + num(r.club.need);
+      var by = function (stages) { return h.people.filter(function (p) { return stages.indexOf(p.stage) >= 0; }); };
+      fillList('list-yes', by(['said_yes', 'registered']), 'No one yet. You’ve got this!');
+      fillList('list-wait', by(['asked', 'interested']), 'Everyone you asked has answered.');
+      var declined = by(['declined']);
+      fillList('list-declined', declined, '');
+      $('declined-n').textContent = String(declined.length);
+      $('declined-wrap').hidden = declined.length === 0;
+      $('hub').hidden = false;
+    }
+
+    $('next-btn').addEventListener('click', function (e) {
+      var kind = e.currentTarget.dataset.kind;
+      if (kind === 'send_link') {
+        var url = $('signup').href;
+        var shown = function (msg) { $('next-link').textContent = msg + ' ' + url; $('next-link').hidden = false; };
+        shown('Press and hold to copy:'); // shown right away; copying can be blocked or wait on a permission prompt
+        try { navigator.clipboard.writeText(url).then(function () { shown('Copied:'); }, function () { /* keep the hint */ }); } catch (err) { /* keep the hint */ }
+      } else if (kind === 'follow_up') {
+        $('h-list-wait').focus();
+        $('h-list-wait').scrollIntoView({ block: 'start' });
+      } else {
+        startLog('welcome');
+      }
+    });
+
+    function showPerson(id, push) {
+      var p = state.hub.hub.people.filter(function (x) { return x.id === id; })[0];
+      if (!p) { showWelcome(push); return; }
+      state.person = id;
+      var lk = state.hub.lookups;
+      $('h-person').textContent = p.first_name + ' ' + p.last_name;
+      var dl = $('person-info');
+      while (dl.firstChild) dl.removeChild(dl.firstChild);
+      [['Email', p.email || '—'], ['Phone', p.phone || '—'], ['Connected through', labelFor(lk.relationships, p.relationship_id) || '—'],
+        ['Judge type', labelFor(lk.judgeTypes, p.judge_type_id) || '—'], ['Logged', fmtDate(p.logged)],
+        ['Last contact', p.last_contact ? fmtDate(p.last_contact) : '—'], ['Contacts so far', num(p.contacts)], ['Note', p.notes || '—']]
+        .forEach(function (row) { dl.appendChild(text('dt', row[0])); dl.appendChild(text('dd', row[1])); });
+      fillChips('person-status', lk.statuses, 'pstatus');
+      fillChips('person-method', lk.methods, 'pmethod');
+      setChip('pstatus', p.status_id);
+      $('person-date').value = state.hub.today;
+      $('person-date').min = state.hub.recruiting_start;
+      $('person-date').max = state.hub.today;
+      $('person-note').value = '';
+      say('msg-person', '');
+      show('person', push);
+    }
+
+    $('form-person').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var p = state.hub.hub.people.filter(function (x) { return x.id === state.person; })[0];
+      if (!p) return;
+      var change = {};
+      var status = chipValue('pstatus');
+      if (status && status !== p.status_id) change.status_id = status;
+      var method = chipValue('pmethod');
+      if (method) {
+        var date = $('person-date').value;
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date > state.hub.today) { say('msg-person', 'Pick the date of the follow-up.', 'error'); return; }
+        change.follow_up = { method_id: method, contact_date: date, outcome: $('person-note').value.trim() };
+      }
+      if (!change.status_id && !change.follow_up) { say('msg-person', 'Change where things stand or pick how you followed up.', 'error'); return; }
+      call('person', 'updateInvite', [store.get(TOKEN_KEY), state.hub.actor.id, p.id, change], function (r) {
+        if (authFailed(r)) return;
+        if (!r.ok) { say('msg-person', r.message || 'That didn’t save. Please try again.', 'error'); return; }
+        state.hub = r;
+        showWelcome(true);
+        say('msg-welcome', 'Saved. ' + p.first_name + '’s update is in your hub.', 'ok');
+      });
+    });
+    $('person-back').addEventListener('click', function () { cancelCalls(); showWelcome(true); });
+
 
     $('go-log').addEventListener('click', function () { startLog('welcome'); });
 

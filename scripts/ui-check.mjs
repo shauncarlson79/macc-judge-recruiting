@@ -6,7 +6,7 @@
 // no console errors, wrong-code message, back button, and that a one-person account skips the picker.
 // Then at 390 px: blocked browser storage, leaving a screen mid-request, Back after a reload, and that sign-out
 // clears the last person's details. Also the public progress numbers, chart readout, table, empty state, and the
-// admin's daily slot count, and the "log an invite" wizard.
+// admin's daily slot count, the "log an invite" wizard, and the hub.
 import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -321,6 +321,34 @@ async function signIn(page, email) {
   await page.click('#log-anyway');
   await page.waitForSelector('#view-logdone:not([hidden])');
   check(/2 asks/.test(await page.textContent('#done-goal')), 'wizard: ask count did not go up');
+  // The hub (PR 1d-3): counts, lists, a person's status and follow-up, and the next step.
+  await page.click('#log-done');
+  await page.waitForSelector('#hub:not([hidden])');
+  check(await page.textContent('#h-asks') === '2', 'hub: wrong ask count');
+  check(await page.locator('#list-wait .prow').count() === 2, 'hub: waiting list should have 2 people');
+  check(/Log an invite/.test(await page.textContent('#next-btn')), 'hub: wrong next step for fresh asks');
+  await audit(page, 'hub');
+  await page.click('#list-wait .prow:has-text("Maria Lopez")');
+  await page.waitForSelector('#view-person:not([hidden])');
+  check(/Church/.test(await page.textContent('#person-info')), 'person: details missing');
+  await page.click('#form-person button[type=submit]');
+  check(/Change where things stand/.test(await page.textContent('#msg-person')), 'person: no message when nothing changed');
+  await page.click('#person-status label.chip:has-text("Said yes")');
+  await page.click('#person-method label.chip:has-text("Text")');
+  await page.fill('#person-note', 'Will register tonight');
+  await audit(page, 'person');
+  await page.click('#form-person button[type=submit]');
+  await page.waitForSelector('#view-welcome:not([hidden])');
+  await page.waitForFunction(() => /Saved/.test(document.getElementById('msg-welcome').textContent));
+  check(await page.locator('#list-yes .prow:has-text("Maria Lopez")').count() === 1, 'hub: Maria not under Said yes');
+  check(await page.textContent('#h-yes') === '1', 'hub: said-yes count did not go up');
+  check(await page.textContent('#h-asks') === '2', 'hub: a follow-up added an ask');
+  check(/sign-up link/.test(await page.textContent('#next-text')), 'hub: next step should be the sign-up link');
+  await page.click('#next-btn');
+  check(!(await page.isHidden('#next-link')), 'hub: sign-up link not shown');
+  await page.goBack();
+  await page.waitForSelector('#view-person:not([hidden])');
+  check(/Maria Lopez/.test(await page.textContent('#h-person')), 'person: Back did not reopen Maria');
   const sw = await page.evaluate(() => document.documentElement.scrollWidth);
   check(sw <= 390, `wizard: page scrolls sideways (${sw})`);
   check(errors.length === 0, `wizard: errors ${JSON.stringify(errors)}`);

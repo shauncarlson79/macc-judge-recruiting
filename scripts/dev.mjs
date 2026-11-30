@@ -120,6 +120,19 @@ const FAKE_SERVER = `
       out.saved = id;
       return out;
     },
+    updateInvite: function (token, actorId, inviteId, change) {
+      if (token !== TOKEN) return { ok: false, signedIn: false };
+      if (!mayAct(token, actorId)) return { ok: false, message: 'You can’t log invites for that person.' };
+      var row = invites.filter(function (r) { return r.id === inviteId && r.credited_to_id === actorId; })[0];
+      if (!row) return { ok: false, message: 'That invite wasn’t found.' };
+      if (change.status_id) row.status_id = change.status_id;
+      if (change.follow_up) {
+        var f = Invites.validateFollowUp(change.follow_up, LOOKUPS.methods, TODAY, CONFIG.recruiting_start);
+        if (!f.ok) return f;
+        contacts.push({ invite_id: inviteId, contact_date: f.value.contact_date });
+      }
+      return JSON.parse(JSON.stringify(hubFor(actorId)));
+    },
     saveSnapshot: function (token, e) {
       if (token !== TOKEN) return { ok: false, signedIn: false };
       if (!signedInAs || signedInAs[0].role !== 'admin') return { ok: false, message: 'Only an admin can enter the slot count.' };
