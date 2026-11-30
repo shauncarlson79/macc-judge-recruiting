@@ -77,6 +77,18 @@ cached for 5 minutes. Rows with a bad date or count are skipped, so a typo in th
 `saveSnapshot` is the admin's daily entry: a date from the recruiting start through today, whole-number slots, and
 optional judges. Saving a day again replaces it. Each save adds an AuditLog row and clears the public cache.
 
+### Public page screens (Phase 1c)
+
+The public page leads with slots filled out of the need (a bar marked at the need, with the club target as its end),
+days until the tournament, how far ahead of or behind the pace line the club is, and the judge count once the admin
+enters one. Below that: the burn-up chart (filled area for slots filled, dashed pace line, milestone dots, lines at the
+need and target, a "Today" marker), a "Show the numbers" table with the same values, and the milestone list (met, coming
+up, missed, each with an icon and words, never color alone). The chart is inline SVG drawn at the screen's width; a
+crosshair readout follows the pointer, or the arrow keys when the chart has focus. Chart colors are tokens checked with a
+color-blind-safety validator in light and dark. The last numbers seen are kept in `localStorage` and shown at once on
+the next visit, then refreshed from `publicStats`. Admins see a "Today's slot count" box on their welcome screen. In
+`npm run dev`, `admin@example.com` is an admin, the counts are made up, and `?empty` shows the page before any count.
+
 ## 5. Speed
 
 Apps Script calls take about half a second to a second, so the app:
@@ -123,5 +135,5 @@ Avoid top-level `const`/`let` names that could clash between files.
 | `npm test` | Unit tests plus the no-AI guard |
 | `npm run lint` | Project rules: no logging, no eval, escaped HTML, no tabs or trailing spaces |
 | `npm run dev` | Local preview at http://localhost:8080 with no Google services |
-| `node scripts/ui-check.mjs [folder]` | With `npm run dev` running: walks the sign-in screens at 390 px and 1280 px in light and dark, checks for sideways scroll, small tap targets, and console errors, and saves screenshots (needs Playwright on the machine; not run in CI) |
+| `node scripts/ui-check.mjs [folder]` | With `npm run dev` running: walks the sign-in screens at 390 px and 1280 px in light and dark, checks for sideways scroll, small tap targets, and console errors, then the public numbers, chart readout, empty state, and the admin slot count, and saves screenshots (needs Playwright on the machine; not run in CI) |
 | `npm run deploy` | Used by the Deploy workflow (and by hand from Cloud Shell); see `docs/deploy.md`. AI tools never run it. |

@@ -2,7 +2,9 @@
 // Run `npm run dev`, then open http://localhost:8080
 //
 // The preview adds a fake google.script.run with made-up people so the sign-in screens can be tried:
-// any email works, the code is always 123456, and student@example.com has only one person to act for.
+// any email works, the code is always 123456, student@example.com has only one person to act for, and
+// admin@example.com is an admin who can enter the day's slot count. Public numbers use made-up daily counts and the
+// real math (src/shared/goals.js and stats.js); add ?empty to the address to see the page before any count.
 // This fake exists only in the preview; it is never part of the Apps Script project.
 import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
@@ -10,6 +12,8 @@ import { readFileSync } from 'node:fs';
 const port = Number(process.env.PORT) || 8080;
 const escape = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const vars = { version: 'dev' };
+
+const SHARED = ['src/shared/goals.js', 'src/shared/stats.js'].map((f) => readFileSync(f, 'utf8')).join('\n');
 
 const FAKE_SERVER = `
 <script>
@@ -21,12 +25,38 @@ const FAKE_SERVER = `
     { id: 's2', first_name: 'Sky', last_initial: 'E', role: 'student' }
   ];
   var solo = [{ id: 's9', first_name: 'Robin', last_initial: 'S', role: 'student' }];
+  var adminPeople = [{ id: 'a1', first_name: 'Alex', last_initial: 'A', role: 'admin' }, family[1], family[2], solo[0]];
   var signedInAs = null;
+  var CONFIG = {
+    tournament_name: 'Moorhead, MN Qualifier', tournament_start: '2027-01-28', tournament_end: '2027-01-30',
+    venue: 'Salem Church', slot_need: 356, slot_target: 380, recruiting_start: '2026-11-01',
+    judge_signup_url: 'https://myplace.ncfca.org/set-judge-tournament/8a24785a-bcc8-46d5-bbc3-20280e5df119',
+    contact_email: 'MoorheadJudges@ncfca.org'
+  };
+  var MILESTONES = [
+    { date: '2026-12-25', pct: '0.3', label: '30% by Christmas', active: 'TRUE' },
+    { date: '2027-01-25', pct: '0.9', label: '90% by tournament week', active: 'TRUE' }
+  ];
+  var TODAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Chicago', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  var snaps = [];
+  if (!/[?&]empty/.test(location.search)) {
+    for (var day = 2, total = 0; ; day += 3) {
+      var d = new Date(Date.UTC(2026, 10, day)).toISOString().slice(0, 10);
+      if (d > TODAY) break;
+      total += 4 + (day * 7) % 9;
+      snaps.push({ date: d, slots_filled: String(total), judges: String(Math.round(total / 2.4)) });
+    }
+  }
+  function stats() {
+    var s = Stats.build({ config: CONFIG, milestones: MILESTONES, snapshots: snaps, today: TODAY });
+    s.ok = true;
+    return JSON.parse(JSON.stringify(s));
+  }
   var handlers = {
     requestCode: function () { return { ok: true, message: 'If that email is on the club roster, a sign-in code is on its way.' }; },
     verifyCode: function (email, code) {
       if (code !== '123456') return { ok: false, message: 'That code is wrong or has expired. Check your newest email, or ask for a new code.' };
-      signedInAs = /^student@/i.test(email) ? solo : family;
+      signedInAs = /^student@/i.test(email) ? solo : /^admin@/i.test(email) ? adminPeople : family;
       return { ok: true, token: TOKEN, me: signedInAs[0], actors: signedInAs };
     },
     whoAmI: function (token) {
@@ -34,7 +64,16 @@ const FAKE_SERVER = `
       var people = signedInAs || family;
       return { ok: true, me: people[0], actors: people };
     },
-    signOut: function () { signedInAs = null; return { ok: true }; }
+    signOut: function () { signedInAs = null; return { ok: true }; },
+    publicStats: stats,
+    saveSnapshot: function (token, e) {
+      if (token !== TOKEN) return { ok: false, signedIn: false };
+      if (!signedInAs || signedInAs[0].role !== 'admin') return { ok: false, message: 'Only an admin can enter the slot count.' };
+      if (!/^\\d+$/.test(String(e.slots))) return { ok: false, message: 'Slots filled must be a whole number, 0 or more.' };
+      if (e.date > TODAY) return { ok: false, message: 'The date can’t be in the future.' };
+      snaps = snaps.filter(function (r) { return r.date !== e.date; }).concat([{ date: e.date, slots_filled: String(e.slots), judges: String(e.judges || '') }]);
+      return { ok: true, stats: stats() };
+    }
   };
   function runner(success, failure) {
     var r = {
@@ -60,7 +99,7 @@ const FAKE_SERVER = `
 </script>`;
 
 createServer((req, res) => {
-  const url = req.url.split('#')[0];
+  const url = req.url.split(/[?#]/)[0];
   if (url !== '/' && url !== '/index.html') {
     res.writeHead(404, { 'content-type': 'text/plain' });
     res.end('Not found');
@@ -70,7 +109,7 @@ createServer((req, res) => {
   const html = readFileSync('src/client/index.html', 'utf8')
     .replace(/<\?=\s*(\w+)\s*\?>/g, (_, name) => escape(vars[name] ?? ''))
     .replace('<head>', '<head>\n  <meta name="viewport" content="width=device-width, initial-scale=1">')
-    .replace('</head>', FAKE_SERVER + '\n</head>');
+    .replace('</head>', () => `<script>\n${SHARED}\n</script>` + FAKE_SERVER + '\n</head>');
   res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
   res.end(html);
 }).listen(port, '127.0.0.1', () => {
