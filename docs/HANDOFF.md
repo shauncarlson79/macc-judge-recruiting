@@ -12,7 +12,7 @@ A mobile-first Google Apps Script web app for the Moorhead Area Communicators Cl
 - (2026-11-30) Runs as MoorheadJudges@ncfca.org, "Execute as: Me", access "Anyone" (tested Nov 30). Gemini is off and the Apps Script API is on for that account.
 - (2026-11-30) Sign-in: Roster tab (email, role, family) plus a 6-digit code emailed from the app; 30-day sessions; a parent can pick which student is recruiting. Admin: Owner only for now.
 - (2026-11-30) Data: private "MACC Moorhead Recruiting Tracker" sheet owned by MoorheadJudges@ncfca.org. AI never reads it (hard NCFCA rule); Sheets and Drive file-reading tools are denied in `.claude/settings.json`. Staging uses a separate synthetic-data sheet.
-- (2026-11-30) Deploy: merging to `main` deploys through clasp in GitHub Actions. The `CLASPRC_JSON` secret waits for RJRC approval; until then the Owner deploys from Google Cloud Shell.
+- (2026-11-30) Deploy: merging to `main` deploys through `scripts/deploy.mjs` (no dependencies; Apps Script API) in GitHub Actions. clasp 3.4.1 failed the dependency audit (2 high, 6 moderate), so it is used only once, by the Owner in Cloud Shell, to sign in. The `CLASPRC_JSON` secret waits for RJRC approval; until then the Owner deploys from Google Cloud Shell.
 - (2026-11-30) Goals: judges needed = 380 slots / average slots per judge (admin input, default derived from NCFCA's 3-8 judges per family); per student = judges / active students; asks = judges x 1.25. All editable. Milestones: 30% by Dec 25 and 90% by Jan 25, measured against the 356 need.
 - (2026-11-30) An "ask" = one per person invited. Leaderboard: signed-in members only, first name and last initial, season and rolling 7 days.
 - (2026-11-30) Finals panel shown to families: NCFCA ideal (2 community, 1 alumni competitor, 1 alumni parent, 1 current parent). No imported past-judge or alumni lists.
@@ -38,7 +38,7 @@ A mobile-first Google Apps Script web app for the Moorhead Area Communicators Cl
 
 ## 5. Next tasks for AI (in order)
 
-1. PR 0c: deploy pipeline. Add `@google/clasp` (pinned, Apache-2.0) as a dev dependency, `.github/workflows/deploy.yml` (production on merge to `main`, staging by manual run; skips cleanly until the `CLASPRC_JSON` secret exists), and `docs/deploy.md` (Google Cloud Shell login, staging and production projects, Script Properties, rollback). Needs its own approved plan.
+1. Owner: one-time deploy setup in `docs/deploy.md` (Parts A and B now; Part C after RJRC approval).
 2. Phase 1 (target Dec 11): public page, sign-in and roster, "who's recruiting" picker, log-an-invite wizard, personal hub, club burn-up with manual daily slot entry, resources, prayer, scripts and templates (read and copy).
 3. Phase 2 (target Dec 20): rich-text editing per person, print and display modes, practice tips and drills, leaderboards, organization tracker, admin settings, lookups, and template library, weekly and funnel charts.
 4. Phase 3 (target Jan 6): NCFCA paste import, rule-based matching and review queue, per-student signups and slots, remaining charts.
@@ -47,6 +47,6 @@ A mobile-first Google Apps Script web app for the Moorhead Area Communicators Cl
 ## 6. Source docs
 
 - `AGENTS.md`, `GOVERNANCE.md`, `docs/ai-lessons.md`
-- `docs/architecture.md`, `docs/data-model.md`, `docs/no-ai-policy.md`
+- `docs/architecture.md`, `docs/data-model.md`, `docs/no-ai-policy.md`, `docs/deploy.md`
 - NCFCA: 2027 Judge Recruitment Supplement, Family and Club Recruiting 101, Cold-Contact Best Practices, Social Media Policy and Ideas, Praying for Recruitment Efforts, Judge Invitation Videos (provided by the Owner)
 - Moorhead, MN Qualifier: https://ncfca.org/tournaments/moorhead-mn-qualifier/ (judge sign-up: https://myplace.ncfca.org/set-judge-tournament/8a24785a-bcc8-46d5-bbc3-20280e5df119)

@@ -11,7 +11,7 @@ How the MACC Judge Recruiting Hub is built and why. Status: PR 0b ships the skel
 | Datastore | The private "MACC Moorhead Recruiting Tracker" Google Sheet | Owned by MoorheadJudges@ncfca.org and shared with no one else. Its ID lives only in Script Properties (`TRACKER_ID`). |
 | Front end | One HTML page with plain CSS and JavaScript | No framework or build step. Talks to the server only through `google.script.run`. |
 | Shared logic | `src/shared/*.js` | Pure functions (goals, pace, matching rules) that run in both Apps Script and Node, so they are unit-tested locally. |
-| Tooling | Node 22 scripts in `scripts/`, tests in `test/` | No runtime dependencies. clasp (deploy tool) arrives in PR 0c. |
+| Tooling | Node 22 scripts in `scripts/`, tests in `test/` | No dependencies. `scripts/deploy.mjs` deploys through the Apps Script API. |
 | CI | `.github/workflows/ci.yml` | Build check, tests, lint, dependency audit, and gitleaks secret scan on every PR. |
 | Code review bot | `.github/workflows/gemini-review.yml` | Reviews **code diffs only**. The repo never contains judge or roster data (see `docs/no-ai-policy.md`). |
 
@@ -23,7 +23,7 @@ How the MACC Judge Recruiting Hub is built and why. Status: PR 0b ships the skel
 | Staging | "MACC Judge Hub – STAGING" | MACC Tracker – STAGING (synthetic data only) | The Owner, to preview changes |
 
 The same code runs in both. Each project's Script Properties point it at its own sheet. Deploy steps are in
-`docs/deploy.md` (PR 0c).
+`docs/deploy.md`.
 
 ## 3. Who can do what
 
@@ -95,3 +95,4 @@ Avoid top-level `const`/`let` names that could clash between files.
 | `npm test` | Unit tests plus the no-AI guard |
 | `npm run lint` | Project rules: no logging, no eval, escaped HTML, no tabs or trailing spaces |
 | `npm run dev` | Local preview at http://localhost:8080 with no Google services |
+| `npm run deploy` | Used by the Deploy workflow (and by hand from Cloud Shell); see `docs/deploy.md`. AI tools never run it. |

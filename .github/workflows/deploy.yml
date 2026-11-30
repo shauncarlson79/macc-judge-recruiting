@@ -1,0 +1,72 @@
+# Deploy for macc-judge-recruiting (Tier 1). Steps and setup: docs/deploy.md.
+# - Production: runs when a PR is merged to main (the merge is the Owner's approval).
+# - Staging: the Owner starts it from Actions > Deploy > Run workflow.
+# - Skips with a notice until the CLASPRC_JSON secret exists (waiting on NCFCA approval).
+# Uses scripts/deploy.mjs (no dependencies). It uploads src/ only and never reads sheet data.
+# Action versions are pinned to commit SHAs; update them deliberately.
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Where to deploy
+        type: choice
+        options: [staging, production]
+        default: staging
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-${{ inputs.target || 'production' }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: deploy (${{ inputs.target || 'production' }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      TARGET: ${{ inputs.target || 'production' }}
+      HAS_CREDENTIAL: ${{ secrets.CLASPRC_JSON != '' }}
+      SCRIPT_ID: ${{ (inputs.target || 'production') == 'production' && vars.PROD_SCRIPT_ID || vars.STAGING_SCRIPT_ID }}
+      DEPLOYMENT_ID: ${{ (inputs.target || 'production') == 'production' && vars.PROD_DEPLOYMENT_ID || vars.STAGING_DEPLOYMENT_ID }}
+      WEBAPP_URL: ${{ (inputs.target || 'production') == 'production' && vars.PROD_WEBAPP_URL || vars.STAGING_WEBAPP_URL }}
+    steps:
+      - name: Skip until the deploy credential is approved
+        if: env.HAS_CREDENTIAL != 'true'
+        run: echo "::notice title=Deploy skipped::The CLASPRC_JSON secret is not set, so nothing was deployed. See docs/deploy.md."
+
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        if: env.HAS_CREDENTIAL == 'true'
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f # v6.3.0
+        if: env.HAS_CREDENTIAL == 'true'
+        with:
+          node-version: 22
+
+      - name: Check and test before deploying
+        if: env.HAS_CREDENTIAL == 'true'
+        run: npm run check && npm test
+
+      - name: Deploy to ${{ env.TARGET }}
+        if: env.HAS_CREDENTIAL == 'true'
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+        run: |
+          umask 077
+          cred="$RUNNER_TEMP/clasprc.json"
+          trap 'rm -f "$cred"' EXIT
+          printf '%s' "$CLASPRC_JSON" > "$cred"
+          CLASPRC_PATH="$cred" node scripts/deploy.mjs --description "${GITHUB_SHA::7} ${TARGET}"
+
+      - name: Smoke test the public page
+        if: env.HAS_CREDENTIAL == 'true' && env.WEBAPP_URL != ''
+        run: |
+          curl -fsSL --max-time 30 "$WEBAPP_URL" -o page.html
+          grep -q "MACC Judge" page.html && echo "Public page loads."
