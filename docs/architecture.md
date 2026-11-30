@@ -129,6 +129,22 @@ own role, and the last active admin (who can sign in) can't be removed. Changing
 also ends their existing sign-ins (`Auth.revokeSessions`; an admin editing themselves keeps the current one), and the
 admin is checked again under the lock. Each save writes an AuditLog row naming only the fields changed.
 
+### Organization tracker (Phase 2A)
+
+`orgData` and `orgSave` (`src/server/orgs.js`, rules in `src/shared/orgs.js`) let families track the churches,
+businesses, schools, and groups they contact, so no place is asked twice. Everyone signed in sees every organization
+with its category, public contact, status (Open, Claimed, Contacted, Will share, Declined; a fixed list for now), and
+who it's claimed for ("Sam E."). Claims always go to an active student, and anyone in that student's family (and
+admins) may change it. History stays private per family: notes are shown only to that family and admins and are cleared
+when the organization is released or reassigned to another family, and each family sees only the contacts its own
+members logged (admins see all). `orgSave` re-checks the caller's sign-in and roster row under the lock, then does one
+change: add (claimed for a student the person may act for;
+a name matching one already listed, ignoring case, punctuation, and words like "the" or "church", is refused with
+"already on the list"), claim an open one, set status, save notes, log a contact (which moves Claimed to Contacted),
+release (back to Open), or reassign (admins only). Status, notes, contacts, and release need a claimed organization,
+and a claim is refused unless the organization is Open, so a claim never overwrites a decision. Organization contacts don't count as invites. AuditLog rows name
+the action only.
+
 ## 5. Speed
 
 Apps Script calls take about half a second to a second, so the app:
