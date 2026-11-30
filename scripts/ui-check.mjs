@@ -5,7 +5,8 @@
 // Checks at phone (390 px) and desktop (1280 px), light and dark: no sideways scroll, 44 px tap targets,
 // no console errors, wrong-code message, back button, and that a one-person account skips the picker.
 // Then at 390 px: blocked browser storage, leaving a screen mid-request, Back after a reload, and that sign-out
-// clears the last person's details.
+// clears the last person's details. Also the public progress numbers, chart readout, table, empty state, and the
+// admin's daily slot count.
 import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -172,6 +173,99 @@ async function signIn(page, email) {
   await again.waitForTimeout(400);
   check(!(await again.isHidden('#view-welcome')), 'returning visit: Back from the picker left the welcome screen');
   await ctx.close();
+}
+{
+  // Public progress (PR 1c): numbers, chart readout, table view, and the page before any count.
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await page.goto(base);
+  await page.waitForFunction(() => document.getElementById('slots-now').textContent !== '–');
+  check(/^\d/.test(await page.textContent('#slots-now')), 'public: no slots number');
+  check(await page.locator('#chart svg').count() === 1, 'public: chart missing');
+  check(await page.locator('#milestones li').count() === 2, 'public: milestones missing');
+  await page.locator('#chart svg').scrollIntoViewIfNeeded();
+  const box = await page.locator('#chart svg').boundingBox();
+  await page.mouse.move(box.x + box.width * 0.3, box.y + box.height * 0.6);
+  check(!(await page.isHidden('#tip')), 'public: chart readout did not appear on hover');
+  await page.mouse.move(0, 0);
+  await page.focus('#chart svg');
+  await page.keyboard.press('ArrowLeft');
+  check(/pace/.test(await page.textContent('#tip')), 'public: chart readout did not appear from the keyboard');
+  await page.click('details summary');
+  check(await page.locator('#chart-table tr').count() > 1, 'public: table view has no rows');
+  await page.goto(base + '?empty');
+  await page.waitForFunction(() => /coming soon/.test(document.getElementById('updated').textContent));
+  check(await page.textContent('#slots-now') === '0', 'empty: hero is not 0');
+  check(await page.locator('#chart svg polyline.c-pace').count() === 1, 'empty: pace line missing');
+  check(/No counts yet/.test(await page.textContent('#chart-table')), 'empty: table does not say no counts');
+  await page.close();
+}
+{
+  // PR #9 review: touch readout, 320 px screens, the disclosure arrow, and a damaged saved copy.
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const page = await ctx.newPage();
+  await page.goto(base);
+  await page.waitForFunction(() => document.getElementById('slots-now').textContent !== '–');
+  await page.locator('#chart svg').scrollIntoViewIfNeeded();
+  const t = await page.locator('#chart svg').boundingBox();
+  await page.touchscreen.tap(t.x + t.width * 0.5, t.y + t.height * 0.5);
+  check(!(await page.isHidden('#tip')), 'touch: tapping the chart did not show the readout');
+  await page.touchscreen.tap(t.x + t.width * 0.5, t.y - 40); // outside the chart
+  check(await page.isHidden('#tip'), 'touch: tapping outside the chart did not close the readout');
+  check(await page.evaluate(() => getComputedStyle(document.querySelector('details summary')).display) === 'list-item',
+    '"Show the numbers" lost its arrow');
+  await ctx.close();
+  const narrow = await browser.newPage({ viewport: { width: 320, height: 800 } });
+  await narrow.goto(base);
+  await narrow.waitForFunction(() => document.getElementById('slots-now').textContent !== '–');
+  await narrow.locator('#chart svg').scrollIntoViewIfNeeded();
+  const n = await narrow.locator('#chart svg').boundingBox();
+  await narrow.mouse.move(n.x + n.width - 4, n.y + n.height / 2);
+  check(/Jan 28/.test(await narrow.textContent('#tip')), '320 px: the right edge of the chart does not reach Jan 28');
+  const tip = await narrow.locator('#tip').boundingBox();
+  check(tip && tip.x >= n.x - 1 && tip.x + tip.width <= n.x + n.width + 1, '320 px: the readout spills outside the chart');
+  await narrow.close();
+  const stale = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  const errors = [];
+  stale.on('pageerror', (e) => errors.push(e.message));
+  await stale.addInitScript(() => { try { localStorage.setItem('macc.stats', '{"ok":true,"slots":5}'); } catch (e) { /* blocked */ } });
+  await stale.goto(base);
+  await stale.waitForFunction(() => /^\d/.test(document.getElementById('slots-now').textContent));
+  check(errors.length === 0, `damaged saved copy caused errors ${JSON.stringify(errors)}`);
+  check(await stale.textContent('#slots-now') !== '5', 'damaged saved copy was shown');
+  check(await stale.evaluate(() => { try { return JSON.parse(localStorage.getItem('macc.stats')).chart.points.length > 0; } catch (e) { return false; } }),
+    'damaged saved copy was not replaced by fresh numbers');
+  await stale.close();
+}
+{
+  // Admin daily count: hidden for parents, validated, saved, and shown on the public page.
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await page.goto(base);
+  await signIn(page, 'parent@example.com');
+  await page.waitForSelector('#view-picker:not([hidden])');
+  await page.click('.person >> nth=0');
+  await page.waitForSelector('#view-welcome:not([hidden])');
+  check(await page.isHidden('#form-snapshot'), 'parent can see the admin slot count box');
+  await page.click('#sign-out');
+  await signIn(page, 'admin@example.com');
+  await page.waitForSelector('#view-picker:not([hidden])');
+  await page.click('.person >> nth=0');
+  await page.waitForSelector('#form-snapshot:not([hidden])');
+  await audit(page, 'admin box');
+  check(/^\d{4}-\d{2}-\d{2}$/.test(await page.inputValue('#snap-date')), 'admin: date not filled in');
+  await page.fill('#snap-slots', 'lots');
+  await page.click('#form-snapshot button[type=submit]');
+  check(/whole number/.test(await page.textContent('#msg-snapshot')), 'admin: no message for a bad count');
+  await page.fill('#snap-slots', '150');
+  await page.fill('#snap-judges', '60');
+  await page.click('#form-snapshot button[type=submit]');
+  await page.waitForFunction(() => /Saved/.test(document.getElementById('msg-snapshot').textContent));
+  await page.click('#sign-out');
+  await page.waitForSelector('#view-public:not([hidden])');
+  check(await page.textContent('#slots-now') === '150', 'admin: public page did not show the saved count');
+  check(await page.textContent('#t-judges') === '60', 'admin: public page did not show the judges count');
+  const sw = await page.evaluate(() => document.documentElement.scrollWidth);
+  check(sw <= 390, `public after admin save: page scrolls sideways (${sw})`);
+  await page.close();
 }
 await browser.close();
 

@@ -12,6 +12,7 @@
       --bg: #ffffff; --surface: #ffffff; --fg: #16324f; --muted: #52657d; --line: #dfe6ef;
       --gold: #e9c46a; --on-gold: #16324f; --blue: #1f6fb2; --on-blue: #ffffff; --soft: #f3f7fb;
       --error: #a12b2b; --ok: #1d6b45;
+      --chart-actual: #1f6fb2; --chart-pace: #b3790a; /* checked with the dataviz palette validator */
       --display: "Fraunces", Georgia, "Times New Roman", serif;
       --body: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     }
@@ -20,6 +21,7 @@
         --bg: #0f1a27; --surface: #152234; --fg: #eaf1f8; --muted: #a9b7c8; --line: #253549;
         --gold: #e9c46a; --on-gold: #16324f; --blue: #6fb1ee; --on-blue: #0f1a27; --soft: #1a2a3e;
         --error: #ff9b9b; --ok: #7fd3a6;
+        --chart-actual: #4b95dc; --chart-pace: #c08c22;
         color-scheme: dark;
       }
     }
@@ -41,9 +43,10 @@
     .btn:disabled { opacity: .6; cursor: progress; }
     .btn:focus-visible, .link:focus-visible, input:focus-visible, .person:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }
     .link { background: none; border: 0; padding: 8px 0; min-height: 44px; color: var(--blue); font: 600 16px var(--body); text-decoration: underline; cursor: pointer; text-align: left; }
+    a.link { display: inline-flex; align-items: center; align-self: flex-start; }
     .links { display: flex; flex-wrap: wrap; gap: 4px 20px; }
     label { font-weight: 600; }
-    input[type="email"], input[type="text"] { width: 100%; min-height: 52px; border: 2px solid var(--line); border-radius: 12px; padding: 10px 14px; font: 500 19px var(--body); color: var(--fg); background: var(--bg); }
+    input[type="email"], input[type="text"], input[type="date"] { width: 100%; min-height: 52px; border: 2px solid var(--line); border-radius: 12px; padding: 10px 14px; font: 500 19px var(--body); color: var(--fg); background: var(--bg); }
     .code-input { letter-spacing: .4em; font-variant-numeric: tabular-nums; font-size: 24px !important; text-align: center; }
     .note { color: var(--muted); font-size: 15px; margin: 0; }
     .msg { margin: 0; font-weight: 600; min-height: 1.5em; }
@@ -54,6 +57,51 @@
     .person[aria-pressed="true"] { border-color: var(--blue); }
     .person small { color: var(--muted); font-weight: 500; font-size: 14px; }
     .contact { user-select: all; font-weight: 600; }
+    .stack { display: flex; flex-direction: column; gap: 16px; }
+    h3 { font-family: var(--display); font-size: 20px; margin: 0; }
+    .hero { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+    .hero-num { font: 700 52px/1 var(--body); }
+    .hero-of { color: var(--muted); font-weight: 600; }
+    .meter { position: relative; height: 12px; border-radius: 999px; background: var(--soft); margin: 8px 0 10px; }
+    .meter-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 999px; background: var(--chart-actual); }
+    .meter-need { position: absolute; top: -5px; bottom: -5px; width: 2px; background: var(--fg); }
+    .meter-labels { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; color: var(--muted); }
+    .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+    .tile { background: var(--soft); border-radius: 12px; padding: 12px 14px; }
+    .tile b { display: block; font-size: 26px; line-height: 1.2; }
+    .tile span { font-size: 14px; color: var(--muted); }
+    .legend { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 14px; color: var(--muted); margin: 0; padding: 0; list-style: none; }
+    .key { display: inline-block; width: 16px; height: 10px; margin-right: 6px; vertical-align: middle; border-radius: 2px; }
+    .key-area { background: var(--chart-actual); }
+    .key-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--chart-pace); }
+    .key-pace { height: 0; border-top: 2px dashed var(--chart-pace); border-radius: 0; }
+    .chart-wrap { position: relative; }
+    #chart svg { display: block; max-width: 100%; height: auto; touch-action: pan-y; }
+    #chart svg:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }
+    #chart text { font: 12px var(--body); fill: var(--muted); font-variant-numeric: tabular-nums; }
+    #chart .c-strong { fill: var(--fg); font-weight: 700; }
+    .c-grid { stroke: var(--line); stroke-width: 1; }
+    .c-ref, .c-today, .c-cross { stroke: var(--muted); stroke-width: 1; }
+    .c-cross { stroke: var(--fg); }
+    .c-area { fill: var(--chart-actual); opacity: .12; }
+    .c-line { fill: none; stroke: var(--chart-actual); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+    .c-pace { fill: none; stroke: var(--chart-pace); stroke-width: 2; stroke-dasharray: 6 5; }
+    .c-dot { fill: var(--chart-actual); stroke: var(--surface); stroke-width: 2; }
+    .c-mdot { fill: var(--chart-pace); stroke: var(--surface); stroke-width: 2; }
+    .tip { position: absolute; top: 0; pointer-events: none; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font-size: 14px; white-space: nowrap; box-shadow: 0 2px 8px rgba(0, 0, 0, .12); }
+    .tip b { display: block; }
+    .tip .tk { display: inline-block; width: 12px; height: 0; margin-right: 6px; vertical-align: middle; border-top: 2px solid var(--chart-actual); }
+    .tip .tk-pace { border-top: 2px dashed var(--chart-pace); }
+    details summary { cursor: pointer; min-height: 44px; padding: 10px 0; font-weight: 600; color: var(--blue); } /* keeps the ▸ marker */
+    table { width: 100%; border-collapse: collapse; font-size: 15px; font-variant-numeric: tabular-nums; }
+    th, td { text-align: left; padding: 6px 4px; border-bottom: 1px solid var(--line); }
+    .milestones { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
+    .milestones li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 14px; background: var(--soft); border-radius: 12px; }
+    .milestones small { display: block; color: var(--muted); font-size: 14px; }
+    .status { font-weight: 700; font-size: 15px; white-space: nowrap; }
+    .st-met { color: var(--ok); }
+    .st-missed { color: var(--error); }
+    .admin { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--line); padding-top: 14px; }
     footer { color: var(--muted); font-size: 13px; text-align: center; padding-bottom: 24px; }
     @media (prefers-reduced-motion: no-preference) { .card { transition: opacity .15s; } }
   </style>
@@ -68,22 +116,58 @@
   </header>
   <main>
     <div class="wrap">
-      <!-- Public page (placeholder until PR 1c) -->
-      <section class="card" id="view-public" aria-labelledby="h-public">
-        <h2 id="h-public" tabindex="-1">We need community judges</h2>
-        <ul class="facts">
-          <li>No experience needed</li>
-          <li>Training provided</li>
-          <li>About 3 hours per round</li>
-        </ul>
-        <a class="btn btn-primary" href="https://myplace.ncfca.org/set-judge-tournament/8a24785a-bcc8-46d5-bbc3-20280e5df119" target="_blank" rel="noopener">Sign up to judge</a>
-        <a class="btn btn-secondary" href="https://ncfca.org/judge/judge-registration/" target="_blank" rel="noopener">How judge sign-up works</a>
-        <a class="btn btn-secondary" href="https://www.youtube.com/watch?v=ocRlhRJk9i0" target="_blank" rel="noopener">Watch the 2-minute preview</a>
-        <p class="note">Questions? <span class="contact">MoorheadJudges@ncfca.org</span></p>
-        <hr style="border:0;border-top:1px solid var(--line);width:100%">
-        <p class="note">Students and parents in the club:</p>
-        <button type="button" class="btn btn-secondary" id="go-signin">Recruiter sign-in</button>
-      </section>
+      <!-- Public page: live progress (PR 1c) -->
+      <div class="stack" id="view-public">
+        <section class="card" aria-labelledby="h-public">
+          <h2 id="h-public" tabindex="-1">We need community judges</h2>
+          <div aria-live="polite">
+            <p class="hero"><span class="hero-num" id="slots-now">–</span> <span class="hero-of">of <span id="slots-need">356</span> judge slots filled</span></p>
+            <div class="meter" id="meter" role="img" aria-label="Judge slots filled"><div class="meter-fill" id="meter-fill" style="width:0"></div><div class="meter-need" id="meter-need" style="left:93.7%"></div></div>
+            <div class="meter-labels"><span id="meter-pct">Loading progress…</span><span id="meter-target">Club target: 380</span></div>
+          </div>
+          <div class="tiles">
+            <div class="tile"><b id="t-days">–</b><span id="t-days-label">days until the tournament</span></div>
+            <div class="tile"><b id="t-pace">–</b><span id="t-pace-label">compared with our pace</span></div>
+            <div class="tile" id="tile-judges" hidden><b id="t-judges"></b><span>judges signed up</span></div>
+          </div>
+          <p class="note" id="updated"></p>
+          <h3 id="h-facts">What it takes</h3>
+          <ul class="facts" aria-labelledby="h-facts">
+            <li>No experience needed</li>
+            <li>Training provided</li>
+            <li>About 3 hours per round</li>
+          </ul>
+          <a class="link" href="https://ncfca.org/judge/" target="_blank" rel="noopener">More about judging at ncfca.org</a>
+          <a class="btn btn-primary" id="signup" href="https://myplace.ncfca.org/set-judge-tournament/8a24785a-bcc8-46d5-bbc3-20280e5df119" target="_blank" rel="noopener">Sign up to judge</a>
+          <a class="btn btn-secondary" href="https://ncfca.org/judge/judge-registration/" target="_blank" rel="noopener">How judge sign-up works</a>
+          <a class="btn btn-secondary" href="https://www.youtube.com/watch?v=ocRlhRJk9i0" target="_blank" rel="noopener">Watch the 2-minute preview</a>
+          <p class="note">Questions? <span class="contact" id="contact">MoorheadJudges@ncfca.org</span></p>
+        </section>
+
+        <section class="card" id="chart-card" aria-labelledby="h-chart" hidden>
+          <h3 id="h-chart">Slots filled over time</h3>
+          <ul class="legend">
+            <li><span class="key key-area"></span>Slots filled</li>
+            <li><span class="key key-pace"></span><span id="pace-key">Pace to reach 356 by Jan 28</span></li>
+            <li><span class="key key-dot"></span>Milestone</li>
+          </ul>
+          <div class="chart-wrap"><div id="chart"></div><div class="tip" id="tip" hidden></div></div>
+          <details>
+            <summary>Show the numbers</summary>
+            <table><thead><tr><th>Date</th><th>Slots filled</th><th>Pace</th></tr></thead><tbody id="chart-table"></tbody></table>
+          </details>
+        </section>
+
+        <section class="card" id="milestones-card" aria-labelledby="h-milestones" hidden>
+          <h3 id="h-milestones">Milestones</h3>
+          <ul class="milestones" id="milestones"></ul>
+        </section>
+
+        <section class="card">
+          <p class="note">Students and parents in the club:</p>
+          <button type="button" class="btn btn-secondary" id="go-signin">Recruiter sign-in</button>
+        </section>
+      </div>
 
       <!-- Step 1: email -->
       <section class="card" id="view-email" aria-labelledby="h-email" hidden>
@@ -131,6 +215,18 @@
         <p id="recruiting-as" class="note"></p>
         <p>Your recruiting hub opens soon. You'll log invites, see your goals, and find scripts here.</p>
         <p class="msg" id="msg-welcome" role="status" aria-live="polite"></p>
+        <form id="form-snapshot" class="admin" novalidate hidden>
+          <h3>Today's slot count</h3>
+          <p class="note">Copy the numbers from the NCFCA judge sign-up page. Saving a date again replaces it.</p>
+          <label for="snap-date">Date</label>
+          <input id="snap-date" type="date" required>
+          <label for="snap-slots">Slots filled</label>
+          <input id="snap-slots" type="text" inputmode="numeric" autocomplete="off" required>
+          <label for="snap-judges">Judges signed up (optional)</label>
+          <input id="snap-judges" type="text" inputmode="numeric" autocomplete="off">
+          <p class="msg" id="msg-snapshot" role="status" aria-live="polite"></p>
+          <button type="submit" class="btn btn-primary">Save count</button>
+        </form>
         <div class="links">
           <button type="button" class="link" id="change-person" hidden>Change who's recruiting</button>
           <button type="button" class="link" id="sign-out">Sign out</button>
@@ -146,6 +242,7 @@
 
     var TOKEN_KEY = 'macc.token';
     var ACTOR_KEY = 'macc.actor';
+    var STATS_KEY = 'macc.stats';
     var VIEWS = ['public', 'email', 'code', 'picker', 'welcome'];
     var state = { email: '', me: null, actors: [], seq: 0 };
     var pending = {}; // screen name -> number of the call that disabled its buttons
@@ -180,6 +277,7 @@
       VIEWS.forEach(function (v) { $('view-' + v).hidden = v !== name; });
       var heading = $('view-' + name).querySelector('h2');
       if (heading) heading.focus();
+      if (name === 'public' && lastStats) drawChart(lastStats); // it may have been drawn while hidden
       if (!push) return;
       var replace = push === 'replace';
       if (hasHistoryApi()) google.script.history[replace ? 'replace' : 'push']({ view: name }, null, name);
@@ -261,7 +359,9 @@
       while (list.firstChild) list.removeChild(list.firstChild);
       $('h-welcome').textContent = 'Welcome';
       $('recruiting-as').textContent = '';
-      ['msg-email', 'msg-code', 'msg-welcome'].forEach(function (id) { say(id, ''); });
+      $('form-snapshot').hidden = true;
+      ['snap-date', 'snap-slots', 'snap-judges'].forEach(function (id) { $(id).value = ''; });
+      ['msg-email', 'msg-code', 'msg-welcome', 'msg-snapshot'].forEach(function (id) { say(id, ''); });
     }
 
     function fullName(p) {
@@ -320,6 +420,11 @@
       $('recruiting-as').textContent = actor ? 'Recruiting as: ' + fullName(actor) : '';
       $('change-person').hidden = state.actors.length <= 1;
       say('msg-welcome', '');
+      var admin = state.me.role === 'admin';
+      $('form-snapshot').hidden = !admin;
+      if (admin && !$('snap-date').value) $('snap-date').value = todayCentral();
+      if (admin) $('snap-date').max = todayCentral();
+      if (admin && lastStats) $('snap-date').min = lastStats.chart.start;
       show('welcome', push);
     }
 
@@ -398,6 +503,304 @@
       forget();
       show('public', true);
     });
+
+    // ---- Public progress (numbers come from publicStats: totals and dates only) ----
+    var lastStats = null;
+    var DAY = 86400000;
+
+    function utc(iso) { return Date.parse(iso + 'T00:00:00Z'); }
+    function dayIndex(from, to) { return Math.round((utc(to) - utc(from)) / DAY); }
+    function addDays(iso, n) { return new Date(utc(iso) + n * DAY).toISOString().slice(0, 10); }
+    function fmtDate(iso) { return new Date(utc(iso)).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }); }
+    function num(n) { return Number(n).toLocaleString('en-US'); }
+    function todayCentral() {
+      try {
+        return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Chicago', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+      } catch (e) { return new Date().toISOString().slice(0, 10); }
+    }
+
+    // Pace line value on a date: straight segments between the pace points.
+    function paceAt(s, date) {
+      var p = s.chart.pace;
+      if (!p.length) return null;
+      if (date <= p[0].date) return 0;
+      for (var i = 1; i < p.length; i++) {
+        if (date <= p[i].date) {
+          var span = dayIndex(p[i - 1].date, p[i].date);
+          return p[i - 1].slots + (p[i].slots - p[i - 1].slots) * dayIndex(p[i - 1].date, date) / span;
+        }
+      }
+      return p[p.length - 1].slots;
+    }
+
+    // Latest count on or before a date (null before the first count or after the last update).
+    function slotsAt(s, date) {
+      if (!s.updated || date > s.updated) return null;
+      var v = null;
+      s.chart.points.forEach(function (pt) { if (pt.date <= date) v = pt.slots; });
+      return v;
+    }
+
+    function text(tag, value, cls) {
+      var el = document.createElement(tag);
+      el.textContent = value;
+      if (cls) el.className = cls;
+      return el;
+    }
+
+    // Numbers from the server or this device's saved copy; anything not shaped like publicStats is refused.
+    function validStats(s) {
+      var isDate = function (d) { return typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d); };
+      return Boolean(s && s.ok && typeof s.slots === 'number' && s.need > 0 && s.target > 0 && s.chart &&
+        isDate(s.today) && isDate(s.chart.start) && isDate(s.chart.end) &&
+        Array.isArray(s.chart.points) && Array.isArray(s.chart.pace) && Array.isArray(s.milestones));
+    }
+
+    function renderStats(s) {
+      if (!validStats(s)) return false;
+      var max = Math.max(s.target, s.need, s.slots);
+      $('slots-now').textContent = num(s.slots);
+      $('slots-need').textContent = num(s.need);
+      $('meter-fill').style.width = (100 * s.slots / max) + '%';
+      $('meter-need').style.left = 'calc(' + (100 * s.need / max) + '% - 1px)';
+      $('meter').setAttribute('aria-label', num(s.slots) + ' of ' + num(s.need) + ' judge slots filled. Club target ' + num(s.target) + '.');
+      $('meter-pct').textContent = Math.floor(100 * s.slots / s.need) + '% of the slots we need';
+      $('meter-target').textContent = 'Club target: ' + num(s.target);
+      $('updated').textContent = s.updated ? 'Updated ' + fmtDate(s.updated) + '.' : 'First count coming soon.';
+      if (s.phase === 'before') {
+        $('t-days').textContent = num(s.daysLeft);
+        $('t-days-label').textContent = s.daysLeft === 1 ? 'day until the tournament' : 'days until the tournament';
+      } else {
+        $('t-days').textContent = s.phase === 'during' ? 'Now' : 'Done';
+        $('t-days-label').textContent = s.phase === 'during' ? 'the tournament is this week' : 'the tournament is over';
+      }
+      if (!s.updated || s.pace === null) {
+        $('t-pace').textContent = '–';
+        $('t-pace-label').textContent = 'pace starts with the first count';
+      } else {
+        var diff = s.slots - s.pace;
+        $('t-pace').textContent = (diff >= 0 ? '▲ ' : '▼ ') + num(Math.abs(diff));
+        $('t-pace-label').textContent = diff >= 0 ? 'slots ahead of pace' : 'slots behind pace';
+      }
+      $('tile-judges').hidden = s.judges === null;
+      if (s.judges !== null) $('t-judges').textContent = num(s.judges);
+      if (/^https:\/\//.test(s.signupUrl || '')) $('signup').href = s.signupUrl;
+      if (s.contactEmail) $('contact').textContent = s.contactEmail;
+      $('pace-key').textContent = 'Pace to reach ' + num(s.need) + ' by ' + fmtDate(s.chart.end);
+
+      var list = $('milestones');
+      while (list.firstChild) list.removeChild(list.firstChild);
+      var STATUS = { met: '✓ Met', upcoming: '○ Coming up', missed: '✕ Missed' };
+      s.milestones.forEach(function (m) {
+        var li = document.createElement('li');
+        var name = text('span', m.label || Math.round(m.pct * 100) + '% of slots');
+        name.appendChild(text('small', num(m.slots) + ' slots by ' + fmtDate(m.date)));
+        li.appendChild(name);
+        li.appendChild(text('span', STATUS[m.status] || '', 'status st-' + m.status));
+        list.appendChild(li);
+      });
+      $('milestones-card').hidden = s.milestones.length === 0;
+
+      var rows = $('chart-table');
+      while (rows.firstChild) rows.removeChild(rows.firstChild);
+      if (!s.chart.points.length) {
+        var tr0 = document.createElement('tr');
+        var td0 = text('td', 'No counts yet.');
+        td0.colSpan = 3;
+        tr0.appendChild(td0);
+        rows.appendChild(tr0);
+      }
+      s.chart.points.forEach(function (pt) {
+        var tr = document.createElement('tr');
+        tr.appendChild(text('td', fmtDate(pt.date)));
+        tr.appendChild(text('td', num(pt.slots)));
+        tr.appendChild(text('td', num(Math.round(paceAt(s, pt.date)))));
+        rows.appendChild(tr);
+      });
+      drawChart(s);
+      $('snap-date').min = s.chart.start; // also when the numbers arrive after the admin screen opened
+      lastStats = s;
+      return true;
+    }
+
+    function svg(name, attrs, parent) {
+      var el = document.createElementNS('http://www.w3.org/2000/svg', name);
+      Object.keys(attrs).forEach(function (k) { el.setAttribute(k, attrs[k]); });
+      if (parent) parent.appendChild(el);
+      return el;
+    }
+
+    function svgText(parent, x, y, value, anchor, cls) {
+      var t = svg('text', { x: x, y: y, 'text-anchor': anchor || 'start' }, parent);
+      if (cls) t.setAttribute('class', cls);
+      t.textContent = value;
+      return t;
+    }
+
+    // Burn-up chart: filled area for slots filled, dashed pace line through the milestones, lines at the need and
+    // the target, a "Today" marker, and a crosshair readout (pointer, or arrow keys when focused).
+    function drawChart(s) {
+      var box = $('chart');
+      while (box.firstChild) box.removeChild(box.firstChild);
+      $('tip').hidden = true;
+      var c = s.chart;
+      var total = dayIndex(c.start, c.end);
+      $('chart-card').hidden = !(total > 0);
+      if (!(total > 0)) return;
+      var W = Math.max(280, box.clientWidth || 600);
+      var H = 250, L = 38, R = 14, T = 30, B = 26;
+      var peak = c.points.reduce(function (m, p) { return Math.max(m, p.slots); }, Math.max(s.target, s.need, s.slots));
+      var yMax = Math.ceil(peak * 1.05 / 50) * 50; // room for an earlier count higher than today's
+      var step = yMax <= 600 ? 100 : Math.ceil(yMax / 500) * 100;
+      var x = function (d) { return L + (W - L - R) * dayIndex(c.start, d) / total; };
+      var y = function (v) { return T + (H - T - B) * (1 - v / yMax); };
+      var summary = 'Chart of judge slots filled over time. ' + (s.updated ? num(s.slots) + ' filled as of ' + fmtDate(s.updated) + '. ' : 'No counts yet. ') +
+        'Pace line rises to ' + num(s.need) + ' by ' + fmtDate(c.end) + '. The table below has the numbers.';
+      var root = svg('svg', { width: W, height: H, viewBox: '0 0 ' + W + ' ' + H, role: 'img', 'aria-label': summary, tabindex: '0' }, box);
+
+      for (var v = 0; v <= yMax; v += step) {
+        svg('line', { x1: L, x2: W - R, y1: y(v), y2: y(v), 'class': 'c-grid' }, root);
+        svgText(root, L - 6, y(v) + 4, num(v), 'end');
+      }
+      var d = c.start.slice(0, 8) + '01';
+      if (d < c.start) d = addDays(d.slice(0, 8) + '28', 4).slice(0, 8) + '01';
+      for (; d <= c.end; d = addDays(d.slice(0, 8) + '28', 4).slice(0, 8) + '01') {
+        svgText(root, x(d), H - 8, new Date(utc(d)).toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' }), 'middle');
+      }
+      svg('line', { x1: L, x2: W - R, y1: y(s.target), y2: y(s.target), 'class': 'c-ref' }, root);
+      svgText(root, W - R, y(s.target) - 5, num(s.target) + ' target', 'end');
+      svg('line', { x1: L, x2: W - R, y1: y(s.need), y2: y(s.need), 'class': 'c-ref' }, root);
+      svgText(root, L + 6, y(s.need) + 15, num(s.need) + ' needed');
+
+      svg('polyline', { points: c.pace.map(function (p) { return x(p.date) + ',' + y(p.slots); }).join(' '), 'class': 'c-pace' }, root);
+      s.milestones.forEach(function (m) {
+        svg('circle', { cx: x(m.date), cy: y(m.slots), r: 4, 'class': 'c-mdot' }, root);
+      });
+
+      var pts = c.points;
+      if (pts.length) {
+        var line = pts.map(function (p) { return x(p.date) + ',' + y(p.slots); });
+        svg('path', { d: 'M' + x(pts[0].date) + ',' + y(0) + ' L' + line.join(' L') + ' L' + x(pts[pts.length - 1].date) + ',' + y(0) + ' Z', 'class': 'c-area' }, root);
+        svg('polyline', { points: line.join(' '), 'class': 'c-line' }, root);
+        var lastPt = pts[pts.length - 1];
+        svg('circle', { cx: x(lastPt.date), cy: y(lastPt.slots), r: 4, 'class': 'c-dot' }, root);
+        svgText(root, x(lastPt.date), y(lastPt.slots) - 9, num(lastPt.slots), 'middle', 'c-strong');
+      }
+      if (s.today >= c.start && s.today <= c.end) {
+        svg('line', { x1: x(s.today), x2: x(s.today), y1: T - 12, y2: H - B, 'class': 'c-today' }, root);
+        svgText(root, x(s.today), T - 16, 'Today', 'middle');
+      }
+
+      // Crosshair readout. Values also appear in the table, so the tooltip never hides anything.
+      var cross = svg('line', { y1: T, y2: H - B, 'class': 'c-cross', visibility: 'hidden' }, root);
+      var hit = svg('rect', { x: L, y: T, width: W - L, height: H - T - B, fill: 'transparent' }, root); // reaches the edge
+      var focusDay = Math.max(0, Math.min(total, dayIndex(c.start, s.today)));
+      function showDay(i) {
+        focusDay = Math.max(0, Math.min(total, i));
+        var date = addDays(c.start, focusDay);
+        var px = x(date);
+        cross.setAttribute('x1', px);
+        cross.setAttribute('x2', px);
+        cross.setAttribute('visibility', 'visible');
+        var tip = $('tip');
+        while (tip.firstChild) tip.removeChild(tip.firstChild);
+        tip.appendChild(text('b', fmtDate(date)));
+        var have = slotsAt(s, date);
+        if (have !== null) {
+          var r1 = text('div', ' ' + num(have) + ' slots filled');
+          r1.insertBefore(text('span', '', 'tk'), r1.firstChild);
+          tip.appendChild(r1);
+        }
+        var r2 = text('div', ' ' + num(Math.round(paceAt(s, date))) + ' pace');
+        r2.insertBefore(text('span', '', 'tk tk-pace'), r2.firstChild);
+        tip.appendChild(r2);
+        s.milestones.forEach(function (m) {
+          if (m.date === date) tip.appendChild(text('div', 'Milestone: ' + num(m.slots) + ' slots (' + Math.round(m.pct * 100) + '%)'));
+        });
+        tip.hidden = false;
+        // The SVG can be drawn wider than it shows on small screens, so convert chart units to screen pixels.
+        var shown = root.getBoundingClientRect().width || W;
+        var cssX = px * shown / W;
+        var left = cssX + 12;
+        if (left + tip.offsetWidth > shown) left = cssX - 12 - tip.offsetWidth;
+        tip.style.left = Math.max(0, left) + 'px';
+      }
+      function dayAt(e) {
+        var rect = root.getBoundingClientRect();
+        var vx = (e.clientX - rect.left) * W / (rect.width || W);
+        return Math.round((vx - L) / (W - L - R) * total);
+      }
+      // Mouse: follows the pointer. Touch: a tap or drag shows the readout, which stays until a tap elsewhere.
+      hit.addEventListener('pointermove', function (e) { showDay(dayAt(e)); });
+      hit.addEventListener('pointerdown', function (e) { showDay(dayAt(e)); });
+      hit.addEventListener('pointerleave', function (e) { if (e.pointerType === 'mouse') hideReadout(); });
+      var hide = hideReadout;
+      root.addEventListener('focus', function () { showDay(focusDay); });
+      root.addEventListener('blur', hide);
+      root.addEventListener('keydown', function (e) {
+        var by = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+        if (!by) return;
+        e.preventDefault();
+        showDay(focusDay + by * (e.shiftKey ? 7 : 1));
+      });
+    }
+
+    function hideReadout() {
+      var cross = document.querySelector('#chart .c-cross');
+      if (cross) cross.setAttribute('visibility', 'hidden');
+      $('tip').hidden = true;
+    }
+    document.addEventListener('pointerdown', function (e) { if (!$('chart').contains(e.target)) hideReadout(); });
+
+    var resizeTimer = null;
+    window.addEventListener('resize', function () {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(function () { if (lastStats) drawChart(lastStats); }, 150);
+    });
+
+    // Paints the last numbers this device saw right away, then asks the server for fresh ones.
+    function loadStats() {
+      // A saved copy that can't be shown (older format, damaged) is thrown away.
+      try {
+        var saved = JSON.parse(store.get(STATS_KEY) || 'null');
+        if (saved && !renderStats(saved)) store.del(STATS_KEY);
+      } catch (e) { store.del(STATS_KEY); }
+      var unavailable = function () { if (!lastStats) $('meter-pct').textContent = 'Progress is unavailable right now.'; };
+      google.script.run
+        .withSuccessHandler(function (r) {
+          if (r && r.ok && renderStats(r)) store.set(STATS_KEY, JSON.stringify(r)); else unavailable();
+        })
+        .withFailureHandler(unavailable)
+        .publicStats();
+    }
+
+    // Admin: the day's slot count. The server checks the admin role and the numbers again.
+    $('form-snapshot').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var date = $('snap-date').value;
+      var slots = $('snap-slots').value.trim();
+      var judges = $('snap-judges').value.trim();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { say('msg-snapshot', 'Pick a date.', 'error'); $('snap-date').focus(); return; }
+      if (!/^\d+$/.test(slots)) { say('msg-snapshot', 'Slots filled must be a whole number, 0 or more.', 'error'); $('snap-slots').focus(); return; }
+      if (judges && !/^\d+$/.test(judges)) { say('msg-snapshot', 'Judges must be a whole number, or left blank.', 'error'); $('snap-judges').focus(); return; }
+      call('welcome', 'saveSnapshot', [store.get(TOKEN_KEY), { date: date, slots: slots, judges: judges }], function (r) {
+        if (r.signedIn === false) {
+          forget();
+          show('email', true);
+          say('msg-email', 'Your sign-in ended. Please sign in again.', 'error');
+          return;
+        }
+        if (!r.ok) { say('msg-snapshot', r.message || 'That didn’t save. Please try again.', 'error'); return; }
+        renderStats(r.stats);
+        store.set(STATS_KEY, JSON.stringify(r.stats));
+        say('msg-snapshot', 'Saved. The public page now shows ' + num(r.stats.slots) + ' of ' + num(r.stats.need) + ' slots filled.', 'ok');
+      });
+    });
+    ['snap-date', 'snap-slots', 'snap-judges'].forEach(function (id) {
+      $(id).addEventListener('input', function () { say('msg-snapshot', ''); });
+    });
+
+    loadStats();
 
     // On load: if this device is signed in, check the session is still good. Forget it only when the server
     // says it has ended, not after a dropped connection.
