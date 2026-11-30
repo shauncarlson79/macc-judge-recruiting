@@ -66,12 +66,12 @@ jobs:
         startsWith(github.event.comment.body, '@gemini-cli /review') &&
         contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)) ||
       github.event_name == 'workflow_dispatch'
-    # One review per PR at a time; a newer push or /review replaces a running one. Concurrency is set on the
-    # job, not the workflow, so it only applies once the `if:` above passes: skipped events (ordinary
-    # comments, draft pushes, /review from people outside the repo) never cancel a review in progress.
+    # One review per PR at a time. A running review always finishes (so a push can't cancel it before its
+    # skip check runs); a newer push or /review waits, and GitHub keeps only the latest waiting run. Concurrency
+    # is set on the job, so skipped events (ordinary comments, draft pushes, outside /review) never queue.
     concurrency:
       group: gemini-review-${{ github.event.pull_request.number || github.event.issue.number || inputs.pr_number }}
-      cancel-in-progress: true
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -108,7 +108,8 @@ jobs:
           reviews="$(gh api --paginate "repos/${REPO}/pulls/${PR_NUMBER}/reviews" \
             --jq '.[] | select(.user.login == "github-actions[bot]" and .state == "COMMENTED") | select((.body // "") | startswith("Gemini adversarial review")) | (.body | split("\n")[0])' || true)"
           total="$(printf '%s\n' "${reviews}" | grep -c . || true)"
-          followups="$(printf '%s\n' "${reviews}" | grep -c -- ' - follow-up' || true)"
+          # Counted from the reviews themselves, not from wording in Gemini's text, so the cap can't be dodged.
+          followups=0; [ "${total}" -gt 0 ] && followups=$((total - 1))
           follow_up=false; [ "${total}" -gt 0 ] && follow_up=true
           # A push to a ready PR re-reviews automatically, up to 3 follow-ups (Owner request, Nov 30 2026).
           # Skipped before the first review, and once 3 follow-ups exist (the step after this posts a note).
@@ -136,10 +137,13 @@ jobs:
             if [ -n "${since}" ] && [ "${since}" = "${head_sha}" ]; then
               inc=empty
             elif [ -n "${since}" ] && [ -n "${base_ref}" ] && \
-               gh api "repos/${REPO}/compare/${base_ref}...${since}" --jq '[.files[] | {f: .filename, p: (.patch // "")}]' > .gemini/old.json 2>/dev/null && \
-               gh api "repos/${REPO}/compare/${base_ref}...${head_sha}" --jq '[.files[] | {f: .filename, p: (.patch // "")}]' > .gemini/new.json 2>/dev/null && \
+               gh api "repos/${REPO}/compare/${base_ref}...${since}" --jq '[.files[] | {f: .filename, p: (.patch // ""), s: (.sha // ""), st: (.status // "")}]' > .gemini/old.json 2>/dev/null && \
+               gh api "repos/${REPO}/compare/${base_ref}...${head_sha}" --jq '[.files[] | {f: .filename, p: (.patch // ""), s: (.sha // ""), st: (.status // "")}]' > .gemini/new.json 2>/dev/null && \
                jq -r --slurpfile old .gemini/old.json \
-                 '($old[0] | map({(.f): .p}) | add // {}) as $o | .[] | select($o[.f] != .p) | "diff --git a/\(.f) b/\(.f)\n--- a/\(.f)\n+++ b/\(.f)\n\(.p)"' \
+                 '($old[0] | map({(.f): .}) | add // {}) as $o | (map({(.f): .}) | add // {}) as $n |
+                  (.[] | select(($o[.f].p // null) != .p or ($o[.f].s // null) != .s) |
+                    "diff --git a/\(.f) b/\(.f)\n--- a/\(.f)\n+++ b/\(.f)\n\(if .p == "" then "(GitHub shows no patch for this file; it changed, status \(.st))" else .p end)"),
+                  ($old[0][] | select($n[.f] == null) | "diff --git a/\(.f) b/\(.f)\n(No longer changed by this PR: deleted or reverted since the last review.)")' \
                  .gemini/new.json > .gemini/incremental.diff 2>/dev/null; then
               if [ ! -s .gemini/incremental.diff ]; then inc=empty
               elif [ "$(wc -c < .gemini/incremental.diff)" -le 200000 ]; then inc=ok
@@ -166,7 +170,10 @@ jobs:
           PR_NUMBER: ${{ steps.ctx.outputs.pr }}
         run: |
           marker='<!-- gemini-auto-rereview-cap -->'
-          if ! gh api --paginate "repos/${REPO}/issues/${PR_NUMBER}/comments" --jq '.[].body' | grep -qF -- "${marker}"; then
+          # Only the bot's own comments count; if GitHub can't be read, skip rather than risk a duplicate.
+          comments="$(gh api --paginate "repos/${REPO}/issues/${PR_NUMBER}/comments" \
+            --jq '.[] | select(.user.login == "github-actions[bot]") | .body // ""')" || exit 0
+          if [[ "${comments}" != *"${marker}"* ]]; then
             gh api -X POST "repos/${REPO}/issues/${PR_NUMBER}/comments" -f body="Gemini has done 3 automatic re-reviews on this PR, so new pushes no longer start one. Comment \`@gemini-cli /review\` to run another.
 
           ${marker}" > /dev/null || true
