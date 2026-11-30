@@ -103,6 +103,13 @@ confirm and save anyway. It writes one Invites row (one ask) and one Contacts ro
 follow-ups never add asks, and an invite credited to someone else reads as not found. Contact details are returned only
 to people allowed to act for that student and never go in the AuditLog.
 
+The "Log an invite" screens (from the welcome screen) ask one question per step: who (first and last name; email and
+phone optional), how you know them and the judge type, how you asked plus the date and where it stands (Asked by
+default), then a check-and-save screen with "credit this invite to" (shown only to people who can act for others) and an
+optional note. Choices are native radio buttons styled as large chips. Answers are kept when going back (in-app or the
+phone's back button), and "Log another" keeps the method and date. A duplicate shows the warning with "Log it anyway" or
+"Don't log it". In `npm run dev`, Grace Hopper is already invited, to try the warning.
+
 ## 5. Speed
 
 Apps Script calls take about half a second to a second, so the app:
