@@ -8,8 +8,23 @@
  *   - freezes the header row and formats the columns as plain text,
  *   - fills starter values only into tabs that have no data rows yet.
  * Returns counts only; it never returns or logs sheet data.
+ *
+ * Apps Script lets a browser call any top-level function whose name doesn't end in "_", so setup() refuses to run
+ * unless the Owner has just added the one-time ALLOW_SETUP = yes Script Property. It deletes the flag when done.
  */
 function setup() {
+  var props = PropertiesService.getScriptProperties();
+  if (props.getProperty('ALLOW_SETUP') !== 'yes') {
+    throw new Error('setup() is locked. In Project Settings > Script Properties, add ALLOW_SETUP = yes, then run setup again.');
+  }
+  try {
+    return runSetup_();
+  } finally {
+    props.deleteProperty('ALLOW_SETUP');
+  }
+}
+
+function runSetup_() {
   return Db.withLock(function () {
     var ss = Db.open();
     var summary = { tabsCreated: [], columnsAdded: [], tabsSeeded: [], tabsChecked: 0 };
@@ -32,15 +47,17 @@ function ensureTable_(ss, name, headers) {
     sh = ss.insertSheet(name);
     created = true;
   }
-  var existing = Db.headersOf(sh).filter(function (h) { return h !== ''; });
+  var raw = Db.headersOf(sh);
+  var existing = raw.filter(function (h) { return h !== ''; });
   var added = [];
   if (existing.length === 0) {
     sh.getRange(1, 1, 1, headers.length).setValues([headers]);
     if (!created) added = headers.slice();
   } else {
+    var nextCol = raw.length + 1; // after every used column, including blank-headed ones, so nothing is overwritten
     headers.forEach(function (h) {
       if (existing.indexOf(h) < 0) {
-        sh.getRange(1, existing.length + added.length + 1).setValue(h);
+        sh.getRange(1, nextCol++).setValue(h);
         added.push(h);
       }
     });

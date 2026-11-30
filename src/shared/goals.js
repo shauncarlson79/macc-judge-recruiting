@@ -144,7 +144,7 @@ var Goals = (function () {
 
   /** Today's date in the tournament time zone as 'YYYY-MM-DD'. */
   function todayIn(timeZone, now) {
-    var when = now instanceof Date ? now : new Date();
+    var when = Object.prototype.toString.call(now) === '[object Date]' ? now : new Date(); // works across realms
     var parts = new Intl.DateTimeFormat('en-CA', {
       timeZone: timeZone || DEFAULT_TZ, year: 'numeric', month: '2-digit', day: '2-digit'
     }).formatToParts(when);

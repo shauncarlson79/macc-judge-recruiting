@@ -79,10 +79,49 @@ var Schema = (function () {
     OrgCategories: lookup('oc', ['Education', 'Clubs and organizations', 'Church and ministry', 'Government and media', 'Business', 'Financial'])
   };
 
-  var NUMBER_KEYS = ['slot_need', 'slot_target', 'avg_slots_per_judge', 'ask_multiplier',
-    'judges_per_student_override', 'asks_per_student_override', 'session_days'];
-  var OPTIONAL_NUMBERS = ['avg_slots_per_judge', 'judges_per_student_override', 'asks_per_student_override'];
+  // Rules per numeric setting, matching what Goals and sign-in require. Optional ones may be blank (null).
+  var NUMBER_RULES = {
+    slot_need: { integer: true, min: 1 },
+    slot_target: { integer: true, min: 1 },
+    avg_slots_per_judge: { optional: true, positive: true },
+    ask_multiplier: { positive: true },
+    judges_per_student_override: { optional: true, integer: true, min: 0 },
+    asks_per_student_override: { optional: true, integer: true, min: 0 },
+    session_days: { integer: true, min: 1, max: 365 }
+  };
   var DATE_KEYS = ['tournament_start', 'tournament_end', 'recruiting_start'];
+
+  function numberOk(n, rule) {
+    if (!isFinite(n)) return false;
+    if (rule.integer && Math.floor(n) !== n) return false;
+    if (rule.positive && !(n > 0)) return false;
+    if (rule.min !== undefined && n < rule.min) return false;
+    if (rule.max !== undefined && n > rule.max) return false;
+    return true;
+  }
+
+  function realDate(v) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+    var p = v.split('-').map(Number);
+    var d = new Date(Date.UTC(p[0], p[1] - 1, p[2]));
+    return d.getUTCFullYear() === p[0] && d.getUTCMonth() === p[1] - 1 && d.getUTCDate() === p[2];
+  }
+
+  function validTimeZone(v) {
+    try {
+      new Intl.DateTimeFormat('en-US', { timeZone: v });
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  // Text settings that are shown publicly or used in links get a format check.
+  var TEXT_RULES = {
+    judge_signup_url: function (v) { return /^https:\/\/[^\s"'<>]+$/.test(v); },
+    contact_email: function (v) { return /^[^@\s"'<>]+@[^@\s"'<>]+\.[^@\s"'<>]+$/.test(v); },
+    timezone: validTimeZone
+  };
 
   /**
    * Turns Config rows into typed settings. Unknown keys are ignored; a bad or missing value falls back to the
@@ -98,18 +137,22 @@ var Schema = (function () {
       var key = d[0];
       var fallback = d[1];
       var v = Object.prototype.hasOwnProperty.call(raw, key) ? raw[key] : fallback;
-      if (NUMBER_KEYS.indexOf(key) >= 0) {
-        if (v === '' && OPTIONAL_NUMBERS.indexOf(key) >= 0) { values[key] = null; return; }
+      var rule = NUMBER_RULES[key];
+      if (rule) {
+        if (v === '' && rule.optional) { values[key] = null; return; }
         var n = Number(v);
-        if (v === '' || !isFinite(n) || n < 0) {
+        if (v !== '' && numberOk(n, rule)) {
+          values[key] = n;
+        } else {
           problems.push(key);
           values[key] = fallback === '' ? null : Number(fallback);
-        } else {
-          values[key] = n;
         }
       } else if (DATE_KEYS.indexOf(key) >= 0) {
-        if (/^\d{4}-\d{2}-\d{2}$/.test(v)) values[key] = v;
+        if (realDate(v)) values[key] = v;
         else { problems.push(key); values[key] = fallback; }
+      } else if (TEXT_RULES[key]) {
+        if (v !== '' && TEXT_RULES[key](v)) values[key] = v;
+        else { if (v !== '') problems.push(key); values[key] = fallback; }
       } else {
         values[key] = v === '' ? fallback : v;
       }

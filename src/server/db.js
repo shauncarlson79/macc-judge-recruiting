@@ -11,6 +11,7 @@ var Db = (function () {
   'use strict';
 
   var LOCK_WAIT_MS = 10000;
+  var lockDepth = 0; // nested withLock calls share one lock
   var CONFIG_CACHE_KEY = 'config:v1';
   var CONFIG_CACHE_SECONDS = 300;
 
@@ -32,23 +33,51 @@ var Db = (function () {
     return sh.getRange(1, 1, 1, cols).getValues()[0].map(function (h) { return String(h).trim(); });
   }
 
-  /** Converts a value to the text stored in a cell. Leading = + - @ get an apostrophe so they stay text. */
+  function isDate(v) {
+    return Object.prototype.toString.call(v) === '[object Date]';
+  }
+
+  /**
+   * Converts a value to the text stored in a cell. Text starting with = + - @ or ' gets one leading apostrophe,
+   * so the sheet never treats it as a formula. fromCell() removes exactly one, so values round-trip.
+   */
   function toCell(value) {
     if (value === null || value === undefined) return '';
     if (value === true) return 'TRUE';
     if (value === false) return 'FALSE';
-    if (value instanceof Date) return value.toISOString();
+    if (isDate(value)) return value.toISOString();
     var s = String(value);
-    return /^[=+\-@]/.test(s) ? "'" + s : s;
+    return /^[=+\-@']/.test(s) ? "'" + s : s;
   }
 
+  /** Converts a cell back to the app's text form, including values someone pasted into the sheet by hand. */
+  function fromCell(value) {
+    if (value === true) return 'TRUE';
+    if (value === false) return 'FALSE';
+    if (isDate(value)) return Goals.todayIn(Goals.DEFAULT_TZ, value); // a pasted date: YYYY-MM-DD in Moorhead time
+    var s = value === null || value === undefined ? '' : String(value);
+    return s.charAt(0) === "'" ? s.slice(1) : s;
+  }
+
+  /**
+   * Runs fn while holding the script lock. Pending sheet writes are flushed before the lock is released, so the
+   * next person to get the lock sees them. Nested calls reuse the outer lock.
+   */
   function withLock(fn) {
+    if (lockDepth > 0) {
+      lockDepth++;
+      try { return fn(); } finally { lockDepth--; }
+    }
     var lock = LockService.getScriptLock();
     lock.waitLock(LOCK_WAIT_MS);
+    lockDepth = 1;
     try {
       return fn();
     } finally {
-      lock.releaseLock();
+      try { SpreadsheetApp.flush(); } finally {
+        lockDepth = 0;
+        lock.releaseLock();
+      }
     }
   }
 
@@ -59,10 +88,10 @@ var Db = (function () {
     var rows = sh.getLastRow() - 1;
     if (rows <= 0 || headers.length === 0) return [];
     return sh.getRange(2, 1, rows, headers.length).getValues()
-      .filter(function (row) { return row.some(function (c) { return String(c) !== ''; }); })
+      .filter(function (row) { return row.some(function (c) { return fromCell(c) !== ''; }); })
       .map(function (row) {
         var obj = {};
-        headers.forEach(function (h, i) { if (h) obj[h] = String(row[i]); });
+        headers.forEach(function (h, i) { if (h) obj[h] = fromCell(row[i]); });
         return obj;
       });
   }
@@ -72,6 +101,7 @@ var Db = (function () {
     return withLock(function () {
       var sh = sheet(name);
       var headers = headersOf(sh);
+      if (headers.length === 0) throw new Error('The "' + name + '" tab has no header row. Run setup() from the Apps Script editor.');
       var row = headers.map(function (h) { return toCell(obj[h]); });
       var range = sh.getRange(sh.getLastRow() + 1, 1, 1, headers.length);
       range.setNumberFormat('@');
@@ -82,6 +112,7 @@ var Db = (function () {
 
   /** Updates the first row whose keyField equals keyValue. Returns false if no row matched. */
   function update(name, keyField, keyValue, patch) {
+    if (keyValue === null || keyValue === undefined || String(keyValue) === '') return false; // never match blank rows
     return withLock(function () {
       var sh = sheet(name);
       var headers = headersOf(sh);
@@ -91,10 +122,10 @@ var Db = (function () {
       if (rows <= 0) return false;
       var keys = sh.getRange(2, keyCol + 1, rows, 1).getValues();
       for (var i = 0; i < keys.length; i++) {
-        if (String(keys[i][0]) === String(keyValue)) {
+        if (fromCell(keys[i][0]) === String(keyValue)) {
           Object.keys(patch).forEach(function (k) {
             var c = headers.indexOf(k);
-            if (c >= 0 && k !== keyField) sh.getRange(i + 2, c + 1).setValue(toCell(patch[k]));
+            if (c >= 0 && k !== keyField) sh.getRange(i + 2, c + 1).setNumberFormat('@').setValue(toCell(patch[k]));
           });
           return true;
         }
@@ -122,6 +153,7 @@ var Db = (function () {
     sheet: sheet,
     headersOf: headersOf,
     toCell: toCell,
+    fromCell: fromCell,
     withLock: withLock,
     readTable: readTable,
     append: append,

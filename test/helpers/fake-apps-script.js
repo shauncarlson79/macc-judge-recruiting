@@ -33,12 +33,14 @@ class FakeSheet {
   constructor(name) { this.name = name; this.rows = []; this.frozen = 0; this.formats = []; this.formulas = []; }
   cell(r, c) { return (this.rows[r - 1] && this.rows[r - 1][c - 1] !== undefined) ? this.rows[r - 1][c - 1] : ''; }
   write(r, c, v) {
-    let s = v === null || v === undefined ? '' : String(v);
+    if (v instanceof Date || typeof v === 'boolean') { this.ensure(r); this.rows[r - 1][c - 1] = v; return; } // pasted values
+    const s = v === null || v === undefined ? '' : String(v);
     if (s.startsWith('=')) this.formulas.push({ r, c, s }); // a real sheet would evaluate this
-    if (s.startsWith("'")) s = s.slice(1); // a leading apostrophe forces text and is not shown
-    while (this.rows.length < r) this.rows.push([]);
+    // Cells are formatted as plain text, where Google Sheets keeps a leading apostrophe as part of the value.
+    this.ensure(r);
     this.rows[r - 1][c - 1] = s;
   }
+  ensure(r) { while (this.rows.length < r) this.rows.push([]); }
   getLastRow() {
     for (let r = this.rows.length; r > 0; r--) if ((this.rows[r - 1] || []).some((v) => v !== '' && v !== undefined)) return r;
     return 0;
@@ -61,16 +63,23 @@ class FakeSpreadsheet {
 
 function createEnv({ trackerId = 'fake-tracker', spreadsheet = new FakeSpreadsheet() } = {}) {
   const props = new Map(trackerId ? [['TRACKER_ID', trackerId]] : []);
+  const events = []; // order of lock and flush calls
   const cache = new Map();
   const lock = { waits: 0, releases: 0, held: false };
   const opened = [];
   const globals = {
-    SpreadsheetApp: { openById: (id) => { opened.push(id); return spreadsheet; } },
-    PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => (props.has(k) ? props.get(k) : null) }) },
+    SpreadsheetApp: { openById: (id) => { opened.push(id); return spreadsheet; }, flush: () => { events.push('flush'); } },
+    PropertiesService: {
+      getScriptProperties: () => ({
+        getProperty: (k) => (props.has(k) ? props.get(k) : null),
+        setProperty: (k, v) => { props.set(k, String(v)); },
+        deleteProperty: (k) => { props.delete(k); },
+      }),
+    },
     LockService: {
       getScriptLock: () => ({
-        waitLock: () => { if (lock.held) throw new Error('lock already held'); lock.held = true; lock.waits++; },
-        releaseLock: () => { lock.held = false; lock.releases++; },
+        waitLock: () => { if (lock.held) throw new Error('lock already held'); lock.held = true; lock.waits++; events.push('lock'); },
+        releaseLock: () => { lock.held = false; lock.releases++; events.push('release'); },
       }),
     },
     CacheService: {
@@ -87,7 +96,9 @@ function createEnv({ trackerId = 'fake-tracker', spreadsheet = new FakeSpreadshe
   for (const rel of ['shared/goals.js', 'shared/schema.js', 'server/db.js', 'server/schema.js', 'server/main.js']) {
     vm.runInContext(fs.readFileSync(path.join(root, rel), 'utf8'), context, { filename: rel });
   }
-  return { context, spreadsheet, props, cache, lock, opened };
+  // Runs setup() the way the Owner does: set the one-time ALLOW_SETUP flag first.
+  const runSetup = () => { props.set('ALLOW_SETUP', 'yes'); return context.setup(); };
+  return { context, spreadsheet, props, cache, lock, opened, events, runSetup };
 }
 
 module.exports = { createEnv, FakeSpreadsheet };
