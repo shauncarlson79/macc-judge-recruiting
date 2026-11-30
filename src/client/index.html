@@ -381,7 +381,10 @@
       if ((view === 'picker' || view === 'welcome') && !state.me) view = 'public';
       if (view === 'picker' && state.actors.length <= 1) view = 'welcome';
       if (draft) syncDraft(); // keep edits made on the step being left
+      if (view === 'logdone') { draft = null; view = state.me ? 'welcome' : 'public'; } // never reopen a saved invite
       if (/^log/.test(view) && !(state.me && state.hub && draft)) view = state.me ? 'welcome' : 'public';
+      // Only land on a step whose earlier steps are filled in, so an older history entry can't skip ahead.
+      if (/^log[2-4]$/.test(view)) view = 'log' + Math.min(Number(view.slice(3)), firstOpenStep());
       if (view === 'picker') showPicker(false);
       else if (view === 'welcome') showWelcome(false);
       else if (/^log[1-4]$/.test(view)) showStep(Number(view.slice(3)), false);
@@ -639,7 +642,7 @@
         ['Phone', draft.phone || '—'],
         ['Connected through', labelFor(lk.relationships, draft.relationship_id)],
         ['Judge type', labelFor(lk.judgeTypes, draft.judge_type_id)],
-        ['Asked by', labelFor(lk.methods, draft.method_id) + ' on ' + fmtDate(draft.contact_date)],
+        ['Asked by', labelFor(lk.methods, draft.method_id) + (/^\d{4}-\d{2}-\d{2}$/.test(draft.contact_date) ? ' on ' + fmtDate(draft.contact_date) : ' (no date)')],
         ['Where it stands', labelFor(lk.statuses, draft.status_id)]
       ];
       var dl = $('log-summary');
@@ -661,6 +664,14 @@
       draft.contact_date = $('log-date').value;
       draft.credit = $('log-credit').value || draft.credit;
       draft.notes = $('log-notes').value.trim();
+    }
+
+    // The first wizard step that still needs an answer (4 when steps 1-3 are done).
+    function firstOpenStep() {
+      if (!draft.first_name || !draft.last_name) return 1;
+      if (!draft.relationship_id || !draft.judge_type_id) return 2;
+      if (!draft.method_id || !/^\d{4}-\d{2}-\d{2}$/.test(draft.contact_date) || !draft.status_id) return 3;
+      return 4;
     }
 
     function stepError(n, message, focusId) {

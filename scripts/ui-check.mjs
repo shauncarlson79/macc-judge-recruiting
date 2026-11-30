@@ -363,6 +363,12 @@ async function signIn(page, email) {
   await page.click('#form-log4 button[type=submit]');
   await page.waitForSelector('#view-logdone:not([hidden])');
   check(/for Sky E\./.test(await page.textContent('#done-text')), 'wizard: saved for the wrong student');
+  await page.click('#log-another');
+  await page.waitForSelector('#view-log1:not([hidden])');
+  await page.goBack();
+  await page.waitForTimeout(300);
+  check(await page.isHidden('#view-logdone'), 'wizard: Back after Log another reopened the last Saved! screen');
+  check(await page.isHidden('#view-log4'), 'wizard: Back after Log another jumped to step 4');
   await page.goBack();
   await page.waitForTimeout(300);
   check(await page.isHidden('#view-log4'), 'wizard: Back after saving reopened the saved invite');
