@@ -54,6 +54,10 @@ var AdminApi = (function () {
       var meRow = roster.filter(function (r) { return String(r.id).trim() === meId; })[0];
       if (!meRow || !Access.isValidMember(meRow)) return { ok: false, signedIn: false };
       if (meRow.role !== 'admin') return refuse('Only an admin can manage the roster.');
+      // The caller's own sign-in may have been ended while this call waited (for example, their email was changed).
+      var myHash = Auth.sha256Hex(token);
+      var live = Db.readTable('Sessions').some(function (r) { return r.token_hash === myHash && Date.parse(r.expires_at) > authNow_(); });
+      if (!live) return { ok: false, signedIn: false };
       var families = Db.readTable('Families');
       var checked = Roster.validatePerson(person, roster, families, meId);
       if (!checked.ok) return checked;
@@ -72,7 +76,8 @@ var AdminApi = (function () {
         if (!Db.update('Roster', 'id', id, v)) return refuse('That person wasn’t found. Please reload the roster.');
         summary = 'Changed ' + fields.join(', ');
         // A new email or making someone inactive ends their sign-ins (yours stays if you edit yourself).
-        if (fields.indexOf('email') >= 0 || (fields.indexOf('active') >= 0 && v.active === 'FALSE')) {
+        // Emails are compared ignoring case, as sign-in does, so a capitalized email typed into the sheet isn't a change.
+        if (Access.normalizeEmail(row.email) !== v.email || (fields.indexOf('active') >= 0 && v.active === 'FALSE')) {
           var ended = Auth.revokeSessions(id, token);
           if (ended) summary += '; ended ' + ended + ' sign-in' + (ended === 1 ? '' : 's');
         }

@@ -200,14 +200,19 @@ var Auth = (function () {
     var id = String(rosterId == null ? '' : rosterId).trim();
     if (!id) return 0;
     var keep = typeof keepToken === 'string' && /^[0-9a-f]{64}$/.test(keepToken) ? sha256Hex(keepToken) : '';
-    var now = authNow_();
-    var hashes = Db.readTable('Sessions').filter(function (r) {
-      return String(r.roster_id).trim() === id && r.token_hash && r.token_hash !== keep && Date.parse(r.expires_at) > now;
-    }).map(function (r) { return String(r.token_hash); });
-    var stamp = new Date(now).toISOString();
-    hashes.forEach(function (h) { Db.update('Sessions', 'token_hash', h, { expires_at: stamp }); });
-    hashes.forEach(function (h) { cache().remove('sess:' + h); });
-    return hashes.length;
+    return Db.withLock(function () {
+      var now = authNow_();
+      var hashes = Db.readTable('Sessions').filter(function (r) {
+        return String(r.roster_id).trim() === id && r.token_hash && r.token_hash !== keep && Date.parse(r.expires_at) > now;
+      }).map(function (r) { return String(r.token_hash); });
+      var stamp = new Date(now).toISOString();
+      hashes.forEach(function (h) { Db.update('Sessions', 'token_hash', h, { expires_at: stamp }); });
+      // Save the expired rows now (a caller's outer lock would only save them later), so a request that misses the
+      // cache can't read the old rows and cache the session again.
+      if (hashes.length) SpreadsheetApp.flush();
+      hashes.forEach(function (h) { cache().remove('sess:' + h); });
+      return hashes.length;
+    });
   }
 
   return {
