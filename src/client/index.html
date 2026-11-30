@@ -401,9 +401,12 @@
           <div class="field"><label for="org-notes">Notes (only your family and admins see these)</label><textarea id="org-notes" maxlength="500"></textarea></div>
           <button type="submit" class="btn btn-primary">Save</button>
           <ul class="plist" id="org-contacts"></ul>
-          <div class="field" id="org-reassign-wrap" hidden><label for="org-reassign">Reassign to (admins)</label><select id="org-reassign"></select></div>
           <button type="button" class="btn btn-secondary" id="org-release">Release so others can claim it</button>
         </form>
+        <div class="stack" id="org-reassign-wrap" hidden>
+          <div class="field"><label for="org-reassign">Assign to a student (admins)</label><select id="org-reassign"></select></div>
+          <button type="button" class="btn btn-secondary" id="org-reassign-go">Assign</button>
+        </div>
         <button type="button" class="btn btn-secondary" id="org-back">Back</button>
       </section>
 
@@ -1431,16 +1434,17 @@
         (o.contacts || []).forEach(function (c) {
           cl.appendChild(text('li', fmtDate(c.contact_date) + ' \u00b7 ' + (orgLabel(d.methods, c.method_id) || 'Contact') + (c.outcome ? ' \u00b7 ' + c.outcome : ''), 'empty'));
         });
-        var admin = state.me.role === 'admin';
-        $('org-reassign-wrap').hidden = !admin;
-        if (admin) {
-          var sel = $('org-reassign');
-          while (sel.firstChild) sel.removeChild(sel.firstChild);
-          var opt0 = text('option', 'Keep as is');
-          opt0.value = '';
-          sel.appendChild(opt0);
-          state.actors.forEach(function (a) { if (a.id !== o.claimed_by_id) { var op = text('option', fullName(a)); op.value = a.id; sel.appendChild(op); } });
-        }
+      }
+      // Admins can assign any organization, open or claimed, to a student (the server allows only students).
+      var admin = state.me.role === 'admin';
+      $('org-reassign-wrap').hidden = !admin;
+      if (admin) {
+        var sel = $('org-reassign');
+        while (sel.firstChild) sel.removeChild(sel.firstChild);
+        state.actors.forEach(function (a) {
+          if (a.role === 'student' && a.id !== o.claimed_by_id) { var op = text('option', fullName(a)); op.value = a.id; sel.appendChild(op); }
+        });
+        $('org-reassign-wrap').hidden = !sel.firstChild;
       }
       say('msg-org', '');
       say('msg-orgs', '');
@@ -1470,8 +1474,6 @@
       var status = chipValue('orgstatus');
       if (status && status !== o.status_id && !(method && status === 'contacted' && o.status_id === 'claimed')) changes.push({ action: 'status', org_id: o.id, status_id: status });
       if ($('org-notes').value.trim() !== (o.notes || '')) changes.push({ action: 'notes', org_id: o.id, notes: $('org-notes').value.trim() });
-      var to = $('org-reassign').value;
-      if (state.me.role === 'admin' && to) changes.push({ action: 'reassign', org_id: o.id, to_id: to });
       if (!changes.length) { say('msg-org', 'Nothing to save.', 'error'); return; }
       say('msg-org', '');
       saveOrgChanges(changes, function () { showOrg(o.id, 'replace'); say('msg-org', 'Saved.', 'ok'); });
@@ -1479,6 +1481,11 @@
 
     $('org-claim').addEventListener('click', function () {
       saveOrgChanges([{ action: 'claim', org_id: state.org }], function () { showOrg(state.org, 'replace'); say('msg-org', 'Claimed. It\u2019s yours to contact.', 'ok'); });
+    });
+    $('org-reassign-go').addEventListener('click', function () {
+      var to = $('org-reassign').value;
+      if (!to) return;
+      saveOrgChanges([{ action: 'reassign', org_id: state.org, to_id: to }], function () { showOrg(state.org, 'replace'); say('msg-org', 'Assigned.', 'ok'); });
     });
     $('org-release').addEventListener('click', function () {
       saveOrgChanges([{ action: 'release', org_id: state.org }], function () { renderOrgs(); show('orgs', true); say('msg-orgs', 'Released. Someone else can claim it now.', 'ok'); });

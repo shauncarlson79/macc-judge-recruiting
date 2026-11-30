@@ -156,7 +156,8 @@ const FAKE_SERVER = `
         var v = Orgs.validateNew(c.org, orgCats);
         if (!v.ok) return v;
         var dup = Orgs.findDuplicate(v.value.name, orgRows);
-        if (dup) return { ok: false, duplicate: { id: dup.id, name: dup.name, claimed: Boolean(dup.claimed_by_id) }, message: dup.claimed_by_id ? 'That organization is already on the list and claimed.' : 'That organization is already on the list. You can claim it.' };
+        var open = Boolean(dup) && !dup.claimed_by_id && Orgs.statusOf(dup) === 'open';
+        if (dup) return { ok: false, duplicate: { id: dup.id, name: dup.name, claimed: !open }, message: open ? 'That organization is already on the list. You can claim it.' : 'That organization is already on the list and isn\u2019t open to claim.' };
         var nid = 'org-' + (orgRows.length + 1);
         orgRows.push({ id: nid, name: v.value.name, category_id: v.value.category_id, public_contact: v.value.public_contact, claimed_by_id: actorId, status_id: 'claimed', notes: v.value.notes });
         var o1 = orgView(); o1.saved = nid; return o1;
@@ -166,7 +167,13 @@ const FAKE_SERVER = `
       if (c.action === 'claim') {
         if (org.claimed_by_id || Orgs.statusOf(org) !== 'open') return { ok: false, message: 'Someone already claimed that organization.' };
         org.claimed_by_id = actorId; org.status_id = 'claimed';
+      } else if (c.action === 'reassign') {
+        if (me.role !== 'admin') return { ok: false, message: 'Only an admin can reassign an organization.' };
+        if (!Orgs.isStudentRow(Orgs.rowById(rosterRows, c.to_id))) return { ok: false, message: 'Pick a student to reassign it to.' };
+        org.claimed_by_id = c.to_id;
+        if (Orgs.statusOf(org) === 'open') org.status_id = 'claimed';
       } else {
+        if (!org.claimed_by_id) return { ok: false, message: 'Claim it first.' };
         if (!Orgs.canEdit(me, rosterRows, org)) return { ok: false, message: 'Only the family it\u2019s claimed for, or an admin, can change that.' };
         if (c.action === 'status') { var st = Orgs.validateStatus(c.status_id); if (!st.ok) return st; org.status_id = st.value; }
         else if (c.action === 'notes') { var n = Orgs.validateNotes(c.notes); if (!n.ok) return n; org.notes = n.value; }

@@ -692,6 +692,20 @@ async function signIn(page, email) {
   await page.goBack();
   await page.waitForTimeout(300);
   check(await page.isHidden('#view-orgs') && await page.isHidden('#view-org'), 'Back after sign-out reopened organizations');
+  // An admin can assign an open organization to a student, but can't edit it until it's claimed.
+  await signIn(page, 'admin@example.com');
+  await page.waitForSelector('#view-picker:not([hidden])');
+  await page.click('.person >> nth=0');
+  await page.waitForSelector('#view-welcome:not([hidden])');
+  await page.click('#go-orgs');
+  await page.waitForSelector('#view-orgs:not([hidden])');
+  await page.click('#orgs-list .prow:has-text("Hope Lutheran")');
+  await page.waitForSelector('#view-org:not([hidden])');
+  check(await page.isHidden('#form-org') && !(await page.isHidden('#org-reassign-wrap')), 'orgs: admin controls wrong on an open org');
+  await page.selectOption('#org-reassign', 's9');
+  await page.click('#org-reassign-go');
+  await page.waitForFunction(() => /Assigned/.test(document.getElementById('msg-org').textContent));
+  check(/Robin S\./.test(await page.textContent('#org-info')) && !(await page.isHidden('#form-org')), 'orgs: admin assign did not take');
   const sw = await page.evaluate(() => document.documentElement.scrollWidth);
   check(sw <= 390, `orgs: page scrolls sideways (${sw})`);
   check(errors.length === 0, `orgs: errors ${JSON.stringify(errors)}`);
