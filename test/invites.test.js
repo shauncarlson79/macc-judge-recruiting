@@ -49,7 +49,7 @@ test('Invites.findDuplicate: matches on name, email, or phone and reports only t
   ];
   assert.deepEqual(plain(Invites.findDuplicate(check({}).value, club)), { date: '2026-11-10' });
   assert.deepEqual(plain(Invites.findDuplicate({ first_name: 'Ann', last_name: 'Bee', phone: '+1 555 010 2000' },
-    [{ first_name: 'Z', last_name: 'Z', phone: '555-010-2000', created_at: '2026-11-05T00:00:00Z' }])), { date: '2026-11-05' });
+    [{ first_name: 'Z', last_name: 'Z', phone: '555-010-2000', created_at: '2026-11-05T18:00:00Z' }])), { date: '2026-11-05' });
   assert.equal(Invites.findDuplicate({ first_name: 'Ann', last_name: 'Bee', email: '', phone: '' }, club), null);
 });
 
@@ -67,7 +67,7 @@ test('Invites.hub: counts, lists, and the next step', () => {
     { invite_id: 'i3', contact_date: '2026-11-12' }, { invite_id: 'other', contact_date: '2026-11-29' },
   ];
   const h = Invites.hub(invites, contacts, st, goals, '2026-11-30');
-  assert.deepEqual(plain(h.counts), { asks: 3, said_yes: 1, registered: 1, declined: 0 });
+  assert.deepEqual(plain(h.counts), { asks: 3, said_yes: 1, registered: 1, declined: 0, not_counted: 0 });
   assert.deepEqual(plain(h.next), { kind: 'follow_up', count: 1 }); // i1 last contacted 20 days ago
   assert.deepEqual(h.people.map((p) => p.id), ['i2', 'i3', 'i1']); // most recent contact first
   invites.push({ id: 'i4', first_name: 'D', last_name: 'D', status_id: 'st-said-yes', created_at: '2026-11-29T00:00:00Z' });
@@ -164,7 +164,7 @@ test('updateInvite: changes status and adds follow-ups without adding asks; refu
     status_id: 'st-said-yes', follow_up: { method_id: 'cm-text', contact_date: '2026-11-30', outcome: 'Will sign up tonight' },
   }));
   assert.equal(r.ok, true);
-  assert.deepEqual(plain(r.hub.counts), { asks: 1, said_yes: 1, registered: 0, declined: 0 });
+  assert.deepEqual(plain(r.hub.counts), { asks: 1, said_yes: 1, registered: 0, declined: 0, not_counted: 0 });
   assert.equal(r.hub.people[0].contacts, 2);
   assert.equal(r.hub.next.kind, 'send_link');
   assert.match(env.context.updateInvite(parent, 'r-s1', id, {}).message, /Nothing to save/);
@@ -175,4 +175,48 @@ test('updateInvite: changes status and adds follow-ups without adding asks; refu
   assert.match(env.context.updateInvite(robin, 'r-s1', id, { status_id: 'st-declined' }).message, /can.t log invites/);
   assert.equal(env.context.Db.readTable('Invites')[0].status_id, 'st-said-yes');
   assert.equal(env.lock.held, false);
+});
+
+// Review fixes (Gemini review on PR #11)
+test('Invites.validateNew: prototype names, arrays, and over-long phones are refused; ids come from the lookup', () => {
+  assert.match(check({ relationship_id: 'toString' }).message, /know them/);
+  assert.match(check({ judge_type_id: 'constructor' }).message, /judge type/);
+  assert.match(check({ method_id: 'valueOf' }).message, /how you asked/);
+  assert.match(check({ status_id: ['st-asked'] }).message, /where things stand/);
+  assert.match(check({ phone: '5550100' + '('.repeat(40) }).message, /phone/);
+  assert.match(Invites.validateFollowUp({ method_id: 'toString', contact_date: '2026-11-30' }, LOOKUPS.methods, '2026-11-30', '2026-11-01').message, /followed up/);
+});
+
+test('Invites: dates are Central time, and a row with no date never hides a real one', () => {
+  const evening = [{ first_name: 'Maria', last_name: 'Lopez', created_at: '2026-12-01T01:00:00.000Z' }]; // 7 PM Nov 30 in Moorhead
+  assert.deepEqual(plain(Invites.findDuplicate(check({}).value, evening, 'America/Chicago')), { date: '2026-11-30' });
+  const mixed = [{ first_name: 'Maria', last_name: 'Lopez', created_at: '2026-11-10T18:00:00Z' }, { first_name: 'Maria', last_name: 'Lopez', created_at: '' }];
+  assert.deepEqual(plain(Invites.findDuplicate(check({}).value, mixed)), { date: '2026-11-10' });
+  assert.deepEqual(plain(Invites.findDuplicate(check({}).value, [mixed[1]])), { date: '' });
+  const h = Invites.hub([{ id: 'i1', first_name: 'A', last_name: 'A', status_id: 'st-asked', created_at: '2026-12-01T01:00:00.000Z' }], [], LOOKUPS.statuses, {}, '2026-11-30');
+  assert.equal(h.people[0].logged, '2026-11-30');
+});
+
+test('Invites.hub: current parents are listed but left out of goal numbers', () => {
+  const types = [row('jt-community'), row('jt-current-parent', { counts_toward_goal: 'FALSE' })];
+  const invites = [
+    { id: 'i1', first_name: 'P', last_name: 'P', status_id: 'st-said-yes', judge_type_id: 'jt-current-parent', created_at: '2026-11-29T18:00:00Z' },
+    { id: 'i2', first_name: 'C', last_name: 'C', status_id: 'st-asked', judge_type_id: 'jt-community', created_at: '2026-11-29T18:00:00Z' },
+  ];
+  const h = Invites.hub(invites, [], LOOKUPS.statuses, {}, '2026-11-30', types);
+  assert.deepEqual(plain(h.counts), { asks: 1, said_yes: 0, registered: 0, declined: 0, not_counted: 1 });
+  assert.deepEqual(h.people.map((p) => [p.id, p.counts_toward_goal]).sort(), [['i1', false], ['i2', true]]);
+});
+
+test('updateInvite: a blank invite id or a row that can no longer be updated is refused with nothing written', () => {
+  const env = setupEnv();
+  const parent = env.signIn('parent@example.com');
+  env.context.Db.append('Invites', { id: '', first_name: 'X', last_name: 'Y', status_id: 'st-asked', credited_to_id: 'r-s1' });
+  assert.match(env.context.updateInvite(parent, 'r-s1', '', { status_id: 'st-said-yes' }).message, /wasn.t found/);
+  assert.match(env.context.updateInvite(parent, 'r-s1', '   ', { status_id: 'st-said-yes' }).message, /wasn.t found/);
+  assert.equal(env.context.Db.readTable('Contacts').length, 0);
+  assert.equal(env.context.Db.readTable('AuditLog').filter((a) => a.action === 'invite_update').length, 0);
+  const h = plain(env.context.hubData(parent, 'r-s1'));
+  assert.equal(env.context.Db.readTable('JudgeTypes').length > 0, true);
+  assert.equal(h.lookups.judgeTypes.find((t) => t.id === 'jt-current-parent').counts_toward_goal, false);
 });

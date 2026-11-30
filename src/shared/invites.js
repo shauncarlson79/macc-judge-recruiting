@@ -9,7 +9,7 @@ var Invites = (function () {
 
   var A = typeof Access !== 'undefined' ? Access : require('./access.js');
   var G = typeof Goals !== 'undefined' ? Goals : require('./goals.js');
-  var MAX = { name: 60, notes: 500, outcome: 200 };
+  var MAX = { name: 60, phone: 30, notes: 500, outcome: 200 };
   var LOG_STAGES = ['asked', 'interested', 'said_yes'];
   var FOLLOW_UP_DAYS = 7;
 
@@ -25,11 +25,28 @@ var Invites = (function () {
     try { G.daysBetween(s, s); return true; } catch (e) { return false; }
   }
 
-  /** Active lookup rows by id. */
+  /** Active lookup rows by id. No prototype, so names like "toString" never match. */
   function index(rows) {
-    var out = {};
+    var out = Object.create(null);
     (rows || []).forEach(function (r) { if (r && r.id && A.isActive(r)) out[r.id] = r; });
     return out;
+  }
+
+  /** The active lookup row for a string id, or null (arrays and other types never match). */
+  function pick(map, id) { return typeof id === 'string' && map[id] ? map[id] : null; }
+
+  /** A stored date or ISO timestamp as YYYY-MM-DD in the tournament time zone, or ''. */
+  function dayOf(value, timeZone) {
+    var s = String(value == null ? '' : value).trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+    var t = Date.parse(s);
+    return isNaN(t) ? '' : G.todayIn(timeZone || G.DEFAULT_TZ, new Date(t));
+  }
+
+  /** Judge types marked counts_toward_goal = FALSE (current parents) are listed but left out of goal numbers. */
+  function countsTowardGoal(row, types) {
+    var t = row && typeof row.judge_type_id === 'string' ? types[row.judge_type_id] : null;
+    return !(t && String(t.counts_toward_goal).toUpperCase() === 'FALSE');
   }
 
   function fail(message) { return { ok: false, message: message }; }
@@ -48,15 +65,16 @@ var Invites = (function () {
     var email = emailText ? A.normalizeEmail(emailText) : '';
     if (emailText && !email) return fail('That email doesn’t look right. You can leave it blank.');
     var phoneText = text(e.phone);
-    if (phoneText && (!/^[0-9 ()+.\-]+$/.test(phoneText) || digits(phoneText).length < 7 || digits(phoneText).length > 15)) {
+    if (phoneText && (phoneText.length > MAX.phone || !/^[0-9 ()+.\-]+$/.test(phoneText) || digits(phoneText).length < 7 || digits(phoneText).length > 15)) {
       return fail('That phone number doesn’t look right. You can leave it blank.');
     }
     var types = index(lookups.judgeTypes), rels = index(lookups.relationships);
     var methods = index(lookups.methods), statuses = index(lookups.statuses);
-    if (!rels[e.relationship_id]) return fail('Pick how you know them.');
-    if (!types[e.judge_type_id]) return fail('Pick a judge type.');
-    if (!methods[e.method_id]) return fail('Pick how you asked.');
-    var status = statuses[e.status_id];
+    var rel = pick(rels, e.relationship_id), type = pick(types, e.judge_type_id), method = pick(methods, e.method_id);
+    if (!rel) return fail('Pick how you know them.');
+    if (!type) return fail('Pick a judge type.');
+    if (!method) return fail('Pick how you asked.');
+    var status = pick(statuses, e.status_id);
     if (!status || LOG_STAGES.indexOf(status.stage) < 0) return fail('Pick where things stand.');
     var date = text(e.contact_date);
     if (!realDate(date)) return fail('Pick the date you asked.');
@@ -68,8 +86,8 @@ var Invites = (function () {
       ok: true,
       value: {
         first_name: first, last_name: last, email: email, phone: phoneText,
-        relationship_id: e.relationship_id, judge_type_id: e.judge_type_id, method_id: e.method_id,
-        status_id: e.status_id, contact_date: date, notes: notes
+        relationship_id: rel.id, judge_type_id: type.id, method_id: method.id,
+        status_id: status.id, contact_date: date, notes: notes
       }
     };
   }
@@ -77,14 +95,15 @@ var Invites = (function () {
   /** Checks a follow-up (another call, text, visit): method, date, optional short outcome. */
   function validateFollowUp(entry, methods, today, recruitingStart) {
     var e = entry && typeof entry === 'object' ? entry : {};
-    if (!index(methods)[e.method_id]) return fail('Pick how you followed up.');
+    var method = pick(index(methods), e.method_id);
+    if (!method) return fail('Pick how you followed up.');
     var date = text(e.contact_date);
     if (!realDate(date)) return fail('Pick the date.');
     if (date > today) return fail('The date can’t be in the future.');
     if (recruitingStart && date < recruitingStart) return fail('The date is before recruiting started.');
     var outcome = text(e.outcome);
     if (outcome.length > MAX.outcome) return fail('Keep the note to 200 characters.');
-    return { ok: true, value: { method_id: e.method_id, contact_date: date, outcome: outcome } };
+    return { ok: true, value: { method_id: method.id, contact_date: date, outcome: outcome } };
   }
 
   function nameKey(first, last) {
@@ -100,7 +119,7 @@ var Invites = (function () {
    * The earliest club invite for the same person (same email, phone, or full name), or null.
    * Returns only the date it was logged, never who logged it.
    */
-  function findDuplicate(value, invites) {
+  function findDuplicate(value, invites, timeZone) {
     var name = nameKey(value.first_name, value.last_name);
     var email = value.email ? A.normalizeEmail(value.email) : '';
     var phone = phoneKey(value.phone);
@@ -108,8 +127,10 @@ var Invites = (function () {
     (invites || []).forEach(function (r) {
       var same = (name && nameKey(r.first_name, r.last_name) === name) ||
         (email && A.normalizeEmail(r.email) === email) || (phone && phoneKey(r.phone) === phone);
-      var date = String(r.created_at || '').slice(0, 10);
-      if (same && (!found || date < found.date)) found = { date: date };
+      if (!same) return;
+      var date = dayOf(r.created_at, timeZone);
+      // A row with no usable date still counts as a duplicate, but never replaces a real date.
+      if (!found || (date && (!found.date || date < found.date))) found = { date: date };
     });
     return found;
   }
@@ -118,11 +139,12 @@ var Invites = (function () {
    * A student's hub: their invites with stage and last contact, counts, goals, and the next step.
    * invites: Invites rows credited to the student; contacts: all Contacts rows; statuses: Statuses rows.
    */
-  function hub(invites, contacts, statuses, goals, today) {
-    var stageOf = {};
+  function hub(invites, contacts, statuses, goals, today, judgeTypes, timeZone) {
+    var types = index(judgeTypes);
+    var stageOf = Object.create(null);
     (statuses || []).forEach(function (s) { stageOf[s.id] = s.stage; });
-    var lastContact = {};
-    var contactCount = {};
+    var lastContact = Object.create(null);
+    var contactCount = Object.create(null);
     (contacts || []).forEach(function (c) {
       if (!c || !realDate(String(c.contact_date))) return;
       contactCount[c.invite_id] = (contactCount[c.invite_id] || 0) + 1;
@@ -132,11 +154,12 @@ var Invites = (function () {
       return {
         id: r.id, first_name: r.first_name, last_name: r.last_name, email: r.email, phone: r.phone,
         relationship_id: r.relationship_id, judge_type_id: r.judge_type_id, status_id: r.status_id,
-        stage: stageOf[r.status_id] || 'asked', notes: r.notes, logged: String(r.created_at || '').slice(0, 10),
-        last_contact: lastContact[r.id] || '', contacts: contactCount[r.id] || 0
+        stage: stageOf[r.status_id] || 'asked', notes: r.notes, logged: dayOf(r.created_at, timeZone),
+        last_contact: lastContact[r.id] || '', contacts: contactCount[r.id] || 0, counts_toward_goal: countsTowardGoal(r, types)
       };
     }).sort(function (a, b) { return a.last_contact < b.last_contact ? 1 : a.last_contact > b.last_contact ? -1 : 0; });
-    var count = function (stages) { return people.filter(function (p) { return stages.indexOf(p.stage) >= 0; }).length; };
+    var counted = people.filter(function (p) { return p.counts_toward_goal; });
+    var count = function (stages) { return counted.filter(function (p) { return stages.indexOf(p.stage) >= 0; }).length; };
     var stale = people.filter(function (p) {
       return (p.stage === 'asked' || p.stage === 'interested') && p.last_contact &&
         G.daysBetween(p.last_contact, today) >= FOLLOW_UP_DAYS;
@@ -149,7 +172,10 @@ var Invites = (function () {
     else next = { kind: 'ask', count: 0 };
     return {
       people: people,
-      counts: { asks: people.length, said_yes: count(['said_yes', 'registered']), registered: count(['registered']), declined: count(['declined']) },
+      counts: {
+        asks: counted.length, said_yes: count(['said_yes', 'registered']), registered: count(['registered']),
+        declined: count(['declined']), not_counted: people.length - counted.length
+      },
       goals: goals,
       next: next
     };

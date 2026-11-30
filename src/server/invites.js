@@ -18,7 +18,12 @@ var InvitesApi = (function () {
   function active(rows) {
     return rows.filter(function (r) { return Access.isActive(r); })
       .sort(function (a, b) { return Number(a.sort) - Number(b.sort); })
-      .map(function (r) { var o = { id: r.id, label: r.label }; if (r.stage) o.stage = r.stage; return o; });
+      .map(function (r) {
+        var o = { id: r.id, label: r.label };
+        if (r.stage) o.stage = r.stage;
+        if (r.counts_toward_goal !== undefined) o.counts_toward_goal = String(r.counts_toward_goal).toUpperCase() !== 'FALSE';
+        return o;
+      });
   }
 
   function lookups() {
@@ -72,7 +77,7 @@ var InvitesApi = (function () {
       today: todayFor(cfg),
       recruiting_start: cfg.recruiting_start,
       lookups: { judgeTypes: active(lk.judgeTypes), relationships: active(lk.relationships), methods: active(lk.methods), statuses: active(lk.statuses) },
-      hub: Invites.hub(mine, contacts, lk.statuses, studentGoals(cfg, s.roster), todayFor(cfg)),
+      hub: Invites.hub(mine, contacts, lk.statuses, studentGoals(cfg, s.roster), todayFor(cfg), lk.judgeTypes, cfg.timezone),
       club: { slots: club.slots, need: club.need, target: club.target }
     };
   }
@@ -90,7 +95,7 @@ var InvitesApi = (function () {
     if (!checked.ok) return checked;
     var v = checked.value;
     var saved = Db.withLock(function () {
-      var dup = Invites.findDuplicate(v, Db.readTable('Invites'));
+      var dup = Invites.findDuplicate(v, Db.readTable('Invites'), cfg.timezone);
       if (dup && confirmDuplicate !== true) return { ok: false, duplicate: { date: dup.date } };
       var now = new Date(authNow_()).toISOString();
       var id = 'inv-' + Utilities.getUuid();
@@ -118,6 +123,7 @@ var InvitesApi = (function () {
   function updateInvite(token, actorId, inviteId, change) {
     var g = gate(token, actorId);
     if (g.error) return g.error;
+    if (typeof inviteId !== 'string' || !inviteId.trim()) return refuse('That invite wasn\u2019t found.');
     var c = change && typeof change === 'object' ? change : {};
     var cfg = Db.config().values;
     var lk = lookups();
@@ -138,7 +144,7 @@ var InvitesApi = (function () {
       var now = new Date(authNow_()).toISOString();
       var patch = { updated_at: now };
       if (status) patch.status_id = status.id;
-      Db.update('Invites', 'id', inviteId, patch);
+      if (!Db.update('Invites', 'id', inviteId, patch)) return refuse('That invite wasn\u2019t found.');
       if (follow) {
         Db.append('Contacts', {
           id: 'ct-' + Utilities.getUuid(), invite_id: inviteId, method_id: follow.value.method_id,
