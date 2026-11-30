@@ -25,6 +25,6 @@ Needs Node 22. No packages to install yet.
 - `npm run lint`: project rules
 - `npm run dev`: local preview at http://localhost:8080
 
-Deploy steps arrive in PR 0c.
+Deploying: `docs/deploy.md`. Merging to `main` deploys once the setup there is done.
 
 Questions: MoorheadJudges@ncfca.org

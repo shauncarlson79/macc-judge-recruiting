@@ -1,0 +1,97 @@
+# Deploy for macc-judge-recruiting (Tier 1). Steps and setup: docs/deploy.md.
+# - Production: runs when a PR is merged to main (the merge is the Owner's approval).
+# - Staging: the Owner starts it from Actions > Deploy > Run workflow. Manual runs never deploy to production.
+# - Skips with a notice until the CLASPRC_JSON secret exists (waiting on NCFCA approval).
+# Uses scripts/deploy.mjs (no dependencies). It uploads src/ only and never reads sheet data.
+# Action versions are pinned to commit SHAs; update them deliberately.
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-${{ github.event_name == 'push' && 'production' || 'staging' }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: deploy (${{ github.event_name == 'push' && 'production' || 'staging' }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      # Both branches are non-empty literals, so && / || is safe here. Variables are chosen in a shell step below,
+      # because && / || falls through to the staging value when a production variable is empty.
+      TARGET: ${{ github.event_name == 'push' && 'production' || 'staging' }}
+      HAS_CREDENTIAL: ${{ secrets.CLASPRC_JSON != '' }}
+    steps:
+      - name: Skip until the deploy credential is approved
+        if: env.HAS_CREDENTIAL != 'true'
+        run: echo "::notice title=Deploy skipped::The CLASPRC_JSON secret is not set, so nothing was deployed. See docs/deploy.md."
+
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        if: env.HAS_CREDENTIAL == 'true'
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f # v6.3.0
+        if: env.HAS_CREDENTIAL == 'true'
+        with:
+          node-version: 22
+
+      - name: Choose ${{ env.TARGET }} settings (fails if any are missing)
+        if: env.HAS_CREDENTIAL == 'true'
+        env:
+          PROD_SCRIPT_ID: ${{ vars.PROD_SCRIPT_ID }}
+          PROD_DEPLOYMENT_ID: ${{ vars.PROD_DEPLOYMENT_ID }}
+          PROD_WEBAPP_URL: ${{ vars.PROD_WEBAPP_URL }}
+          STAGING_SCRIPT_ID: ${{ vars.STAGING_SCRIPT_ID }}
+          STAGING_DEPLOYMENT_ID: ${{ vars.STAGING_DEPLOYMENT_ID }}
+          STAGING_WEBAPP_URL: ${{ vars.STAGING_WEBAPP_URL }}
+        run: |
+          if [ "$TARGET" = "production" ]; then
+            if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+              echo "::error::Production deploys only run from main."; exit 1
+            fi
+            s="$PROD_SCRIPT_ID"; d="$PROD_DEPLOYMENT_ID"; u="$PROD_WEBAPP_URL"; prefix=PROD
+          elif [ "$TARGET" = "staging" ]; then
+            s="$STAGING_SCRIPT_ID"; d="$STAGING_DEPLOYMENT_ID"; u="$STAGING_WEBAPP_URL"; prefix=STAGING
+          else
+            echo "::error::Unknown target: $TARGET"; exit 1
+          fi
+          # Whole-string matches (bash [[ =~ ]]), so a value with a line break can't add extra settings below.
+          id_re='^[A-Za-z0-9_-]{10,120}$'
+          url_re='^https://script\.google\.com/[A-Za-z0-9/_.-]+$'
+          bad=""
+          [[ "$s" =~ $id_re ]] || bad="$bad ${prefix}_SCRIPT_ID"
+          [[ "$d" =~ $id_re ]] || bad="$bad ${prefix}_DEPLOYMENT_ID"
+          [[ "$u" =~ $url_re ]] || bad="$bad ${prefix}_WEBAPP_URL"
+          if [ -n "$bad" ]; then
+            echo "::error::Missing or invalid GitHub variable(s):$bad. See docs/deploy.md Part B."; exit 1
+          fi
+          { echo "SCRIPT_ID=$s"; echo "DEPLOYMENT_ID=$d"; echo "WEBAPP_URL=$u"; } >> "$GITHUB_ENV"
+
+      - name: Check, test, and lint before deploying
+        if: env.HAS_CREDENTIAL == 'true'
+        run: npm run check && npm test && npm run lint
+
+      - name: Deploy to ${{ env.TARGET }}
+        if: env.HAS_CREDENTIAL == 'true'
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+        run: |
+          umask 077
+          cred="$RUNNER_TEMP/clasprc.json"
+          trap 'rm -f "$cred"' EXIT
+          printf '%s' "$CLASPRC_JSON" > "$cred"
+          CLASPRC_PATH="$cred" node scripts/deploy.mjs --description "${GITHUB_SHA::7} ${TARGET}"
+
+      - name: Smoke test the public page
+        if: env.HAS_CREDENTIAL == 'true'
+        run: |
+          curl -fsSL --max-time 30 "$WEBAPP_URL" -o page.html
+          grep -q "MACC Judge" page.html && echo "Public page loads."

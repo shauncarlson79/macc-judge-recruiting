@@ -23,6 +23,10 @@ const ALLOWED_HOSTS = new Set([
   'localhost',
 ]);
 
+// The deploy script (only) may call Google's sign-in and Apps Script APIs. Owner decision, 2026-11-30 (PR 0c).
+const DEPLOY_SCRIPT = path.join('scripts', 'deploy.mjs');
+const DEPLOY_ONLY_HOSTS = new Set(['oauth2.googleapis.com', 'script.googleapis.com']);
+
 // AI services and APIs, matched as whole words, case-insensitive.
 const FORBIDDEN_WORDS = [
   'openai', 'chatgpt', 'gpt-4', 'gpt-5', 'anthropic', 'claude', 'gemini', 'bard',
@@ -48,7 +52,9 @@ function checkLine(line, where, rel) {
   const problems = [];
   for (const m of line.matchAll(/\bhttps?:\/\/([a-z0-9.-]+)/gi)) {
     const host = m[1].toLowerCase();
-    if (!ALLOWED_HOSTS.has(host)) problems.push(`${where} host not allowed: ${host}`);
+    if (ALLOWED_HOSTS.has(host)) continue;
+    if (rel === DEPLOY_SCRIPT && DEPLOY_ONLY_HOSTS.has(host)) continue;
+    problems.push(`${where} host not allowed: ${host}`);
   }
   for (const w of FORBIDDEN_WORDS) {
     if (new RegExp(`\\b${w.replace(/[-]/g, '\\-')}\\b`, 'i').test(line)) problems.push(`${where} AI service word: ${w}`);
@@ -109,4 +115,11 @@ test('guard catches a file ID anywhere on the line', () => {
 test('guard allows public Docs links and the NCFCA sign-up link', () => {
   assert.deepEqual(checkLine(`https://docs.google.com/document/d/${fakeId}/edit`, 'x:1', src), []);
   assert.deepEqual(checkLine('https://myplace.ncfca.org/set-judge-tournament/8a24785a-bcc8-46d5-bbc3-20280e5df119', 'x:1', src), []);
+});
+
+test('guard allows Google API hosts in the deploy script only', () => {
+  const line = 'const API = "https://script.googleapis.com/v1/projects";';
+  assert.deepEqual(checkLine(line, 'x:1', DEPLOY_SCRIPT), []);
+  assert.equal(checkLine(line, 'x:1', src).length, 1);
+  assert.equal(checkLine(line, 'x:1', path.join('scripts', 'other.mjs')).length, 1);
 });
