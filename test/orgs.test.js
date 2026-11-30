@@ -218,3 +218,33 @@ test('Orgs.list and orgSave: stable order, and stray spaces in ids and statuses 
   env.context.Db.update('ContactMethods', 'id', m.id, { id: ' ' + m.id + ' ' });
   assert.equal(env.context.orgSave(parent, 'r-s1', { action: 'contact', org_id: id, contact: { method_id: m.id, contact_date: '2026-11-29' } }).ok, true);
 });
+
+// PR #18 follow-up review fixes.
+test('orgSave: an admin\u2019s contact for another family is filed under that family', () => {
+  const env = setupEnv();
+  const robin = env.signIn('robin@example.com');
+  const id = env.context.orgSave(robin, 'r-s3', { action: 'add', org: NEW }).saved;
+  env.context.Db.update('Roster', 'id', 'r-admin', { family_id: 'fam-a' }); // an admin who is also an Evans parent
+  const admin = env.signIn('admin@example.com');
+  env.context.orgSave(admin, 'r-admin', { action: 'contact', org_id: id, contact: { method_id: methodId(env), contact_date: '2026-11-29', outcome: 'Admin call' } });
+  assert.equal(plain(env.context.orgData(robin)).orgs[0].contacts[0].outcome, 'Admin call'); // the claimed family sees it
+  env.context.orgSave(robin, 'r-s3', { action: 'release', org_id: id });
+  const parent = env.signIn('parent@example.com');
+  const evans = plain(env.context.orgSave(parent, 'r-s1', { action: 'claim', org_id: id })).orgs[0];
+  assert.deepEqual(evans.contacts, []); // the admin's own family doesn't
+  assert.equal(env.context.Db.readTable('AuditLog').filter((a) => a.action === 'org_contact')[0].actor_id, 'r-admin');
+});
+
+test('orgData and add: edit rights and claim offers match what orgSave allows', () => {
+  const env = setupEnv();
+  const parent = env.signIn('parent@example.com');
+  const id = env.context.orgSave(parent, 'r-s1', { action: 'add', org: NEW }).saved;
+  env.context.orgSave(parent, 'r-s1', { action: 'release', org_id: id });
+  const adminView = plain(env.context.orgData(env.signIn('admin@example.com'))).orgs[0];
+  assert.equal(adminView.can_edit, false); // open: claim or reassign first
+  assert.deepEqual(adminView.contacts, []); // admins still get the history fields
+  env.context.Db.update('Organizations', 'id', id, { status_id: 'declined' });
+  const dup = plain(env.context.orgSave(env.signIn('robin@example.com'), 'r-s3', { action: 'add', org: NEW }));
+  assert.equal(dup.duplicate.claimed, true);
+  assert.match(dup.message, /isn.t open to claim/);
+});

@@ -86,9 +86,10 @@ var OrgsApi = (function () {
         if (!checked.ok) return checked;
         var dup = Orgs.findDuplicate(checked.value.name, orgs);
         if (dup) {
-          var who = String(dup.claimed_by_id || '').trim();
-          return { ok: false, duplicate: { id: String(dup.id).trim(), name: dup.name, claimed: Boolean(who) },
-            message: who ? 'That organization is already on the list and claimed.' : 'That organization is already on the list. You can claim it.' };
+          // Claimable only on the same terms as the claim action: no one holds it and it's Open.
+          var open = !String(dup.claimed_by_id || '').trim() && Orgs.statusOf(dup) === 'open';
+          return { ok: false, duplicate: { id: String(dup.id).trim(), name: dup.name, claimed: !open },
+            message: open ? 'That organization is already on the list. You can claim it.' : 'That organization is already on the list and isn\u2019t open to claim.' };
         }
         var id = 'org-' + Utilities.getUuid();
         var v = checked.value;
@@ -152,7 +153,10 @@ var OrgsApi = (function () {
       if (contact) {
         Db.append('OrgContacts', {
           id: 'oct-' + Utilities.getUuid(), org_id: wanted, method_id: contact.method_id, contact_date: contact.contact_date,
-          outcome: contact.outcome, follow_up_date: '', entered_by_id: meId, created_at: now
+          // Filed under the claimed family: an admin's contact for another family belongs to that family's history
+          // (the AuditLog still names the admin). A family member's own entry stays theirs.
+          outcome: contact.outcome, follow_up_date: '', created_at: now,
+          entered_by_id: Orgs.sameFamily(me, Orgs.rowById(roster, claimed)) ? meId : claimed
         });
       }
       audit(wanted, summary);
