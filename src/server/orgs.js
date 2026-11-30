@@ -45,21 +45,41 @@ var OrgsApi = (function () {
 
   var ACTIONS = ['add', 'claim', 'status', 'notes', 'contact', 'release', 'reassign'];
 
+  /** ContactMethods with trimmed ids, so a stray space typed into the sheet doesn't break matching. */
+  function methods() {
+    return Db.readTable('ContactMethods').map(function (r) {
+      var o = {};
+      Object.keys(r).forEach(function (k) { o[k] = r[k]; });
+      o.id = String(r.id == null ? '' : r.id).trim();
+      return o;
+    });
+  }
+
   function orgSave(token, actorId, change) {
     var s = Auth.session(token);
     if (!s) return { ok: false, signedIn: false };
     var c = change && typeof change === 'object' ? change : {};
     if (ACTIONS.indexOf(c.action) < 0) return refuse('Nothing to save.');
-    var claimsFor = c.action === 'add' || c.action === 'claim';
-    if (claimsFor && (typeof actorId !== 'string' || !Access.canActFor(s.me, s.roster, actorId))) {
-      return refuse('You can’t claim organizations for that person.');
-    }
     var cfg = Db.config().values;
+    var meId = String(s.me.id).trim();
+    var fresh = null;
     var done = Db.withLock(function () {
+      // Checked again under the lock: the caller may have been made inactive, demoted, or signed out (for example,
+      // their email changed) while this call waited, and the student they claim for may no longer be active.
+      var roster = Db.readTable('Roster');
+      var me = roster.filter(function (r) { return String(r.id).trim() === meId; })[0];
+      if (!me || !Access.isValidMember(me)) return { ok: false, signedIn: false };
+      var myHash = Auth.sha256Hex(token);
+      var live = Db.readTable('Sessions').some(function (r) { return r.token_hash === myHash && Date.parse(r.expires_at) > authNow_(); });
+      if (!live) return { ok: false, signedIn: false };
+      fresh = { me: me, roster: roster };
+      var claimsFor = c.action === 'add' || c.action === 'claim';
+      if (claimsFor && !Orgs.canClaimFor(me, roster, actorId)) return refuse('Organizations are claimed for a student. Pick a student in “who’s recruiting”.');
+      var student = claimsFor ? actorId.trim() : '';
       var orgs = Db.readTable('Organizations');
       var now = new Date(authNow_()).toISOString();
       var audit = function (id, what) {
-        Db.append('AuditLog', { at: now, actor_id: s.me.id, action: 'org_' + c.action, table: 'Organizations', row_id: id, summary: what });
+        Db.append('AuditLog', { at: now, actor_id: meId, action: 'org_' + c.action, table: 'Organizations', row_id: id, summary: what });
       };
       if (c.action === 'add') {
         var checked = Orgs.validateNew(c.org, Db.readTable('OrgCategories'));
@@ -73,24 +93,37 @@ var OrgsApi = (function () {
         var id = 'org-' + Utilities.getUuid();
         var v = checked.value;
         Db.append('Organizations', {
-          id: id, name: v.name, category_id: v.category_id, public_contact: v.public_contact, claimed_by_id: actorId,
+          id: id, name: v.name, category_id: v.category_id, public_contact: v.public_contact, claimed_by_id: student,
           status_id: 'claimed', notes: v.notes, created_at: now, updated_at: now
         });
-        audit(id, 'Added and claimed for ' + actorId);
+        audit(id, 'Added and claimed for ' + student);
         return { ok: true, id: id };
       }
       var wanted = typeof c.org_id === 'string' ? c.org_id.trim() : '';
       var org = wanted ? orgs.filter(function (o) { return String(o.id).trim() === wanted; })[0] : null;
       if (!org) return refuse('That organization wasn’t found. Please reload.');
+      var claimed = String(org.claimed_by_id || '').trim();
+      var status = Orgs.statusOf(org);
       var patch = { updated_at: now };
       var summary = '';
+      var contact = null;
       if (c.action === 'claim') {
-        if (String(org.claimed_by_id || '').trim()) return refuse('Someone already claimed that organization.');
-        patch.claimed_by_id = actorId;
+        if (claimed || status !== 'open') return refuse('Someone already claimed that organization.');
+        patch.claimed_by_id = student;
         patch.status_id = 'claimed';
-        summary = 'Claimed for ' + actorId;
+        summary = 'Claimed for ' + student;
+      } else if (c.action === 'reassign') {
+        if (me.role !== 'admin') return refuse('Only an admin can reassign an organization.');
+        var to = typeof c.to_id === 'string' ? c.to_id.trim() : '';
+        if (!Orgs.isStudentRow(Orgs.rowById(roster, to))) return refuse('Pick a student to reassign it to.');
+        patch.claimed_by_id = to;
+        if (status === 'open') patch.status_id = 'claimed';
+        // Notes belong to the family; they don't pass to a different family.
+        if (!Orgs.sameFamily(Orgs.rowById(roster, to), Orgs.rowById(roster, claimed))) patch.notes = '';
+        summary = 'Reassigned to ' + to;
       } else {
-        if (!Orgs.canEdit(s.me, s.roster, org)) return refuse('Only the family it’s claimed for, or an admin, can change that.');
+        if (!claimed) return refuse('Claim it first.');
+        if (!Orgs.canEdit(me, roster, org)) return refuse('Only the family it’s claimed for, or an admin, can change that.');
         if (c.action === 'status') {
           var st = Orgs.validateStatus(c.status_id);
           if (!st.ok) return st;
@@ -102,33 +135,31 @@ var OrgsApi = (function () {
           patch.notes = n.value;
           summary = 'Notes changed';
         } else if (c.action === 'contact') {
-          var f = Invites.validateFollowUp(c.contact, Db.readTable('ContactMethods'), todayFor(cfg), cfg.recruiting_start);
+          var f = Invites.validateFollowUp(c.contact, methods(), todayFor(cfg), cfg.recruiting_start);
           if (!f.ok) return f;
-          Db.append('OrgContacts', {
-            id: 'oct-' + Utilities.getUuid(), org_id: String(org.id).trim(), method_id: f.value.method_id,
-            contact_date: f.value.contact_date, outcome: f.value.outcome, follow_up_date: '', entered_by_id: s.me.id, created_at: now
-          });
-          if (org.status_id === 'claimed' || !org.status_id) patch.status_id = 'contacted';
+          contact = f.value;
+          if (status === 'claimed') patch.status_id = 'contacted';
           summary = 'Contact logged (' + f.value.method_id + ')';
         } else if (c.action === 'release') {
           patch.claimed_by_id = '';
           patch.status_id = 'open';
+          patch.notes = ''; // the family's notes don't pass to whoever claims it next
           summary = 'Released';
-        } else if (c.action === 'reassign') {
-          if (s.me.role !== 'admin') return refuse('Only an admin can reassign an organization.');
-          var to = typeof c.to_id === 'string' ? c.to_id.trim() : '';
-          if (!Access.canActFor(s.me, s.roster, to)) return refuse('Pick a student to reassign it to.');
-          patch.claimed_by_id = to;
-          if (!org.status_id || org.status_id === 'open') patch.status_id = 'claimed';
-          summary = 'Reassigned to ' + to;
         }
       }
+      // Update the organization first; a contact row is added only once that worked, so a failed save leaves no orphan.
       if (!Db.update('Organizations', 'id', wanted, patch)) return refuse('That organization wasn’t found. Please reload.');
+      if (contact) {
+        Db.append('OrgContacts', {
+          id: 'oct-' + Utilities.getUuid(), org_id: wanted, method_id: contact.method_id, contact_date: contact.contact_date,
+          outcome: contact.outcome, follow_up_date: '', entered_by_id: meId, created_at: now
+        });
+      }
       audit(wanted, summary);
       return { ok: true, id: wanted };
     });
     if (!done.ok) return done;
-    var out = data(s);
+    var out = data(fresh || s);
     out.saved = done.id;
     return out;
   }

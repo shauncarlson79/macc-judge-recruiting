@@ -3,7 +3,9 @@
  * Pure: works on rows already read from the sheet. Runs in Apps Script (global `Orgs`) and Node (require).
  *
  * Everyone signed in sees every organization, its status, and who it's claimed for, so no place is asked twice.
- * Notes and the contact log are shown only to people who may edit it: the claimed student's family and admins.
+ * Claims are always for an active student; anyone in that student's family (and admins) may change it. Notes are shown
+ * only to them and are cleared when the organization passes to another family. Each family sees only the contacts its
+ * own members logged; admins see all (Owner's choice: history stays private per family).
  */
 var Orgs = (function () {
   'use strict';
@@ -70,12 +72,41 @@ var Orgs = (function () {
     return n.length > MAX.notes ? fail('Notes can be up to 500 characters.') : { ok: true, value: n };
   }
 
-  /** May this signed-in member change the organization? Admins always; otherwise the claimed student's family. */
+  function trimmed(v) { return String(v == null ? '' : v).trim(); }
+
+  function rowById(roster, id) {
+    var want = trimmed(id);
+    return want ? (roster || []).filter(function (r) { return trimmed(r.id) === want; })[0] || null : null;
+  }
+
+  function isStudentRow(r) { return Boolean(r && A.isValidMember(r) && trimmed(r.is_student).toUpperCase() === 'TRUE'); }
+
+  /** Claims go only to an active student this member may act for (a parent's own "Me" can't hold a claim). */
+  function canClaimFor(me, roster, studentId) {
+    return typeof studentId === 'string' && isStudentRow(rowById(roster, studentId)) && A.canActFor(me, roster, studentId.trim());
+  }
+
+  /** Same person, or both on the same family (by family_id). */
+  function sameFamily(me, other) {
+    if (!me || !other) return false;
+    if (trimmed(me.id) === trimmed(other.id)) return true;
+    var fam = trimmed(me.family_id);
+    return Boolean(fam) && fam === trimmed(other.family_id);
+  }
+
+  /** May this signed-in member change the organization? Admins always; otherwise anyone in the claimed student's family. */
   function canEdit(me, roster, org) {
     if (!A.isValidMember(me) || !org) return false;
     if (me.role === 'admin') return true;
-    var claimed = String(org.claimed_by_id || '').trim();
-    return Boolean(claimed) && A.canActFor(me, roster, claimed);
+    var claimed = trimmed(org.claimed_by_id);
+    return Boolean(claimed) && sameFamily(me, rowById(roster, claimed));
+  }
+
+  /** The stored status, trimmed, if it's a known one; otherwise what the claim implies. */
+  function statusOf(org) {
+    var s = trimmed(org && org.status_id);
+    if (STATUSES.some(function (x) { return x.id === s; })) return s;
+    return trimmed(org && org.claimed_by_id) ? 'claimed' : 'open';
   }
 
   function personName(roster, id) {
@@ -89,26 +120,40 @@ var Orgs = (function () {
    */
   function list(orgs, contacts, me, roster) {
     var byOrg = Object.create(null);
+    var admin = Boolean(me && A.isValidMember(me) && me.role === 'admin');
     (contacts || []).forEach(function (c) {
       if (!c || !c.org_id) return;
-      var k = String(c.org_id).trim();
-      (byOrg[k] = byOrg[k] || []).push({ method_id: c.method_id, contact_date: String(c.contact_date || ''), outcome: text(c.outcome) });
+      // Each family sees the contacts its own members logged; admins see all.
+      if (!admin && !sameFamily(me, rowById(roster, c.entered_by_id))) return;
+      var k = trimmed(c.org_id);
+      (byOrg[k] = byOrg[k] || []).push({
+        method_id: trimmed(c.method_id), contact_date: trimmed(c.contact_date), outcome: text(c.outcome), at: trimmed(c.created_at)
+      });
     });
+    var newestFirst = function (a, b) {
+      var x = b.contact_date + ' ' + b.at, y = a.contact_date + ' ' + a.at;
+      return x < y ? -1 : x > y ? 1 : 0;
+    };
     return (orgs || []).filter(function (o) { return o && o.id && text(o.name); }).map(function (o) {
       var id = String(o.id).trim();
       var claimed = String(o.claimed_by_id || '').trim();
       var mine = canEdit(me, roster, o);
-      var status = STATUSES.some(function (s) { return s.id === o.status_id; }) ? o.status_id : (claimed ? 'claimed' : 'open');
+      var status = statusOf(o);
       var view = {
         id: id, name: text(o.name), category_id: String(o.category_id || '').trim(), public_contact: text(o.public_contact),
         status_id: status, claimed_by_id: claimed, claimed_for: claimed ? personName(roster, claimed) : '', can_edit: mine
       };
       if (mine) {
         view.notes = text(o.notes);
-        view.contacts = (byOrg[id] || []).sort(function (a, b) { return a.contact_date < b.contact_date ? 1 : -1; });
+        view.contacts = (byOrg[id] || []).sort(newestFirst).map(function (c) {
+          return { method_id: c.method_id, contact_date: c.contact_date, outcome: c.outcome };
+        });
       }
       return view;
-    }).sort(function (a, b) { return a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1; });
+    }).sort(function (a, b) {
+      var x = a.name.toLowerCase(), y = b.name.toLowerCase();
+      return x < y ? -1 : x > y ? 1 : (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+    });
   }
 
   return {
@@ -119,6 +164,11 @@ var Orgs = (function () {
     validateStatus: validateStatus,
     validateNotes: validateNotes,
     canEdit: canEdit,
+    canClaimFor: canClaimFor,
+    isStudentRow: isStudentRow,
+    sameFamily: sameFamily,
+    rowById: rowById,
+    statusOf: statusOf,
     list: list
   };
 })();
