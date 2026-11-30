@@ -8,7 +8,7 @@
 #     3 follow-up reviews per PR (Owner request, Nov 30 2026). Every follow-up counts, including /review
 #     comments. After 3, pushes don't start one; the workflow says so once on the PR, and the AI asks the
 #     Owner before each further review (AGENTS.md "Gemini re-reviews"). A push with no new changes of the
-#     PR's own (for example "update branch") is skipped.
+#     PR's own (for example "update branch") is skipped. If a ready PR has no review yet, a push runs the first one.
 #     All of these are skipped when the PR only changes docs/** or Markdown (governance .md files still
 #     count), or carries the label "skip-gemini".
 #   - the Owner or a collaborator comments "@gemini-cli /review" on a PR. This reviews only the
@@ -112,13 +112,12 @@ jobs:
           followups=0; [ "${total}" -gt 0 ] && followups=$((total - 1))
           follow_up=false; [ "${total}" -gt 0 ] && follow_up=true
           # A push to a ready PR re-reviews automatically, up to 3 follow-ups (Owner request, Nov 30 2026).
-          # Skipped before the first review, and once 3 follow-ups exist (the step after this posts a note).
+          # With no review yet (the first one failed or posted nothing), the push runs the first, full review.
+          # Skipped once 3 follow-ups exist (the step after this posts a note).
           auto=false; skip=false; cap_note=false
           if [ "${EVENT}" = "pull_request" ] && [ "${ACTION}" = "synchronize" ]; then
             auto=true
-            if [ "${total}" -eq 0 ]; then skip=true
-            elif [ "${followups}" -ge 3 ]; then skip=true; cap_note=true
-            fi
+            if [ "${followups}" -ge 3 ]; then skip=true; cap_note=true; fi
           fi
           # Follow-up (a /review comment or an automatic re-review): review only the commits since Gemini's
           # last review, to save tokens. A failure (no earlier review, force-push, API error, diff over 200 KB)
@@ -239,8 +238,8 @@ jobs:
               Contact info is never public. PRs over ~300 changed lines or ~10 files need a split
               plan. Migrations need a written rollback in the PR and must never edit an already
               applied migration file.
-            - Get the change with pull_request_read method "get" (title and body) and, for a full
-              review, method "get_diff". Do not call get_files, get_comments or get_reviews: they fail with a
+            - Get the change with pull_request_read method "get" (title, body and head.sha) and, for a full
+              review, method "get_diff" right after it. Do not call get_files, get_comments or get_reviews: they fail with a
               schema error in this server version. The checkout is the default branch, not the PR,
               so read_file shows code before the change; use it for surrounding context only. Do not guess: trace a concrete failure path for every
               finding, or leave it out.
@@ -263,11 +262,13 @@ jobs:
             - Skip pure style, naming and formatting preferences.
 
             Output:
-            - Create a pending review with pull_request_review_write (method "create"), passing commitID set
-              to reviewed_sha from .gemini/context.json when it is not empty (if that call fails, retry once
-              without commitID). If creating fails
-              because a pending review already exists, submit the existing one first (method
-              "submit_pending", event "COMMENT") and then create yours.
+            - Create a pending review with pull_request_review_write (method "create") and always pass
+              commitID: for a follow-up review, reviewed_sha from .gemini/context.json; for a full review (or
+              if reviewed_sha is empty), the head.sha from the "get" call you made right before get_diff. Never
+              create the review without commitID. If creating fails because a pending review already exists,
+              submit the existing one first (method "submit_pending", event "COMMENT") and then create yours
+              with the same commitID. If GitHub rejects the commitID (for example, the commit is no longer on
+              the PR after a force-push), stop without posting a review: the next run reviews the new commits.
             - Add an inline comment with add_comment_to_pending_review for each finding, on the
               exact line. Start each with a severity tag: [CRITICAL], [HIGH], [MEDIUM] or [LOW],
               then one sentence on the defect, the concrete failure scenario, and a suggested fix.
