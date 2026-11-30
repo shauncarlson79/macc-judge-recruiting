@@ -144,7 +144,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         with:
           gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
-          gemini_model: gemini-4-hydrogen
+          gemini_model: gemini-4-neon
           workflow_name: gemini-review
           github_pr_number: ${{ steps.ctx.outputs.pr }}
           settings: |-
@@ -215,7 +215,7 @@ jobs:
               then one sentence on the defect, the concrete failure scenario, and a suggested fix.
             - Submit with pull_request_review_write (method "submit_pending", event "COMMENT").
               Never use APPROVE or REQUEST_CHANGES.
-            - The review body must start with exactly "Gemini adversarial review (gemini-4-hydrogen)"
+            - The review body must start with exactly "Gemini adversarial review (gemini-4-neon)"
               (the workflow uses it to find your last review), add " - follow-up" if
               incremental_since_commit was set, then a count per
               severity and a 1-3 line summary. If you found nothing at MEDIUM or above, say so
