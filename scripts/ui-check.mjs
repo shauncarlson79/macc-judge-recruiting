@@ -6,7 +6,7 @@
 // no console errors, wrong-code message, back button, and that a one-person account skips the picker.
 // Then at 390 px: blocked browser storage, leaving a screen mid-request, Back after a reload, and that sign-out
 // clears the last person's details. Also the public progress numbers, chart readout, table, empty state, and the
-// admin's daily slot count, the "log an invite" wizard, and the hub.
+// admin's daily slot count, the "log an invite" wizard, the hub, and the members' Guide.
 import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -442,6 +442,46 @@ async function signIn(page, email) {
   check(await page.locator('#log-credit option').count() === 0, 'sign-out left family names in the credit list');
   check((await page.textContent('#done-text')) === '', 'sign-out left the saved message in the page');
   check(await page.inputValue('#log-email') === '', 'sign-out left the invitee email in the page');
+  await page.close();
+}
+{
+  // Members' Guide (PR 1e-1): scripts with Copy, an email's subject, video links, unsafe markup dropped, and sign-out.
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(base);
+  await signIn(page, 'parent@example.com');
+  await page.waitForSelector('#view-picker:not([hidden])');
+  await page.click('.person >> nth=1');
+  await page.waitForSelector('#view-welcome:not([hidden])');
+  await page.click('#go-guide');
+  await page.waitForSelector('#view-guide:not([hidden])');
+  check(await page.locator('#guide-body details').count() === 3, 'guide: wrong number of scripts');
+  check(/Text and phone scripts/.test(await page.textContent('#guide-body')), 'guide: scripts heading missing');
+  await page.click('#guide-body summary:has-text("Text Message Template")');
+  check(/Salem Church/.test(await page.textContent('#guide-body details[open]')), 'guide: script text missing');
+  await page.click('#guide-body summary:has-text("Sample email")');
+  check(/Subject: Will you judge\?/.test(await page.textContent('#guide-body')), 'guide: email subject missing');
+  check(await page.locator('#guide-body button:has-text("Copy subject")').count() === 1, 'guide: no Copy subject button');
+  check(await page.locator('#guide-body img, #guide-body script, #guide-body a[href^="javascript"]').count() === 0, 'guide: unsafe markup kept');
+  check(await page.evaluate(() => window.__guideXss) === undefined, 'guide: unsafe markup ran');
+  check(await page.locator('.glist a[href="https://youtu.be/wxBqqGrpOZY"]').count() === 1, 'guide: video link missing');
+  check(await page.locator('.glist a[target="_blank"][rel~="noopener"]').count() >= 8, 'guide: links should open safely in a new tab');
+  await audit(page, 'guide');
+  await page.click('#guide-back');
+  await page.waitForSelector('#view-welcome:not([hidden])');
+  await page.goBack();
+  await page.waitForSelector('#view-guide:not([hidden])');
+  await page.click('#guide-back');
+  await page.click('#sign-out');
+  check((await page.textContent('#guide-body')) === '', 'sign-out left the guide in the page');
+  await page.goBack();
+  await page.goBack();
+  await page.waitForTimeout(300);
+  check(await page.isHidden('#view-guide'), 'Back after sign-out reopened the guide');
+  const sw = await page.evaluate(() => document.documentElement.scrollWidth);
+  check(sw <= 390, `guide: page scrolls sideways (${sw})`);
+  check(errors.length === 0, `guide: errors ${JSON.stringify(errors)}`);
   await page.close();
 }
 await browser.close();

@@ -32,7 +32,7 @@ Conventions:
 | `ContactMethods` | `id`, `label`, `sort`, `active` | Phone, Text, Email, In person, Social. |
 | `Statuses` | `id`, `label`, `stage`, `sort`, `active` | Funnel stage for an invite: `asked`, `interested`, `said_yes`, `registered`, `declined`. |
 | `OrgCategories` | `id`, `label`, `sort`, `active` | Education, Clubs and organizations, Church and ministry, Government and media, Business, Financial. |
-| `Resources` | `id`, `title`, `url`, `category`, `audience`, `sort`, `active` | Links in the Resources section. `audience` is `public` or `members`. |
+| `Resources` | `id`, `title`, `url`, `category`, `audience`, `sort`, `active` | Links in the members' Guide. `category` is `video`, `printable`, `ncfca`, or `link`; `url` must start with `https://`. `audience` is `public` or `members`. With no active rows, the Guide shows starter links (`src/shared/content.js`). |
 
 ## People and access
 
@@ -64,7 +64,7 @@ Conventions:
 | Tab | Columns | Purpose |
 |---|---|---|
 | `Snapshots` | `date`, `slots_filled`, `judges`, `asks`, `source` | One row per day for the burn-up charts. `source` is `manual` (typed in by the admin) or `import`. |
-| `ScriptLibrary` | `id`, `kind`, `title`, `subject`, `html`, `sort`, `version`, `active`, `updated_at` | Master scripts and email templates. `kind` is `script` or `template`. Admins paste new ones in the template library. |
+| `ScriptLibrary` | `id`, `kind`, `title`, `subject`, `html`, `sort`, `version`, `active`, `updated_at` | The members' Guide: scripts, email templates, prayer, social media policy. `kind` is `text`, `visit`, `email`, `prayer`, or `social` (older `script` = `text`, `template` = `email`). `html` allows only p, br, b, i, u, ul, ol, li, h4, and `https://` links; anything else shows as plain text. With no active rows, the Guide shows starter scripts (`src/shared/content.js`). |
 | `UserScripts` | `roster_id`, `script_id`, `html`, `based_on_version`, `updated_at` | Each person's saved copy. When the master's `version` is newer, they see an "updated original" notice. |
 | `AuditLog` | `at`, `actor_id`, `action`, `table`, `row_id`, `summary` | Who changed what. `summary` never repeats contact details. |
 
