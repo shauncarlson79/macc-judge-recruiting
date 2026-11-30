@@ -1,0 +1,97 @@
+# Architecture
+
+How the MACC Judge Recruiting Hub is built and why. Status: PR 0b ships the skeleton; features arrive by phase
+(`docs/HANDOFF.md` §5). Plan and mockups: https://claude.ai/artifact/35efm6HxfUFb5royVD1XqZ
+
+## 1. The pieces
+
+| Piece | What it is | Notes |
+|---|---|---|
+| Web app | Google Apps Script (V8), served with `HtmlService` | Deployed as **Execute as: Me** (MoorheadJudges@ncfca.org), **Who has access: Anyone**. No one sees Google's authorization or "unverified app" screens. |
+| Datastore | The private "MACC Moorhead Recruiting Tracker" Google Sheet | Owned by MoorheadJudges@ncfca.org and shared with no one else. Its ID lives only in Script Properties (`TRACKER_ID`). |
+| Front end | One HTML page with plain CSS and JavaScript | No framework or build step. Talks to the server only through `google.script.run`. |
+| Shared logic | `src/shared/*.js` | Pure functions (goals, pace, matching rules) that run in both Apps Script and Node, so they are unit-tested locally. |
+| Tooling | Node 22 scripts in `scripts/`, tests in `test/` | No runtime dependencies. clasp (deploy tool) arrives in PR 0c. |
+| CI | `.github/workflows/ci.yml` | Build check, tests, lint, dependency audit, and gitleaks secret scan on every PR. |
+| Code review bot | `.github/workflows/gemini-review.yml` | Reviews **code diffs only**. The repo never contains judge or roster data (see `docs/no-ai-policy.md`). |
+
+## 2. Environments
+
+| Environment | Apps Script project | Sheet | Who uses it |
+|---|---|---|---|
+| Production | "MACC Judge Hub" | MACC Moorhead Recruiting Tracker (real data) | Everyone |
+| Staging | "MACC Judge Hub – STAGING" | MACC Tracker – STAGING (synthetic data only) | The Owner, to preview changes |
+
+The same code runs in both. Each project's Script Properties point it at its own sheet. Deploy steps are in
+`docs/deploy.md` (PR 0c).
+
+## 3. Who can do what
+
+| Role | How they get in | Can |
+|---|---|---|
+| Public | Opens the link | See club totals, goals, milestones, how to sign up as a judge, contacts, and resources. Never names. |
+| Student | Email code (often through a parent's email) | Log invites, see their own hub, scripts, templates, charts, and the members-only leaderboard. |
+| Parent | Email code | Everything a student can, plus acting for any student in their family. |
+| Admin (Owner) | Email code | Settings, goals, lookups, roster, template library, NCFCA import, match review, and the audit log. |
+
+Roles and family links live in the Roster tab. **Every server function checks the session and role on the server.**
+Hiding something in the UI is never the only control.
+
+## 4. Sign-in flow (Phase 1)
+
+1. The person enters their email. If it's on the Roster, the server makes a random 6-digit code, stores only its
+   SHA-256 hash in `CacheService` for 10 minutes, and emails the code with `MailApp` from MoorheadJudges@ncfca.org.
+   Unknown emails get the same "check your email" message, so nobody can probe who is on the roster.
+2. The person enters the code. After 5 wrong tries the code is thrown away.
+3. On success the server creates a random session token, stores its hash with an expiry 30 days out in the Sessions
+   tab, and returns the token. The browser keeps it in `localStorage`.
+4. Every later call sends the token. The server looks up the hash, checks the expiry and role, and records who acted.
+5. A parent picks "who's recruiting today." Entries record both **entered by** (the signed-in person) and
+   **credited to** (the student).
+
+## 5. Speed
+
+Apps Script calls take about half a second to a second, so the app:
+
+- loads the page shell once and fetches everything for the current view in **one** call,
+- caches public totals in `CacheService` for 5 minutes,
+- reads whole ranges with one `getValues()` and writes with `LockService` held, so two people never collide,
+- updates the screen right away when someone saves, then confirms in the background, and
+- paints the last-known data from `localStorage` immediately on return visits.
+
+## 6. Security basics
+
+- Output is escaped. HTML scriptlets use `<?= ?>`, and the lint rule `unescaped-scriptlet` blocks `<?!= ?>`.
+- Rich text from the script and template editors is cleaned on the server against an allowlist (`b`, `i`, `u`, `p`,
+  `br`, `ul`, `ol`, `li`, `a[href=https:]`, `h3`, `h4`) before it's saved.
+- App code never logs (lint rule `no-logging`), so logs can't capture personal data.
+- The app makes no outbound network calls. The no-AI guard test fails CI if `UrlFetchApp`, `fetch`, an AI service,
+  an unapproved host, or a spreadsheet ID appears in app code.
+- OAuth scopes are limited to Sheets and sending email; `scripts/check.mjs` rejects any other scope.
+
+## 7. Code layout
+
+```
+src/
+  appsscript.json     Apps Script manifest (Tier 2)
+  server/             Server code (Apps Script globals): entry points, auth, data access
+  shared/             Pure logic used by server and tests (goals.js, ...)
+  client/             HTML pages and their CSS and JS
+scripts/              check, lint, and local preview (npm run dev)
+test/                 Node tests, including the no-AI guard
+docs/                 This file, data model, no-AI policy, deploy steps
+```
+
+**Writing code that runs in both places:** Apps Script puts every file in one global scope. Each shared module is
+one `var Name = (function () { ... })();` and ends with
+`if (typeof module !== 'undefined' && module.exports) module.exports = Name;` so Node tests can `require` it.
+Avoid top-level `const`/`let` names that could clash between files.
+
+## 8. Commands
+
+| Command | What it does |
+|---|---|
+| `npm run check` | Syntax-checks every JS file and validates the manifest (web app access, time zone, scopes) |
+| `npm test` | Unit tests plus the no-AI guard |
+| `npm run lint` | Project rules: no logging, no eval, escaped HTML, no tabs or trailing spaces |
+| `npm run dev` | Local preview at http://localhost:8080 with no Google services |

@@ -1,0 +1,45 @@
+// Build check: syntax-checks every JS file and validates the Apps Script manifest.
+// No dependencies; run with `npm run check`.
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join, extname } from 'node:path';
+import { spawnSync } from 'node:child_process';
+
+const roots = ['src', 'scripts', 'test'];
+const files = [];
+const walk = (dir) => {
+  for (const name of readdirSync(dir)) {
+    const p = join(dir, name);
+    if (statSync(p).isDirectory()) walk(p);
+    else if (['.js', '.mjs'].includes(extname(p))) files.push(p);
+  }
+};
+roots.forEach(walk);
+
+let failed = 0;
+for (const f of files) {
+  const r = spawnSync(process.execPath, ['--check', f], { encoding: 'utf8' });
+  if (r.status !== 0) {
+    failed++;
+    console.error(`syntax error: ${f}\n${r.stderr}`);
+  }
+}
+
+const manifest = JSON.parse(readFileSync('src/appsscript.json', 'utf8'));
+const expect = (cond, msg) => { if (!cond) { failed++; console.error(`manifest: ${msg}`); } };
+expect(manifest.runtimeVersion === 'V8', 'runtimeVersion must be V8');
+expect(manifest.timeZone === 'America/Chicago', 'timeZone must be America/Chicago');
+expect(manifest.webapp?.executeAs === 'USER_DEPLOYING', 'webapp.executeAs must be USER_DEPLOYING');
+expect(manifest.webapp?.access === 'ANYONE_ANONYMOUS', 'webapp.access must be ANYONE_ANONYMOUS');
+const allowedScopes = new Set([
+  'https://www.googleapis.com/auth/spreadsheets',
+  'https://www.googleapis.com/auth/script.send_mail',
+]);
+// A missing list makes Apps Script infer broad scopes on its own, so it must be explicit.
+expect(Array.isArray(manifest.oauthScopes) && manifest.oauthScopes.length > 0, 'oauthScopes must be an explicit, non-empty list');
+for (const s of manifest.oauthScopes || []) expect(allowedScopes.has(s), `scope not approved: ${s}`);
+
+if (failed) {
+  console.error(`check failed: ${failed} problem(s)`);
+  process.exit(1);
+}
+console.log(`check passed: ${files.length} JS files, manifest OK`);

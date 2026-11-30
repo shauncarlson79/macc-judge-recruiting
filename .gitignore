@@ -1,0 +1,9 @@
+node_modules/
+coverage/
+*.log
+.DS_Store
+# clasp credentials and project bindings never go in the repo
+.clasprc.json
+.clasp.json
+.clasp*.json
+!.clasp.example.json
