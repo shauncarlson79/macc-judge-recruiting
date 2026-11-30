@@ -57,6 +57,15 @@ Hiding something in the UI is never the only control.
    `whoAmI`, and `signOut`. `test/schema.test.js` fails if another one appears, so each addition gets a security review.
    They return `{ ok, ... }` and turn unexpected errors into a plain message with no internal detail.
 
+### Sign-in screens
+
+One question per screen: email → 6-digit code → "who's recruiting today?" (skipped when you can only act for yourself)
+→ welcome. The session token and the chosen person are kept in the browser's `localStorage` for 30 days; if storage is
+blocked, sign-in still works but isn't remembered. The phone back button moves between steps through
+`google.script.history`. Text is always set with `textContent`, never as HTML. Each server call disables its buttons
+while it runs, and answers to an older request are ignored. In `npm run dev`, a fake `google.script.run` with made-up
+people stands in for the server (any email; code `123456`).
+
 ## 5. Speed
 
 Apps Script calls take about half a second to a second, so the app:
@@ -103,4 +112,5 @@ Avoid top-level `const`/`let` names that could clash between files.
 | `npm test` | Unit tests plus the no-AI guard |
 | `npm run lint` | Project rules: no logging, no eval, escaped HTML, no tabs or trailing spaces |
 | `npm run dev` | Local preview at http://localhost:8080 with no Google services |
+| `node scripts/ui-check.mjs [folder]` | With `npm run dev` running: walks the sign-in screens at 390 px and 1280 px in light and dark, checks for sideways scroll, small tap targets, and console errors, and saves screenshots (needs Playwright on the machine; not run in CI) |
 | `npm run deploy` | Used by the Deploy workflow (and by hand from Cloud Shell); see `docs/deploy.md`. AI tools never run it. |

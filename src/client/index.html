@@ -7,10 +7,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap">
   <style>
-    /* Open Doors: NCFCA gold and blue. Placeholder page until Phase 1. */
+    /* Open Doors: NCFCA gold and blue. One question per screen; 17 px text; 48 px buttons. */
     :root {
       --bg: #ffffff; --surface: #ffffff; --fg: #16324f; --muted: #52657d; --line: #dfe6ef;
       --gold: #e9c46a; --on-gold: #16324f; --blue: #1f6fb2; --on-blue: #ffffff; --soft: #f3f7fb;
+      --error: #a12b2b; --ok: #1d6b45;
       --display: "Fraunces", Georgia, "Times New Roman", serif;
       --body: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     }
@@ -18,10 +19,12 @@
       :root {
         --bg: #0f1a27; --surface: #152234; --fg: #eaf1f8; --muted: #a9b7c8; --line: #253549;
         --gold: #e9c46a; --on-gold: #16324f; --blue: #6fb1ee; --on-blue: #0f1a27; --soft: #1a2a3e;
+        --error: #ff9b9b; --ok: #7fd3a6;
         color-scheme: dark;
       }
     }
     * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
     body { margin: 0; background: var(--bg); color: var(--fg); font: 17px/1.55 var(--body); }
     .band { background: var(--gold); color: var(--on-gold); padding: 28px max(16px, env(safe-area-inset-left)) 24px; }
     .wrap { max-width: 640px; margin: 0 auto; display: flex; flex-direction: column; gap: 8px; }
@@ -29,16 +32,30 @@
     h1 { font-family: var(--display); font-size: clamp(28px, 7vw, 40px); line-height: 1.1; margin: 0; text-wrap: balance; }
     main { padding: 24px max(16px, env(safe-area-inset-left)) 40px; }
     .card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 20px; display: flex; flex-direction: column; gap: 14px; }
-    h2 { font-family: var(--display); font-size: 24px; margin: 0; }
+    h2 { font-family: var(--display); font-size: 24px; margin: 0; outline: none; }
     .facts { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
     .facts li { background: var(--soft); border-radius: 999px; padding: 6px 12px; font-size: 15px; }
-    .btn { display: flex; align-items: center; justify-content: center; min-height: 48px; border-radius: 12px; font-weight: 700; text-decoration: none; padding: 0 16px; }
+    .btn { display: flex; align-items: center; justify-content: center; min-height: 48px; border-radius: 12px; font: 700 17px var(--body); text-decoration: none; padding: 0 16px; border: 0; cursor: pointer; width: 100%; }
     .btn-primary { background: var(--blue); color: var(--on-blue); }
-    .btn-secondary { border: 2px solid var(--line); color: var(--fg); }
-    .btn:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }
+    .btn-secondary { background: transparent; border: 2px solid var(--line); color: var(--fg); }
+    .btn:disabled { opacity: .6; cursor: progress; }
+    .btn:focus-visible, .link:focus-visible, input:focus-visible, .person:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }
+    .link { background: none; border: 0; padding: 8px 0; min-height: 44px; color: var(--blue); font: 600 16px var(--body); text-decoration: underline; cursor: pointer; text-align: left; }
+    .links { display: flex; flex-wrap: wrap; gap: 4px 20px; }
+    label { font-weight: 600; }
+    input[type="email"], input[type="text"] { width: 100%; min-height: 52px; border: 2px solid var(--line); border-radius: 12px; padding: 10px 14px; font: 500 19px var(--body); color: var(--fg); background: var(--bg); }
+    .code-input { letter-spacing: .4em; font-variant-numeric: tabular-nums; font-size: 24px !important; text-align: center; }
     .note { color: var(--muted); font-size: 15px; margin: 0; }
+    .msg { margin: 0; font-weight: 600; min-height: 1.5em; }
+    .msg.error { color: var(--error); }
+    .msg.ok { color: var(--ok); }
+    .people { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
+    .person { width: 100%; min-height: 56px; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 16px; border: 2px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--fg); font: 600 18px var(--body); cursor: pointer; text-align: left; }
+    .person[aria-pressed="true"] { border-color: var(--blue); }
+    .person small { color: var(--muted); font-weight: 500; font-size: 14px; }
     .contact { user-select: all; font-weight: 600; }
     footer { color: var(--muted); font-size: 13px; text-align: center; padding-bottom: 24px; }
+    @media (prefers-reduced-motion: no-preference) { .card { transition: opacity .15s; } }
   </style>
 </head>
 <body>
@@ -51,8 +68,9 @@
   </header>
   <main>
     <div class="wrap">
-      <section class="card" aria-labelledby="need">
-        <h2 id="need">We need community judges</h2>
+      <!-- Public page (placeholder until PR 1c) -->
+      <section class="card" id="view-public" aria-labelledby="h-public">
+        <h2 id="h-public" tabindex="-1">We need community judges</h2>
         <ul class="facts">
           <li>No experience needed</li>
           <li>Training provided</li>
@@ -61,11 +79,336 @@
         <a class="btn btn-primary" href="https://myplace.ncfca.org/set-judge-tournament/8a24785a-bcc8-46d5-bbc3-20280e5df119" target="_blank" rel="noopener">Sign up to judge</a>
         <a class="btn btn-secondary" href="https://ncfca.org/judge/judge-registration/" target="_blank" rel="noopener">How judge sign-up works</a>
         <a class="btn btn-secondary" href="https://www.youtube.com/watch?v=ocRlhRJk9i0" target="_blank" rel="noopener">Watch the 2-minute preview</a>
-        <p class="note">The club's recruiting hub for students and parents opens soon.</p>
         <p class="note">Questions? <span class="contact">MoorheadJudges@ncfca.org</span></p>
+        <hr style="border:0;border-top:1px solid var(--line);width:100%">
+        <p class="note">Students and parents in the club:</p>
+        <button type="button" class="btn btn-secondary" id="go-signin">Recruiter sign-in</button>
+      </section>
+
+      <!-- Step 1: email -->
+      <section class="card" id="view-email" aria-labelledby="h-email" hidden>
+        <h2 id="h-email" tabindex="-1">What's your email?</h2>
+        <form id="form-email" novalidate>
+          <div style="display:flex;flex-direction:column;gap:8px">
+            <label for="email">Use the email the club has on file. Students can use a parent's email.</label>
+            <input id="email" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" required>
+            <p class="msg" id="msg-email" role="status" aria-live="polite"></p>
+            <button type="submit" class="btn btn-primary">Send my code</button>
+          </div>
+        </form>
+        <div class="links"><button type="button" class="link" data-back="public">Back</button></div>
+      </section>
+
+      <!-- Step 2: code -->
+      <section class="card" id="view-code" aria-labelledby="h-code" hidden>
+        <h2 id="h-code" tabindex="-1">Check your email for a 6&#8209;digit code</h2>
+        <p class="note" id="code-sent-to"></p>
+        <form id="form-code" novalidate>
+          <div style="display:flex;flex-direction:column;gap:8px">
+            <label for="code">Sign-in code</label>
+            <input id="code" class="code-input" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required>
+            <p class="msg" id="msg-code" role="status" aria-live="polite"></p>
+            <button type="submit" class="btn btn-primary">Sign in</button>
+          </div>
+        </form>
+        <div class="links">
+          <button type="button" class="link" id="resend">Send a new code</button>
+          <button type="button" class="link" data-back="email">Use a different email</button>
+        </div>
+        <p class="note">The code works for 10 minutes. Not there? Check your spam folder.</p>
+      </section>
+
+      <!-- Step 3: who's recruiting -->
+      <section class="card" id="view-picker" aria-labelledby="h-picker" hidden>
+        <h2 id="h-picker" tabindex="-1">Who's recruiting today?</h2>
+        <p class="note">Invites you log will be credited to the person you pick. You can change this anytime.</p>
+        <ul class="people" id="people"></ul>
+      </section>
+
+      <!-- Signed in -->
+      <section class="card" id="view-welcome" aria-labelledby="h-welcome" hidden>
+        <h2 id="h-welcome" tabindex="-1">Welcome</h2>
+        <p id="recruiting-as" class="note"></p>
+        <p>Your recruiting hub opens soon. You'll log invites, see your goals, and find scripts here.</p>
+        <p class="msg" id="msg-welcome" role="status" aria-live="polite"></p>
+        <div class="links">
+          <button type="button" class="link" id="change-person" hidden>Change who's recruiting</button>
+          <button type="button" class="link" id="sign-out">Sign out</button>
+        </div>
       </section>
     </div>
   </main>
   <footer>Version <?= version ?></footer>
+
+  <script>
+  (function () {
+    'use strict';
+
+    var TOKEN_KEY = 'macc.token';
+    var ACTOR_KEY = 'macc.actor';
+    var VIEWS = ['public', 'email', 'code', 'picker', 'welcome'];
+    var state = { email: '', me: null, actors: [], seq: 0 };
+    var pending = {}; // screen name -> number of the call that disabled its buttons
+
+    // Browser storage can be blocked. A copy in memory keeps this tab working; storage only adds "remember me".
+    var mem = {};
+    var store = {
+      get: function (k) {
+        if (Object.prototype.hasOwnProperty.call(mem, k)) return mem[k];
+        try { return window.localStorage.getItem(k); } catch (e) { return null; }
+      },
+      set: function (k, v) {
+        mem[k] = v;
+        try { window.localStorage.setItem(k, v); } catch (e) { /* not remembered */ }
+      },
+      del: function (k) {
+        delete mem[k];
+        try { window.localStorage.removeItem(k); } catch (e) { /* nothing stored */ }
+      }
+    };
+
+    function $(id) { return document.getElementById(id); }
+
+    function hasHistoryApi() {
+      return window.google && google.script && google.script.history;
+    }
+
+    // Shows one screen. push=true adds it to the back-button history.
+    // push='replace' relabels the current back-button step instead of adding one (used on page load).
+    function show(name, push) {
+      if (VIEWS.indexOf(name) < 0) name = 'public';
+      VIEWS.forEach(function (v) { $('view-' + v).hidden = v !== name; });
+      var heading = $('view-' + name).querySelector('h2');
+      if (heading) heading.focus();
+      if (!push) return;
+      var replace = push === 'replace';
+      if (hasHistoryApi()) google.script.history[replace ? 'replace' : 'push']({ view: name }, null, name);
+      else if (window.history && window.history.pushState) {
+        window.history[replace ? 'replaceState' : 'pushState']({ view: name }, '', '#' + name);
+      }
+    }
+
+    // Browser back/forward. Pending answers are dropped so they can't jump to another screen.
+    function onBack(viewState) {
+      cancelCalls();
+      var view = (viewState && viewState.view) || 'public';
+      if (view === 'code' && !state.email) view = 'public';
+      if ((view === 'picker' || view === 'welcome') && !state.me) view = 'public';
+      if (view === 'picker' && state.actors.length <= 1) view = 'welcome';
+      if (view === 'picker') showPicker(false);
+      else if (view === 'welcome') showWelcome(false);
+      else show(view, false);
+    }
+
+    if (hasHistoryApi()) {
+      google.script.history.setChangeHandler(function (e) { onBack(e.state); });
+    } else {
+      window.addEventListener('popstate', function (e) { onBack(e.state); });
+    }
+
+    function say(id, text, kind) {
+      var el = $(id);
+      el.textContent = text || '';
+      el.className = 'msg' + (kind ? ' ' + kind : '');
+    }
+
+    function setBusy(section, busy) {
+      var buttons = $('view-' + section).querySelectorAll('button');
+      for (var i = 0; i < buttons.length; i++) buttons[i].disabled = busy;
+      var submit = $('view-' + section).querySelector('button[type="submit"]');
+      if (submit) {
+        if (!submit.dataset.label) submit.dataset.label = submit.textContent;
+        submit.textContent = busy ? 'Working…' : submit.dataset.label;
+      }
+    }
+
+    // Calls a server function. Answers to an older request are ignored, but its screen's buttons are always
+    // turned back on unless a newer call on that screen is still running.
+    function call(section, fn, args, onDone) {
+      var mine = ++state.seq;
+      pending[section] = mine;
+      setBusy(section, true);
+      function finish(result) {
+        if (pending[section] === mine) { delete pending[section]; setBusy(section, false); }
+        if (mine === state.seq) onDone(result);
+      }
+      var runner = google.script.run
+        .withSuccessHandler(function (result) { finish(result || { ok: false }); })
+        .withFailureHandler(function () {
+          finish({ ok: false, message: 'We could not reach the hub. Check your connection and try again.' });
+        });
+      runner[fn].apply(runner, args);
+    }
+
+    // The person moved to another screen: drop pending answers and turn every screen's buttons back on.
+    function cancelCalls() {
+      state.seq++;
+      Object.keys(pending).forEach(function (section) { setBusy(section, false); });
+      pending = {};
+    }
+
+    // Forgets the signed-in person and wipes their details from every screen (shared devices).
+    function forget() {
+      store.del(TOKEN_KEY);
+      store.del(ACTOR_KEY);
+      state.me = null;
+      state.actors = [];
+      state.email = '';
+      $('email').value = '';
+      $('code').value = '';
+      $('code-sent-to').textContent = '';
+      var list = $('people');
+      while (list.firstChild) list.removeChild(list.firstChild);
+      $('h-welcome').textContent = 'Welcome';
+      $('recruiting-as').textContent = '';
+      ['msg-email', 'msg-code', 'msg-welcome'].forEach(function (id) { say(id, ''); });
+    }
+
+    function fullName(p) {
+      return p.first_name + (p.last_initial ? ' ' + p.last_initial + '.' : '');
+    }
+
+    function currentActor() {
+      var id = store.get(ACTOR_KEY);
+      for (var i = 0; i < state.actors.length; i++) if (state.actors[i].id === id) return state.actors[i];
+      return null;
+    }
+
+    // push='replace' on page load, so a reload doesn't add a second back-button step and Back still has one to return to.
+    function signedIn(result, push) {
+      state.me = result.me;
+      state.actors = result.actors || [];
+      if (state.actors.length <= 1) {
+        if (state.actors[0]) store.set(ACTOR_KEY, state.actors[0].id);
+        showWelcome(push);
+      } else if (currentActor()) {
+        showWelcome(push);
+      } else {
+        showPicker(push);
+      }
+    }
+
+    function showPicker(push) {
+      var list = $('people');
+      while (list.firstChild) list.removeChild(list.firstChild);
+      var chosen = store.get(ACTOR_KEY);
+      state.actors.forEach(function (p) {
+        var li = document.createElement('li');
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'person';
+        b.setAttribute('aria-pressed', String(p.id === chosen));
+        var name = document.createElement('span');
+        name.textContent = fullName(p);
+        var role = document.createElement('small');
+        role.textContent = p.id === state.me.id ? 'Me' : 'Student';
+        b.appendChild(name);
+        b.appendChild(role);
+        b.addEventListener('click', function () {
+          store.set(ACTOR_KEY, p.id);
+          showWelcome(true);
+        });
+        li.appendChild(b);
+        list.appendChild(li);
+      });
+      show('picker', push);
+    }
+
+    function showWelcome(push) {
+      var actor = currentActor() || state.actors[0];
+      $('h-welcome').textContent = 'Welcome, ' + state.me.first_name;
+      $('recruiting-as').textContent = actor ? 'Recruiting as: ' + fullName(actor) : '';
+      $('change-person').hidden = state.actors.length <= 1;
+      say('msg-welcome', '');
+      show('welcome', push);
+    }
+
+    $('go-signin').addEventListener('click', function () {
+      cancelCalls();
+      say('msg-email', '');
+      show('email', true);
+    });
+
+    var backLinks = document.querySelectorAll('[data-back]');
+    for (var i = 0; i < backLinks.length; i++) {
+      backLinks[i].addEventListener('click', function (e) {
+        var target = e.currentTarget.getAttribute('data-back');
+        cancelCalls();
+        if (target === 'email') { say('msg-email', ''); $('email').value = state.email; }
+        show(target, true);
+      });
+    }
+
+    function sendCode(section) {
+      call(section, 'requestCode', [state.email], function (r) {
+        if (section === 'email') {
+          if (!r.ok) { say('msg-email', r.message || 'Something went wrong. Please try again.', 'error'); return; }
+          $('code-sent-to').textContent = 'If ' + state.email + ' is on the club roster, we just sent a code to it.';
+          $('code').value = '';
+          say('msg-code', '');
+          show('code', true);
+        } else {
+          say('msg-code', r.ok ? 'A new code is on its way.' : (r.message || 'Please try again.'), r.ok ? 'ok' : 'error');
+        }
+      });
+    }
+
+    $('form-email').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var value = $('email').value.trim();
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(value)) {
+        say('msg-email', 'Please enter a full email address, like name@example.com.', 'error');
+        $('email').focus();
+        return;
+      }
+      state.email = value;
+      sendCode('email');
+    });
+
+    $('resend').addEventListener('click', function () { sendCode('code'); });
+    $('email').addEventListener('input', function () { say('msg-email', ''); });
+    $('code').addEventListener('input', function () { say('msg-code', ''); });
+
+    $('form-code').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var code = $('code').value.replace(/\s+/g, '');
+      if (!/^\d{6}$/.test(code)) {
+        say('msg-code', 'The code is 6 numbers.', 'error');
+        $('code').focus();
+        return;
+      }
+      call('code', 'verifyCode', [state.email, code], function (r) {
+        if (!r.ok) {
+          say('msg-code', r.message || 'That code did not work.', 'error');
+          $('code').select();
+          return;
+        }
+        store.set(TOKEN_KEY, r.token);
+        signedIn(r, true);
+      });
+    });
+
+    $('change-person').addEventListener('click', function () { showPicker(true); });
+
+    // Sign out on this device right away, then end the session on the server in the background.
+    $('sign-out').addEventListener('click', function () {
+      var token = store.get(TOKEN_KEY);
+      cancelCalls();
+      if (token) google.script.run.withFailureHandler(function () { /* device is signed out either way */ }).signOut(token);
+      forget();
+      show('public', true);
+    });
+
+    // On load: if this device is signed in, check the session is still good. Forget it only when the server
+    // says it has ended, not after a dropped connection.
+    var saved = store.get(TOKEN_KEY);
+    if (saved) {
+      call('public', 'whoAmI', [saved], function (r) {
+        if (r.ok) signedIn(r, 'replace');
+        else if (r.signedIn === false) forget();
+      });
+    }
+  })();
+  </script>
 </body>
 </html>

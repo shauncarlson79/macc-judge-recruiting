@@ -1,16 +1,20 @@
-// Build check: syntax-checks every JS file and validates the Apps Script manifest.
+// Build check: syntax-checks every JS file and every inline <script> in the HTML pages, and validates the
+// Apps Script manifest.
 // No dependencies; run with `npm run check`.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, extname } from 'node:path';
 import { spawnSync } from 'node:child_process';
+import vm from 'node:vm';
 
 const roots = ['src', 'scripts', 'test'];
 const files = [];
+const pages = [];
 const walk = (dir) => {
   for (const name of readdirSync(dir)) {
     const p = join(dir, name);
     if (statSync(p).isDirectory()) walk(p);
     else if (['.js', '.mjs'].includes(extname(p))) files.push(p);
+    else if (extname(p) === '.html') pages.push(p);
   }
 };
 roots.forEach(walk);
@@ -21,6 +25,22 @@ for (const f of files) {
   if (r.status !== 0) {
     failed++;
     console.error(`syntax error: ${f}\n${r.stderr}`);
+  }
+}
+
+// Inline scripts (any attributes, except external src=) are compiled, never run. Scriptlets (<?= name ?>) are swapped for null first.
+let inline = 0;
+for (const f of pages) {
+  const html = readFileSync(f, 'utf8');
+  for (const m of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
+    if (/\bsrc\s*=/i.test(m[1])) continue; // external file, nothing inline to check
+    inline++;
+    try {
+      new vm.Script(m[2].replace(/<\?=?[\s\S]*?\?>/g, 'null'), { filename: `${f} (inline script ${inline})` });
+    } catch (e) {
+      failed++;
+      console.error(`syntax error: ${f} inline script\n${e.message}`);
+    }
   }
 }
 
@@ -42,4 +62,4 @@ if (failed) {
   console.error(`check failed: ${failed} problem(s)`);
   process.exit(1);
 }
-console.log(`check passed: ${files.length} JS files, manifest OK`);
+console.log(`check passed: ${files.length} JS files, ${inline} inline scripts, manifest OK`);
