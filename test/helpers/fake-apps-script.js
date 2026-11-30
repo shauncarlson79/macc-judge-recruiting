@@ -4,6 +4,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const crypto = require('node:crypto');
 
 class FakeRange {
   constructor(sheet, row, col, numRows = 1, numCols = 1) {
@@ -67,6 +68,7 @@ function createEnv({ trackerId = 'fake-tracker', spreadsheet = new FakeSpreadshe
   const cache = new Map();
   const lock = { waits: 0, releases: 0, held: false };
   const opened = [];
+  const mail = []; // emails handed to MailApp
   const globals = {
     SpreadsheetApp: { openById: (id) => { opened.push(id); return spreadsheet; }, flush: () => { events.push('flush'); } },
     PropertiesService: {
@@ -90,15 +92,24 @@ function createEnv({ trackerId = 'fake-tracker', spreadsheet = new FakeSpreadshe
       }),
     },
     HtmlService: {},
+    MailApp: { sendEmail: (msg) => { mail.push(msg); } },
+    Utilities: {
+      DigestAlgorithm: { SHA_256: 'sha256' },
+      Charset: { UTF_8: 'utf8' },
+      // Apps Script returns Java bytes (-128..127).
+      computeDigest: (alg, text) => [...crypto.createHash(alg).update(String(text), 'utf8').digest()].map((b) => (b > 127 ? b - 256 : b)),
+      getUuid: () => crypto.randomUUID(),
+    },
   };
   const context = vm.createContext({ ...globals });
   const root = path.join(__dirname, '..', '..', 'src');
-  for (const rel of ['shared/goals.js', 'shared/schema.js', 'server/db.js', 'server/schema.js', 'server/main.js']) {
+  for (const rel of ['shared/goals.js', 'shared/schema.js', 'shared/access.js', 'server/db.js', 'server/schema.js',
+    'server/email.js', 'server/auth.js', 'server/main.js']) {
     vm.runInContext(fs.readFileSync(path.join(root, rel), 'utf8'), context, { filename: rel });
   }
   // Runs setup() the way the Owner does: set the one-time ALLOW_SETUP flag first.
   const runSetup = () => { props.set('ALLOW_SETUP', 'yes'); return context.setup(); };
-  return { context, spreadsheet, props, cache, lock, opened, events, runSetup };
+  return { context, spreadsheet, props, cache, lock, opened, events, runSetup, mail };
 }
 
 module.exports = { createEnv, FakeSpreadsheet };

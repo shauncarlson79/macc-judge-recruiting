@@ -41,13 +41,18 @@ Hiding something in the UI is never the only control.
 
 1. The person enters their email. If it's on the Roster, the server makes a random 6-digit code, stores only its
    SHA-256 hash in `CacheService` for 10 minutes, and emails the code with `MailApp` from MoorheadJudges@ncfca.org.
-   Unknown emails get the same "check your email" message, so nobody can probe who is on the roster.
-2. The person enters the code. After 5 wrong tries the code is thrown away.
+   Unknown emails get the same "check your email" message, so nobody can probe who is on the roster. Email is sent
+   only when the `MAIL_MODE` Script Property is `live`. Limits: 3 codes per email per 15 minutes, 100 per hour overall.
+2. The person enters the code. After 5 wrong tries the code is thrown away. A code works once.
 3. On success the server creates a random session token, stores its hash with an expiry 30 days out in the Sessions
    tab, and returns the token. The browser keeps it in `localStorage`.
 4. Every later call sends the token. The server looks up the hash, checks the expiry and role, and records who acted.
 5. A parent picks "who's recruiting today." Entries record both **entered by** (the signed-in person) and
-   **credited to** (the student).
+   **credited to** (the student). Who may act for whom (`src/shared/access.js`): an admin for any active student, a
+   parent for the active students in their family, a student only for themselves. Anything else gets nobody.
+6. Browser-callable functions are `doGet`, `health`, `setup` (locked by `ALLOW_SETUP`), `requestCode`, `verifyCode`,
+   `whoAmI`, and `signOut`. `test/schema.test.js` fails if another one appears, so each addition gets a security review.
+   They return `{ ok, ... }` and turn unexpected errors into a plain message with no internal detail.
 
 ## 5. Speed
 

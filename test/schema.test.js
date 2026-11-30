@@ -157,10 +157,11 @@ test('Db: a missing tab tells the Owner to run setup()', () => {
 });
 
 // Review fixes (Gemini review on PR #5)
-test('public surface: only doGet, health, and setup can be called from a browser', () => {
+test('public surface: only the reviewed functions can be called from a browser', () => {
   const env = createEnv();
   const callable = Object.keys(env.context).filter((k) => typeof env.context[k] === 'function' && !k.endsWith('_'));
-  assert.deepEqual(callable.sort(), ['doGet', 'health', 'setup']);
+  // Adding to this list is a security review item: every entry must check the session or return public data only.
+  assert.deepEqual(callable.sort(), ['doGet', 'health', 'requestCode', 'setup', 'signOut', 'verifyCode', 'whoAmI']);
 });
 
 test('setup: refuses without the one-time ALLOW_SETUP flag and clears the flag after running', () => {

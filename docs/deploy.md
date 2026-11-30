@@ -48,6 +48,14 @@ columns; the PR will say when. Do staging first, look it over, then production.
 **Staging check after the first setup:** add a test row in the staging sheet's Families tab with a name like
 `+1 test`, open it through the app once sign-in exists, and confirm it shows without a leading apostrophe.
 
+**Turn on sign-in email and add yourself as the first admin** (until the roster screen exists):
+
+1. In each project's **Script Properties**, add `MAIL_MODE` = `live`. Without it, sign-in codes are never emailed
+   (the app fails closed). On staging, keep the roster to your own email addresses.
+2. In the sheet's **Roster** tab, add one row for yourself: a short `id` (for example `r-shaun`), your `email`,
+   `first_name`, `last_initial`, `role` = `admin`, `is_student` = `FALSE`, `active` = `TRUE`. Leave `family_id` blank.
+3. Sign in through the app with that email (once the sign-in screens ship).
+
 ## Part B: GitHub variables (once)
 
 In GitHub: https://github.com/shauncarlson79/macc-judge-recruiting/settings/variables/actions → **New repository
@@ -133,6 +141,7 @@ or run `gh auth login` first).
 | `User has not enabled the Apps Script API` | Turn it on (Part A, step 1) for MoorheadJudges@ncfca.org. |
 | `Missing or invalid GitHub variable(s): ...` | The named variable from Part B is missing, misspelled, or not in the expected format. |
 | `Production deploys only run from main.` | Production only deploys when a PR merges. Use a manual run for staging. |
+| No sign-in code arrives | Check `MAIL_MODE` = `live` in Script Properties, that your Roster row has `active` = `TRUE`, and your spam folder. Codes are limited to 3 per email per 15 minutes. |
 | `setup() is locked` | Add the `ALLOW_SETUP` = `yes` Script Property, then run `setup` again (Part A). |
 | The web app says authorization is required | Run `health` once in that project's Apps Script editor and click **Allow** (Part A, last paragraph). |
 | `Uploading code failed (HTTP 403)` or `(HTTP 404)` | The Script ID is wrong, or the login belongs to a different account. |
