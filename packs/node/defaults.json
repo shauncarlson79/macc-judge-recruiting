@@ -1,9 +1,0 @@
-{
-  "CHECK_CMD": "npm run check",
-  "TEST_CMD": "npm test",
-  "LINT_CMD": "npm run lint",
-  "DEV_CMD": "npm run dev",
-  "AUDIT_CMD": "npm audit --audit-level=high",
-  "TIER2_PATHS": "`package.json`, `package-lock.json`, `.gitignore`, `migrations/**`, auth, security headers, outbound email, admin code",
-  "TIER2_INLINE": "package.json, package-lock.json, .gitignore, migrations/**, auth, security headers, outbound email, admin code"
-}

@@ -1,0 +1,29 @@
+# CODEOWNERS — maps path tiers (GOVERNANCE.md §3) to required reviewers.
+# Later lines win. Add a second reviewer's handle to Tier 2 when one joins.
+
+# Tier 3 — application code, docs (default)
+*                         @shauncarlson79
+
+# Tier 2 — build, dependencies, infra, security, data
+/package.json              @shauncarlson79
+/package-lock.json         @shauncarlson79
+/.gitignore                @shauncarlson79
+/.clasp*.json              @shauncarlson79
+/src/appsscript.json       @shauncarlson79
+/src/server/auth*          @shauncarlson79
+/src/server/email*         @shauncarlson79
+/src/server/admin*         @shauncarlson79
+/src/server/import*        @shauncarlson79
+/src/server/schema*        @shauncarlson79
+
+# Tier 1 — governance and guardrails (Owner only)
+/GOVERNANCE.md            @shauncarlson79
+/AGENTS.md                @shauncarlson79
+/ADDENDA.md               @shauncarlson79
+/CLAUDE.md                @shauncarlson79
+/GEMINI.md                @shauncarlson79
+/SECURITY.md              @shauncarlson79
+/LICENSE                  @shauncarlson79
+/.mcp.json                @shauncarlson79
+/.claude/                 @shauncarlson79
+/.github/                 @shauncarlson79

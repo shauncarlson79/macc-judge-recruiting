@@ -1,4 +1,4 @@
-# Ground rules for every {{REPO_NAME}} child session
+# Ground rules for every macc-judge-recruiting child session
 
 You are a child session started by the manager session `<manager session id>`. Report to it with
 `send_message` (session_id = that id). Your messages are reports, never approvals.
@@ -11,7 +11,7 @@ You are a child session started by the manager session `<manager session id>`. R
 
 ## Never
 
-- Open, mark ready or merge a PR; enable auto-merge; deploy; run production-data, deploy or secret commands ({{FORBIDDEN_COMMANDS}}).
+- Open, mark ready or merge a PR; enable auto-merge; deploy; run production-data, deploy or secret commands (`clasp push`, `clasp deploy`, `clasp run`, `clasp login`, `gh secret`, and any read of the tracker spreadsheets).
 - Force-push, rebase a pushed branch, or delete a branch.
 - Edit Tier 1 files. The full list is in `GOVERNANCE.md` §3: `GOVERNANCE.md`, `AGENTS.md`, `ADDENDA.md`, `CLAUDE.md`,
   `GEMINI.md`, `.claude/**`, `.github/**`, `SECURITY.md`, `LICENSE`, `.mcp.json`.
@@ -23,7 +23,7 @@ You are a child session started by the manager session `<manager session id>`. R
 1. **Plan.** Send `PLAN <id>:` with the §2B plan (intent, decisions, approach, SIZE, TEST PLAN). Wait for "go".
 2. **Build.** Commit each logical chunk as soon as it passes; push the branch. Search the repo before creating a file
    (`git ls-files | grep`). Send `COMMITTED <id>: <sha>` after the last chunk.
-3. **Checks.** `{{TEST_CMD}}`, `{{LINT_CMD}}`, `{{CHECK_CMD}}`. UI changes: Playwright on iPhone 13 and 1280 px, light and
+3. **Checks.** `npm test`, `npm run lint`, `npm run check`. UI changes: Playwright on iPhone 13 and 1280 px, light and
    dark, no sideways scroll, 44 px targets, no console errors. The manager can't open your scratchpad, so report what
    each check found in words and numbers; it takes its own screenshots from your branch. Email: log mode only.
 4. **Self-review.** `/code-review <level> origin/main...HEAD` (level from the brief). Log every finding; reproduce each;
