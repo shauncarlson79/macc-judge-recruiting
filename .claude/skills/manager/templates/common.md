@@ -11,7 +11,7 @@ You are a child session started by the manager session `<manager session id>`. R
 
 ## Never
 
-- Open, mark ready or merge a PR; enable auto-merge; deploy; run production-data, deploy or secret commands (`clasp push`, `clasp deploy`, `clasp run`, `clasp login`, `gh secret`, and any read of the tracker spreadsheets).
+- Open, mark ready or merge a PR; enable auto-merge; deploy; run production-data, deploy or secret commands (`npm run deploy`, `node scripts/deploy.mjs`, any `clasp` command, `gh secret`, and any read of the tracker spreadsheets).
 - Force-push, rebase a pushed branch, or delete a branch.
 - Edit Tier 1 files. The full list is in `GOVERNANCE.md` §3: `GOVERNANCE.md`, `AGENTS.md`, `ADDENDA.md`, `CLAUDE.md`,
   `GEMINI.md`, `.claude/**`, `.github/**`, `SECURITY.md`, `LICENSE`, `.mcp.json`.
