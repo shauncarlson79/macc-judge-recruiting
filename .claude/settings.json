@@ -3,7 +3,12 @@
     "allow": [
       "Bash(git status*)",
       "Bash(git diff*)",
-      "Bash(git log*)"
+      "Bash(git log*)",
+      "Bash(npm install*)",
+      "Bash(npm ci*)",
+      "Bash(npm run dev*)",
+      "Bash(npm run check*)",
+      "Bash(npm test*)"
     ],
     "ask": [],
     "deny": [
@@ -35,7 +40,18 @@
       "mcp__github__actions_run_trigger",
       "mcp__github__push_files",
       "mcp__github__create_or_update_file",
-      "mcp__github__delete_file"
+      "mcp__github__delete_file",
+      "mcp__Google_Sheets",
+      "mcp__Google_Drive__read_file_content",
+      "mcp__Google_Drive__download_file_content",
+      "mcp__Google_Drive__copy_file",
+      "Bash(clasp*)",
+      "Bash(npx clasp*)",
+      "Bash(npx @google/clasp*)",
+      "Bash(*clasp push*)",
+      "Bash(*clasp deploy*)",
+      "Bash(*clasp run*)",
+      "Bash(*clasp login*)"
     ]
   }
 }

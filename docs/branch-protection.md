@@ -1,6 +1,6 @@
 # GitHub settings that enforce the policy
 
-`GOVERNANCE.md` principle 6: infrastructure enforces, prompts advise. These are the settings {{OWNER_FIRST}} applies by hand in GitHub (an AI can't and mustn't change them). Tick each box when done.
+`GOVERNANCE.md` principle 6: infrastructure enforces, prompts advise. These are the settings Shaun applies by hand in GitHub (an AI can't and mustn't change them). Tick each box when done.
 
 > **Plan check first:** if this repo is **private**: On a GitHub **Free** personal account, branch protection and rulesets don't apply to private repos. You need **GitHub Pro** (or make the repo public). Without it, the docs and the `.claude/settings.json` deny-list are the only guardrails.
 
@@ -51,7 +51,13 @@ Settings → Collaborators / GitHub Apps:
 
 ## 3. Deploys
 
-{{DEPLOY_SETTINGS}}
+Google Apps Script (signed in as MoorheadJudges@ncfca.org):
+
+- [ ] Apps Script API is on at script.google.com/home/usersettings
+- [ ] Production web app deployment: Execute as **Me**, Who has access **Anyone**; note its deployment ID in Script Properties, not in the repo
+- [ ] A separate staging project and synthetic-data staging sheet exist; the production tracker sheet is shared with no one but the Owner's accounts
+- [ ] Gemini in Google Workspace is off for this account and the tracker sheet
+- [ ] `CLASPRC_JSON` repository secret added only after NCFCA approval; revoke anytime at myaccount.google.com/permissions
 
 ## 4. After setup
 

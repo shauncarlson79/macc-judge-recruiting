@@ -1,39 +1,19 @@
-# ai-governance-kit
+# MACC Judge Recruiting Hub
 
-AI Governance and Instructions to use for any AI Coding & Development Projects.
+A mobile-friendly recruiting hub for the Moorhead Area Communicators Club (NCFCA). It helps students and parents
+recruit community judges for the **Moorhead, MN Qualifier, January 28–30, 2027** at Salem Church.
 
-Shaun Carlson's foundation for AI-assisted coding: the governance, guardrails, CI and workflow skills built for the
-Lake Lights & Holiday Nights site, packaged so any new project starts with them.
+- Public page: club progress toward 356 judge slots needed (target 380), how to sign up as a judge, and contacts.
+- Recruiter portal: a step-by-step guide, personal goals, scripts, email templates, leaderboards, and charts.
+- Admin: goals and settings, roster, NCFCA judge-list import with rule-based matching.
 
-## Use it in a session
+**No AI ever reviews judge, prospect, or roster data.** AI tools help with code only. See `AGENTS.md` §11.
 
-1. Start a Claude Code session on your project repo.
-2. Add this kit to the session: ask Claude to "add shauncarlson79/ai-governance-kit and set up governance".
-   Claude attaches and clones the kit, which loads the `governance-setup` skill.
-3. Claude reads your project, interviews you, posts a plan for approval, installs the files on a
-   `claude/governance-setup` branch, and asks before opening a draft PR. Nothing reaches `main` until you merge.
+## Where things are
 
-## What it installs
+- `AGENTS.md` and `GOVERNANCE.md`: rules for AI-assisted work in this repo (read first).
+- `docs/HANDOFF.md`: current status, decisions, and next tasks.
+- `docs/branch-protection.md`: GitHub settings the Owner applies.
+- App code, tests, and deploy docs arrive in PR 0b.
 
-| Part | Files | Tier |
-|---|---|---|
-| Policy | `GOVERNANCE.md`, `AGENTS.md`, `ADDENDA.md`, `CLAUDE.md`, `GEMINI.md`, `SECURITY.md`, `docs/HANDOFF.md`, `docs/ai-lessons.md`, `docs/branch-protection.md` | 1 (docs/ 3) |
-| Guardrails | `.claude/settings.json` (deny list: no push to main, no force, no merge, no deploy or secrets), `.github/CODEOWNERS`, PR template with AI disclosure | 1 |
-| CI | `.github/workflows/ci.yml` (build, test, lint, dependency audit, gitleaks) and `gemini-review.yml` (adversarial review on ready PRs; needs `GEMINI_API_KEY`) | 1 |
-| Skills | `issue-triage` (labels, proposals, approval gates) and `manager` (child sessions, status board) | 1 |
-
-Core rules it brings: propose never publish; plan first with size and test plan; exact approval phrases; every gate
-as a push notification plus Approve / Revise buttons; Owner-only merges; untrusted input stays untrusted; and the
-lessons in `templates/docs/ai-lessons.md`.
-
-## Layout
-
-- `templates/` — the files, with `{{PLACEHOLDER}}` values filled at install time.
-- `packs/` — stack add-ons (`node`, `cloudflare-workers`): default answers, CI setup steps, permission entries.
-- `tools/install.py` — fills and writes the templates; refuses to overwrite or to leave a placeholder unfilled.
-- `.claude/skills/governance-setup/SKILL.md` — the interview and install flow Claude follows.
-
-## Keeping it current
-
-When a project teaches a new lesson, add it to that project's `docs/ai-lessons.md` and to
-`templates/docs/ai-lessons.md` here (a small PR on this repo).
+Questions: MoorheadJudges@ncfca.org

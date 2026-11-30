@@ -1,6 +1,6 @@
 # ADDENDA.md — Risk-Profile Add-ons
 
-**This repo declares `{{RISK_PROFILE}}`.** See `GOVERNANCE.md` §7 for which sections apply and why.
+**This repo declares `HIGH`.** See `GOVERNANCE.md` §7 for which sections apply and why.
 
 Pick the profile declared at the top of `AGENTS.md`. Everything in `AGENTS.md` and `GOVERNANCE.md` still applies; these add to it.
 

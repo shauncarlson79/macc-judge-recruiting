@@ -44,15 +44,6 @@ Stack-specific sections only apply when the stack matches; delete the ones that 
 - Validate types, not just membership: `Object.hasOwn` accepts `["news"]`; require strings first.
 - SQL keywords (`all`, `order`, ...) used as column aliases must be quoted.
 
-## Stack: Cloudflare Workers + D1 (delete if not this stack)
-
-- Workers Free allows about 50 D1 queries per request; batch work to fit (e.g. 20 emails per request at 2 queries each).
-- `UPDATE ... RETURNING` works on D1 for atomic claims.
-- `src/index.js` may only export the Worker handler; put shared state (caches) in a lib module.
-- Deploys don't run migrations: apply remote migrations right after merge, with the Owner's OK.
-- Preview (non-production) builds use the same bindings as production: they touch real data.
-- A Workers Builds failure "build token belongs to a user who has left" needs the Owner to set a new build token.
-
 ## Project lessons
 
 - (add one line here each time something breaks in this repo)

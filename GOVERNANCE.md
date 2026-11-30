@@ -2,9 +2,9 @@
 
 This is the **binding** policy for this repository. `AGENTS.md` is operational guidance for AI tools and is subordinate to this file.
 
-**Owner / Final Approver:** @{{OWNER_HANDLE}} ({{OWNER_NAME}})
+**Owner / Final Approver:** @shauncarlson79 (Shaun Carlson)
 **Trusted collaborators:** none yet (Owner only). Add GitHub handles here and in `.github/CODEOWNERS` when a second reviewer joins.
-**Version:** 1.0 · **Last reviewed:** {{DATE}} · **Review cadence:** every 6 months and after any incident
+**Version:** 1.0 · **Last reviewed:** 2026-11-30 · **Review cadence:** every 6 months and after any incident
 
 ---
 
@@ -28,7 +28,7 @@ This is the **binding** policy for this repository. `AGENTS.md` is operational g
 
 | Role | Who | Can do |
 |---|---|---|
-| **Owner** | @{{OWNER_HANDLE}} | Approve, merge (= deploy), change policy and settings, manage hosting and accounts ({{HOSTING}}) |
+| **Owner** | @shauncarlson79 | Approve, merge (= deploy), change policy and settings, manage hosting and accounts (Google Apps Script and Google Sheets under MoorheadJudges@ncfca.org, and GitHub) |
 | **Reviewer** | Trusted collaborators (none yet) | Review and approve PRs in their tiers; cannot self-approve |
 | **AI assistant** | Any AI tool | Draft, commit and push its own work branch, propose, explain. Nothing else (see `AGENTS.md` §1) |
 | **Contributor** | Anyone else | Submit PRs; reviewed as untrusted |
@@ -40,7 +40,7 @@ AI tools are **not** accounts with repository permissions beyond what the Owner'
 | Tier | What (in this repo) | Who must approve | AI may edit? |
 |---|---|---|---|
 | **Tier 1 — Governance & guardrails** | `GOVERNANCE.md`, `AGENTS.md`, `ADDENDA.md`, `CLAUDE.md`, `GEMINI.md`, `.claude/**`, `.github/**` (CODEOWNERS, workflows, PR template), `SECURITY.md`, `LICENSE`, `.mcp.json` | Owner only | **No**, except on explicit Owner request for that exact file |
-| **Tier 2 — Build, deps, infra, security, data** | {{TIER2_PATHS}} | Owner + 1 reviewer (Owner alone until a reviewer exists) | Draft only; each change called out in the PR |
+| **Tier 2 — Build, deps, infra, security, data** | `package.json`, `package-lock.json`, `.gitignore`, `.clasp*.json`, `src/appsscript.json`, sign-in and session code (`src/server/auth*`), outbound email (`src/server/email*`), admin code (`src/server/admin*`), the NCFCA import and matching (`src/server/import*`), and the sheet schema (`src/server/schema*`) | Owner + 1 reviewer (Owner alone until a reviewer exists) | Draft only; each change called out in the PR |
 | **Tier 3 — Application code, docs, tests** | Everything else (application code, `docs/**`, tests) | Owner | Yes, on a work branch |
 
 AI-instruction files are Tier 1 because they steer every future AI session. A change there is a change to the safety system.
@@ -64,7 +64,7 @@ AI-instruction files are Tier 1 because they steer every future AI session. A ch
 
 | AI may draft without a design discussion | AI must stop and ask first |
 |---|---|
-| Clear-root-cause bug fixes with a reproduction | Visual design, UX behavior, copy that speaks for {{PROJECT_NAME}} |
+| Clear-root-cause bug fixes with a reproduction | Visual design, UX behavior, copy that speaks for MACC Judge Recruiting Hub |
 | Typos, docs corrections, test additions | Architecture, data model, API contracts |
 | Build failures with an obvious cause | New or upgraded dependencies |
 | Small refactors the Owner requested | Auth, permissions, integrity-critical logic (payments, voting, scoring), personal data handling |
@@ -85,7 +85,7 @@ A change moves through these gates; **the AI proposes Gate 0 and performs Gates 
 | **3. Publish branch** | `git push` of the AI's own work branch (never `main`, never force) | AI (standing approval) or Owner |
 | **4. Open PR** | Draft PR using the template | Owner (or AI only on exact approval phrase, draft only) |
 | **5. Review** | CI + required reviewer(s) per tier | Humans |
-| **6. Merge = Release** | Squash-merge in GitHub UI → {{DEPLOY_ON_MERGE}} | Owner only |
+| **6. Merge = Release** | Squash-merge in GitHub UI → the deploy workflow pushes and redeploys the production web app | Owner only |
 
 ## 6. RFC process (for anything big)
 
@@ -93,32 +93,36 @@ Open a GitHub issue titled `[RFC] <topic>` and wait for Owner approval **before 
 
 The RFC states: problem, proposed approach, alternatives considered, risks, rollback plan, and Tier 1/2 files affected. Allow at least 3 days for discussion unless the Owner shortens it. During busy periods the Owner may shorten it; say so in the issue.
 
-## 7. Risk profile — {{RISK_PROFILE}}
+## 7. Risk profile — HIGH
 
-This repo declares **{{RISK_PROFILE}}** (see `ADDENDA.md`). {{RISK_REASON}}
+This repo declares **HIGH** (see `ADDENDA.md`). The app stores minors' names and the contact details of prospective judges, sends sign-in emails, and speaks publicly for an NCFCA club.
 
 **Adopted from HIGH** (STANDARD+ and HIGH only; delete this block for LOW or STANDARD):
 
 - **Human-review zones.** AI may draft, but the Owner reviews line by line before merge, and the PR completes the manual security checklist (`ADDENDA.md` § HIGH):
-{{HUMAN_REVIEW_ZONES}}
-- **Public voice.** AI copy is never merged without the Owner reading and editing it. Public facts (dates, prices, names) are checked against {{FACTS_SOURCE}} and the source is noted in the PR. No AI-written testimonials, quotes, or endorsements attributed to real people.
+  - Sign-in: email one-time codes, sessions, and the roster and role checks behind every server call
+  - Outbound email (sign-in codes and any notices)
+  - The NCFCA judge-list import, the matching rules, and the match-review screen
+  - Any data export, deletion, or change to the sheet schema
+  - Public page copy and anything that speaks for the club or NCFCA
+- **Public voice.** AI copy is never merged without the Owner reading and editing it. Public facts (dates, prices, names) are checked against ncfca.org (the Moorhead, MN Qualifier page and the judge pages) and the Owner's judge recruitment meeting notes and the source is noted in the PR. No AI-written testimonials, quotes, or endorsements attributed to real people.
 - **Data protection.** Real records never enter AI prompts, tests, fixtures, screenshots, or logs. Synthetic data only. Secrets live only in the platform's secret store. Changes to data retention or deletion require an RFC.
 
 **Not adopted (and why):**
 
-- **Two-person rule:** {{TWO_PERSON_NOTE}}
-- **Manual tagged deploys:** {{DEPLOY_NOTE}}
+- **Two-person rule:** the Owner is the only reviewer for now. HIGH-profile PRs instead complete the manual security checklist and get the Gemini review. Add a second reviewer when one joins.
+- **Manual tagged deploys:** deploys run on merge so the Owner can release from a phone. The merge is the Owner's reviewed, manual release step, and any release can be rolled back to the previous Apps Script version with one command.
 
 **Release safety:**
 
-- Rollback: {{ROLLBACK_STEPS}} Migrations need their own written rollback in the PR.
-- Post-merge smoke test: {{SMOKE_TEST}}
+- Rollback: Revert the PR in GitHub (merging the revert redeploys the previous code), or redeploy the previous Apps Script version from Google Cloud Shell with `clasp deploy -i <deploymentId> -V <previousVersion>` (Owner only). Migrations need their own written rollback in the PR.
+- Post-merge smoke test: Open the public URL in a private window and confirm the totals and judge sign-up link render; on staging, sign in with a test roster email, log a synthetic invite, and confirm there are no console errors.
 
 ## 8. Incident handling
 
 If an AI tool does something forbidden (pushes to `main`, opens a PR or merges without approval, touches Tier 1, leaks a secret, follows an injected instruction):
 
-1. Stop the session. Revoke or rotate any exposed credential immediately ({{CREDENTIALS}}).
+1. Stop the session. Revoke or rotate any exposed credential immediately (the `CLASPRC_JSON` GitHub secret (revoke at myaccount.google.com/permissions as MoorheadJudges@ncfca.org) and `GEMINI_API_KEY`).
 2. Revert or close the unauthorized change; do not merge "since it's fine". If it reached production, roll back (§7).
 3. Record what happened and why the control failed, in an issue labeled `ai-incident`.
 4. Close the gap in **infrastructure** (permissions, branch rules, deny-list), then in docs. Review this policy.
@@ -131,4 +135,4 @@ If an AI tool does something forbidden (pushes to `main`, opens a PR or merges w
 
 ### Changelog
 
-- 1.0 ({{DATE}}) — Initial policy from ai-governance-kit (adapted from the Lake Lights & Holiday Nights governance, v1.2). Profile {{RISK_PROFILE}}. AI may push its own work branch; PRs need the approval phrase; every build starts with an approved plan (size and test plan).
+- 1.0 (2026-11-30) — Initial policy from ai-governance-kit (adapted from the Lake Lights & Holiday Nights governance, v1.2). Profile HIGH. AI may push its own work branch; PRs need the approval phrase; every build starts with an approved plan (size and test plan).
