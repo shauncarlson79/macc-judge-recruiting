@@ -28,14 +28,15 @@ for (const f of files) {
   }
 }
 
-// Inline scripts are compiled, never run. Scriptlets (<?= name ?>) are swapped for null first.
+// Inline scripts (any attributes, except external src=) are compiled, never run. Scriptlets (<?= name ?>) are swapped for null first.
 let inline = 0;
 for (const f of pages) {
   const html = readFileSync(f, 'utf8');
-  for (const m of html.matchAll(/<script>([\s\S]*?)<\/script>/g)) {
+  for (const m of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
+    if (/\bsrc\s*=/i.test(m[1])) continue; // external file, nothing inline to check
     inline++;
     try {
-      new vm.Script(m[1].replace(/<\?=?[\s\S]*?\?>/g, 'null'), { filename: `${f} (inline script ${inline})` });
+      new vm.Script(m[2].replace(/<\?=?[\s\S]*?\?>/g, 'null'), { filename: `${f} (inline script ${inline})` });
     } catch (e) {
       failed++;
       console.error(`syntax error: ${f} inline script\n${e.message}`);

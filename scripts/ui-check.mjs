@@ -124,7 +124,8 @@ async function signIn(page, email) {
   await page.close();
 }
 {
-  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const page = await ctx.newPage();
   await page.goto(base);
   // Leaving the code screen mid-request must not leave its buttons stuck on "Working…".
   await page.click('#go-signin');
@@ -161,7 +162,16 @@ async function signIn(page, email) {
   await page.goBack();
   await page.waitForSelector('#view-picker:not([hidden])');
   check(await page.locator('.person').count() === 3, 'Back after reload showed an empty picker');
-  await page.close();
+  // A returning visit (fresh history): Change who's recruiting, then Back, returns to welcome.
+  const again = await ctx.newPage();
+  await again.goto(base);
+  await again.waitForSelector('#view-welcome:not([hidden])');
+  await again.click('#change-person');
+  await again.waitForSelector('#view-picker:not([hidden])');
+  await again.goBack();
+  await again.waitForTimeout(400);
+  check(!(await again.isHidden('#view-welcome')), 'returning visit: Back from the picker left the welcome screen');
+  await ctx.close();
 }
 await browser.close();
 

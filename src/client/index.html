@@ -174,14 +174,17 @@
     }
 
     // Shows one screen. push=true adds it to the back-button history.
+    // push='replace' relabels the current back-button step instead of adding one (used on page load).
     function show(name, push) {
       if (VIEWS.indexOf(name) < 0) name = 'public';
       VIEWS.forEach(function (v) { $('view-' + v).hidden = v !== name; });
       var heading = $('view-' + name).querySelector('h2');
       if (heading) heading.focus();
-      if (push) {
-        if (hasHistoryApi()) google.script.history.push({ view: name }, null, name);
-        else if (window.history && window.history.pushState) window.history.pushState({ view: name }, '', '#' + name);
+      if (!push) return;
+      var replace = push === 'replace';
+      if (hasHistoryApi()) google.script.history[replace ? 'replace' : 'push']({ view: name }, null, name);
+      else if (window.history && window.history.pushState) {
+        window.history[replace ? 'replaceState' : 'pushState']({ view: name }, '', '#' + name);
       }
     }
 
@@ -271,7 +274,7 @@
       return null;
     }
 
-    // push=false on page load, so a reload doesn't add a second step to the back-button history.
+    // push='replace' on page load, so a reload doesn't add a second back-button step and Back still has one to return to.
     function signedIn(result, push) {
       state.me = result.me;
       state.actors = result.actors || [];
@@ -401,7 +404,7 @@
     var saved = store.get(TOKEN_KEY);
     if (saved) {
       call('public', 'whoAmI', [saved], function (r) {
-        if (r.ok) signedIn(r, false);
+        if (r.ok) signedIn(r, 'replace');
         else if (r.signedIn === false) forget();
       });
     }
