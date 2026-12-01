@@ -46,7 +46,7 @@
     a.link { display: inline-flex; align-items: center; align-self: flex-start; }
     .links { display: flex; flex-wrap: wrap; gap: 4px 20px; }
     label { font-weight: 600; }
-    input[type="email"], input[type="text"], input[type="date"], input[type="search"] { width: 100%; min-height: 52px; border: 2px solid var(--line); border-radius: 12px; padding: 10px 14px; font: 500 19px var(--body); color: var(--fg); background: var(--bg); }
+    input[type="email"], input[type="text"], input[type="date"], input[type="search"], input[type="url"] { width: 100%; min-height: 52px; border: 2px solid var(--line); border-radius: 12px; padding: 10px 14px; font: 500 19px var(--body); color: var(--fg); background: var(--bg); }
     .code-input { letter-spacing: .4em; font-variant-numeric: tabular-nums; font-size: 24px !important; text-align: center; }
     .note { color: var(--muted); font-size: 15px; margin: 0; }
     .msg { margin: 0; font-weight: 600; min-height: 1.5em; }
@@ -126,10 +126,15 @@
     .board li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 12px; border: 2px solid var(--line); border-radius: 12px; overflow-wrap: anywhere; }
     .board li.you { border-color: var(--blue); }
     .srow { display: flex; gap: 6px; align-items: stretch; }
-    .srow .prow { flex: 1; min-width: 0; }
+    .srow .prow { flex: 1; min-width: 0; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; }
+    .srow .prow span { max-width: 100%; overflow-wrap: break-word; }
+    .srow .prow small { text-align: left; overflow-wrap: normal; } /* under the title, so a long label never squeezes it */
     #set-tour .prow span { flex: none; max-width: 50%; }
     .mv { min-width: 44px; min-height: 44px; border: 2px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--fg); font: 600 18px var(--body); cursor: pointer; }
     .mv:disabled { opacity: .4; cursor: default; }
+    .editor { min-height: 160px; padding: 10px 12px; border: 2px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--fg); overflow-wrap: anywhere; }
+    .editor:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }
+    .label { font-weight: 600; }
     .board li.sep { border: 0; padding: 4px 0 0; color: var(--muted); }
     .board small { color: var(--muted); white-space: nowrap; }
     .funnel { display: flex; flex-direction: column; gap: 8px; }
@@ -294,6 +299,7 @@
         <button type="button" class="btn btn-secondary" id="go-board">Club progress</button>
         <button type="button" class="btn btn-secondary" id="go-roster" hidden>Club roster</button>
         <button type="button" class="btn btn-secondary" id="go-settings" hidden>Settings</button>
+        <button type="button" class="btn btn-secondary" id="go-library" hidden>Scripts &amp; links library</button>
         <form id="form-snapshot" class="admin" novalidate hidden>
           <h3>Today's slot count</h3>
           <p class="note">Copy the numbers from the NCFCA judge sign-up page. Saving a date again replaces it.</p>
@@ -515,6 +521,37 @@
         </form>
       </section>
 
+      <!-- Template library (admins only): the Guide's scripts and links; nothing is deleted, only retired -->
+      <section class="card" id="view-library" aria-labelledby="h-library" hidden>
+        <h2 id="h-library" tabindex="-1">Scripts &amp; links library</h2>
+        <p class="note">What members see in “Scripts, emails &amp; help.” Changes show right away. Items are retired, never deleted.</p>
+        <p class="note" id="lib-starters" hidden>These are the club’s starter scripts and links. Your first change copies them into the tracker so you can edit any of them.</p>
+        <p class="msg" id="msg-library" role="status" aria-live="polite"></p>
+        <section class="stack" aria-labelledby="h-lib-scripts"><h3 id="h-lib-scripts">Scripts</h3><ul class="plist" id="lib-scripts"></ul>
+          <button type="button" class="btn btn-secondary" id="lib-script-add">Add a script</button></section>
+        <section class="stack" aria-labelledby="h-lib-links"><h3 id="h-lib-links">Links</h3><ul class="plist" id="lib-links"></ul>
+          <button type="button" class="btn btn-secondary" id="lib-link-add">Add a link</button></section>
+        <button type="button" class="btn btn-secondary" id="library-back">Back</button>
+      </section>
+
+      <section class="card" id="view-ledit" aria-labelledby="h-ledit" hidden>
+        <h2 id="h-ledit" tabindex="-1">Add a script</h2>
+        <form id="form-ledit" novalidate class="stack">
+          <fieldset class="chips" id="le-kind"><legend>Kind</legend></fieldset>
+          <div class="field"><label for="le-title">Title</label><input id="le-title" type="text" autocomplete="off" maxlength="200"></div>
+          <div class="field" id="le-subject-wrap"><label for="le-subject">Email subject (for emails)</label><input id="le-subject" type="text" autocomplete="off" maxlength="300"></div>
+          <div class="field" id="le-text-wrap"><span class="label" id="le-text-l">Script</span>
+            <div class="editor rich" id="le-text" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="le-text-l"></div>
+            <p class="note">Bold, italic and underline: Ctrl+B, Ctrl+I, Ctrl+U (⌘ on a Mac). Other formatting is removed when you save.</p></div>
+          <div class="field" id="le-url-wrap"><label for="le-url">Link (starts with https://)</label><input id="le-url" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="500"></div>
+          <fieldset class="chips" id="le-cat"><legend>Category</legend></fieldset>
+          <fieldset class="chips" id="le-aud"><legend>Who can see it</legend></fieldset>
+          <fieldset class="chips" id="le-active"><legend>In use?</legend></fieldset>
+          <p class="msg" id="msg-ledit" role="status" aria-live="polite"></p>
+          <div class="wiz-nav"><button type="button" class="btn btn-secondary" id="ledit-back">Back</button><button type="submit" class="btn btn-primary">Save</button></div>
+        </form>
+      </section>
+
       <!-- Members' Guide: club scripts, email templates, prayer, social media policy, videos, and resources -->
       <section class="card" id="view-guide" aria-labelledby="h-guide" hidden>
         <h2 id="h-guide" tabindex="-1">Scripts, emails &amp; help</h2>
@@ -543,8 +580,8 @@
     var STATS_KEY = 'macc.stats';
     var draft = null; // the invite being logged; kept while moving between steps
     var lastLog = null; // method, date and credit kept for "Log another" after a save
-    var VIEWS = ['public', 'email', 'code', 'picker', 'welcome', 'log1', 'log2', 'log3', 'log4', 'logdone', 'person', 'guide', 'roster', 'rperson', 'orgs', 'orgadd', 'org', 'board', 'settings', 'sedit'];
-    var state = { email: '', me: null, actors: [], seq: 0, guide: null, roster: null, rperson: null, orgs: null, org: null, board: null, settings: null, sedit: null };
+    var VIEWS = ['public', 'email', 'code', 'picker', 'welcome', 'log1', 'log2', 'log3', 'log4', 'logdone', 'person', 'guide', 'roster', 'rperson', 'orgs', 'orgadd', 'org', 'board', 'settings', 'sedit', 'library', 'ledit'];
+    var state = { email: '', me: null, actors: [], seq: 0, guide: null, roster: null, rperson: null, orgs: null, org: null, board: null, settings: null, sedit: null, library: null, ledit: null };
     var pending = {}; // screen name -> number of the call that disabled its buttons
 
     // Browser storage can be blocked. A copy in memory keeps this tab working; storage only adds "remember me".
@@ -608,6 +645,11 @@
       else if (view === 'board') { if (state.me && state.board) show('board', false); else if (state.me) showWelcome(false); else show('public', false); }
       else if (view === 'orgs' || view === 'orgadd' || view === 'org') {
         if (state.me && state.orgs) { renderOrgs(); show('orgs', false); }
+        else if (state.me) showWelcome(false); else show('public', false);
+      }
+      // The library reopens as the list (an edit form may be stale), for an admin with it loaded.
+      else if (view === 'library' || view === 'ledit') {
+        if (state.me && state.me.role === 'admin' && state.library) { renderLibrary(); show('library', false); }
         else if (state.me) showWelcome(false); else show('public', false);
       }
       // Settings reopen as the list (an edit form may be stale), for an admin with them loaded.
@@ -721,6 +763,18 @@
       ['rp-new-wrap', 'rp-status', 'go-roster', 'go-settings'].forEach(function (id) { $(id).hidden = true; });
       state.settings = null;
       state.sedit = null;
+      state.library = null;
+      state.ledit = null;
+      ['lib-scripts', 'lib-links', 'le-text'].forEach(function (id) { var el = $(id); while (el.firstChild) el.removeChild(el.firstChild); });
+      ['le-kind', 'le-cat', 'le-aud', 'le-active'].forEach(function (id) {
+        var box = $(id);
+        while (box.lastChild && box.lastChild.tagName !== 'LEGEND') box.removeChild(box.lastChild);
+      });
+      ['le-title', 'le-subject', 'le-url'].forEach(function (id) { $(id).value = ''; });
+      ['msg-library', 'msg-ledit'].forEach(function (id) { say(id, ''); });
+      $('go-library').hidden = true;
+      $('lib-starters').hidden = true;
+      $('h-ledit').textContent = '';
       ['set-tour', 'set-ms', 'set-items'].forEach(function (id) { var el = $(id); while (el.firstChild) el.removeChild(el.firstChild); });
       ['set-list', 'se-counts', 'se-stage', 'se-active'].forEach(function (id) {
         var box = $(id);
@@ -817,6 +871,7 @@
       $('form-snapshot').hidden = !admin;
       $('go-roster').hidden = !admin;
       $('go-settings').hidden = !admin;
+      $('go-library').hidden = !admin;
       if (admin && !$('snap-date').value) $('snap-date').value = todayCentral();
       if (admin) $('snap-date').max = todayCentral();
       if (admin && lastStats) $('snap-date').min = lastStats.chart.start;
@@ -1601,6 +1656,230 @@
     $('set-ms-add').addEventListener('click', function () { showSettingEdit({ kind: 'milestone' }, true); });
     $('set-item-add').addEventListener('click', function () { showSettingEdit({ kind: 'item', list: chipValue('setlist') || 'JudgeTypes' }, true); });
     $('set-list').addEventListener('change', function () { if (state.settings) renderSettings(); });
+
+    // ---- Template library (libraryData, librarySave; admins only, checked on the server; rules in src/shared/library.js). ----
+    var KIND_LABEL = {};
+    GUIDE_SECTIONS.forEach(function (sec) { KIND_LABEL[sec[0]] = sec[1]; });
+    var CAT_LABEL = {};
+    RESOURCE_SECTIONS.forEach(function (sec) { CAT_LABEL[sec[0]] = sec[1]; });
+    var AUD_LABEL = { members: 'Members only', public: 'Anyone' };
+    var KIND_SHORT = { text: 'Text/phone', visit: 'Visit', email: 'Email', prayer: 'Prayer', social: 'Social' }; // fits beside a title
+
+    // The editor box is filled with the same rebuilt nodes the Guide shows (never as raw HTML); the server cleans
+    // what comes back (Library.cleanHtml) before saving.
+    function fillEditor(box, html) {
+      while (box.firstChild) box.removeChild(box.firstChild);
+      var rebuilt = richText(html);
+      while (rebuilt.firstChild) box.appendChild(rebuilt.firstChild);
+    }
+
+    // What to send from the editor box. The browser has already parsed whatever was typed or pasted, so this walks
+    // that tree and writes it out flat and tidy: paragraphs, lists and h4 headings at the top, bold, italic,
+    // underline and https links inside them, every line its own paragraph, and blank spacer lines dropped. Nothing
+    // can end up nested or misnested. The server then removes anything not allowed (Library.cleanHtml).
+    // Text pasted from Google Docs comes wrapped in <b style="font-weight:normal">, which isn't bold, so it's ignored.
+    var EDIT_INLINE = { B: 'b', STRONG: 'b', I: 'i', EM: 'i', U: 'u' };
+    var EDIT_HEADINGS = ['H1', 'H2', 'H3', 'H4', 'H5', 'H6'];
+    var EDIT_BLOCKS = ['P', 'DIV', 'BLOCKQUOTE', 'SECTION', 'ARTICLE', 'HEADER', 'FOOTER', 'PRE', 'TABLE', 'TR'].concat(EDIT_HEADINGS);
+    function editorHtml(box) {
+      var out = [], block = null, inList = false, href = '';
+      var esc = function (t) { return t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); };
+      var end = function () {
+        if (block && block.link) block.html += '</a>';
+        if (block && block.hasText) out.push('<' + block.tag + '>' + block.html + '</' + block.tag + '>');
+        block = null;
+      };
+      var begin = function (tag) { end(); block = { tag: tag, html: '', hasText: false, link: '' }; };
+      // Adds to the current block, opening or closing one <a> around each run of text inside the same link, so a link
+      // with bold words in it stays one link (and Copy shows its address once).
+      var add = function (html, isText) {
+        if (!block) begin(inList ? 'li' : 'p');
+        if (block.link !== href) {
+          if (block.link) block.html += '</a>';
+          if (href) block.html += '<a href="' + esc(href) + '">';
+          block.link = href;
+        }
+        block.html += html;
+        if (isText) block.hasText = true;
+      };
+      var wrap = function (html, fmt) {
+        for (var k = fmt.length - 1; k >= 0; k--) html = '<' + fmt[k] + '>' + html + '</' + fmt[k] + '>';
+        return html;
+      };
+      // Nodes are read through the DOM's own getters (like copyNodes), so pasted form fields named "tagName" or
+      // "nextSibling" can't confuse the walk, and tag names are upper-cased (SVG and MathML report them in lowercase).
+      var walk = function (node, fmt) {
+        Array.prototype.slice.call(NODE_KIDS.call(node)).forEach(function (n) {
+          var type = NODE_TYPE.call(n);
+          if (type === 3) {
+            var t = NODE_VALUE.call(n), hasText = /\S/.test(t);
+            if (hasText || (block && block.hasText)) add(wrap(esc(t), fmt), hasText);
+            return;
+          }
+          if (type !== 1) return;
+          var tag = String(EL_TAG.call(n)).toUpperCase();
+          if (DROP_TAGS.indexOf(tag) >= 0) return;
+          if (tag === 'BR') { if (block && block.hasText) add('<br>', false); return; } // a break with nothing before it is a spacer
+          if (EDIT_INLINE[tag]) {
+            var fake = (tag === 'B' || tag === 'STRONG') && /font-weight\s*:\s*(normal|400)\b/i.test(String(EL_ATTR.call(n, 'style') || ''));
+            walk(n, fake ? fmt : fmt.concat([EDIT_INLINE[tag]]));
+            return;
+          }
+          if (tag === 'A') {
+            var url = String(EL_ATTR.call(n, 'href') || '').trim(), outer = href;
+            if (/^https:\/\/[^\s"'<>]+$/i.test(url)) href = url;
+            walk(n, fmt);
+            href = outer;
+            return;
+          }
+          if (tag === 'UL' || tag === 'OL') {
+            if (inList) { walk(n, fmt); return; } // a list inside a list continues it
+            end();
+            out.push('<' + tag.toLowerCase() + '>');
+            var mark = out.length;
+            inList = true;
+            walk(n, fmt);
+            end();
+            inList = false;
+            if (out.length === mark) out.pop(); else out.push('</' + tag.toLowerCase() + '>');
+            return;
+          }
+          if (tag === 'LI' && inList) { begin('li'); walk(n, fmt); end(); return; }
+          if (EDIT_HEADINGS.indexOf(tag) >= 0 && !inList) { begin('h4'); walk(n, fmt); end(); return; }
+          if (EDIT_BLOCKS.indexOf(tag) >= 0 || tag === 'LI') { // a list item pasted without its list is a paragraph
+            if (inList) { if (block && block.hasText) add('<br>', false); walk(n, fmt); return; } // a line inside a list item
+            end();
+            walk(n, fmt);
+            end();
+            return;
+          }
+          walk(n, fmt); // span, font and anything else: keep the text and its formatting
+        });
+      };
+      walk(box, []);
+      end();
+      return out.join('');
+    }
+
+    // Ctrl/Cmd+B, I and U in the box, handled here so they work the same in every browser (Firefox would otherwise open
+    // its bookmarks or page info).
+    $('le-text').addEventListener('keydown', function (e) {
+      var cmd = { b: 'bold', i: 'italic', u: 'underline' }[String(e.key || '').toLowerCase()];
+      if (!cmd || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
+      e.preventDefault();
+      document.execCommand(cmd);
+    });
+
+    function libRow(list, table, i, main, sub, onEdit) {
+      var li = document.createElement('li');
+      li.className = 'srow';
+      li.appendChild(settingRow(main, sub, onEdit));
+      [['up', '\u2191', i === 0], ['down', '\u2193', i === list.length - 1]].forEach(function (m) {
+        var mv = text('button', m[1], 'mv');
+        mv.type = 'button';
+        mv.setAttribute('aria-label', 'Move ' + main + ' ' + m[0]);
+        mv.disabled = m[2];
+        mv.addEventListener('click', function () { saveLibrary('library', { kind: 'move', table: table, id: list[i].id, dir: m[0] }, 'msg-library', 'Moved.'); });
+        li.appendChild(mv);
+      });
+      return li;
+    }
+
+    function renderLibrary() {
+      var d = state.library;
+      ['lib-scripts', 'lib-links'].forEach(function (id) { var el = $(id); while (el.firstChild) el.removeChild(el.firstChild); });
+      $('lib-starters').hidden = !(d.starters.scripts || d.starters.resources);
+      var which = d.starters.scripts && d.starters.resources ? 'scripts and links' : d.starters.scripts ? 'scripts' : 'links';
+      $('lib-starters').textContent = 'These are the club\u2019s starter ' + which + '. Your first change copies them into the tracker so you can edit any of them.';
+      d.scripts.forEach(function (x, i) {
+        var sub = (KIND_SHORT[x.kind] || x.kind) + (x.active ? '' : ' \u00b7 retired');
+        $('lib-scripts').appendChild(libRow(d.scripts, 'ScriptLibrary', i, x.title, sub, function () { showLibraryEdit({ kind: 'script', id: x.id }, true); }));
+      });
+      d.resources.forEach(function (x, i) {
+        var sub = (CAT_LABEL[x.category] || x.category) + ' \u00b7 ' + (AUD_LABEL[x.audience] || x.audience) + (x.active ? '' : ' \u00b7 retired');
+        $('lib-links').appendChild(libRow(d.resources, 'Resources', i, x.title, sub, function () { showLibraryEdit({ kind: 'resource', id: x.id }, true); }));
+      });
+      if (pending.library) setBusy('library', true); // redrawn rows stay off while a save is running
+    }
+
+    function showLibrary(push) {
+      call('welcome', 'libraryData', [store.get(TOKEN_KEY)], function (r) {
+        if (authFailed(r)) return;
+        if (!r.ok) { say('msg-welcome', r.message || 'The library didn\u2019t load. Please try again.', 'error'); return; }
+        state.library = r;
+        renderLibrary();
+        say('msg-library', '');
+        show('library', push);
+      });
+    }
+
+    // Saves one change; the server checks it again and answers with the whole library, so the list is redrawn from that.
+    function saveLibrary(section, change, msgId, done) {
+      say(msgId, '');
+      call(section, 'librarySave', [store.get(TOKEN_KEY), change], function (r) {
+        if (authFailed(r)) return;
+        if (!r.ok) {
+          if (section === 'library') renderLibrary(); // so Move buttons that should be off (ends of a list) are off again
+          say(msgId, r.message || 'That didn\u2019t save. Please try again.', 'error');
+          return;
+        }
+        state.library = r;
+        state.guide = null; // the Guide reloads with the change next time it opens
+        renderLibrary();
+        if (section !== 'library') show('library', true);
+        say('msg-library', done, 'ok');
+      });
+    }
+
+    // edit: { kind: 'script' | 'resource', id? }
+    function showLibraryEdit(edit, push) {
+      var d = state.library, script = edit.kind === 'script';
+      var row = edit.id ? (script ? d.scripts : d.resources).filter(function (x) { return x.id === edit.id; })[0] : null;
+      if (edit.id && !row) return;
+      state.ledit = edit;
+      $('h-ledit').textContent = row ? row.title : script ? 'Add a script' : 'Add a link';
+      $('le-kind').hidden = $('le-subject-wrap').hidden = $('le-text-wrap').hidden = !script;
+      $('le-url-wrap').hidden = $('le-cat').hidden = $('le-aud').hidden = script;
+      fillChips('le-kind', d.kinds.map(function (k) { return { id: k, label: KIND_LABEL[k] || k }; }), 'lekind');
+      setChip('lekind', row && script ? row.kind : 'text');
+      fillChips('le-cat', d.categories.map(function (k) { return { id: k, label: CAT_LABEL[k] || k }; }), 'lecat');
+      setChip('lecat', row && !script ? row.category : 'link');
+      fillChips('le-aud', [{ id: 'members', label: AUD_LABEL.members }, { id: 'public', label: AUD_LABEL.public }], 'leaud');
+      setChip('leaud', row && !script ? row.audience : 'members');
+      $('le-title').value = row ? row.title : '';
+      $('le-subject').value = row && script ? row.subject : '';
+      $('le-url').value = row && !script ? row.url : '';
+      fillEditor($('le-text'), row && script ? row.html : '');
+      $('le-active').hidden = !row;
+      fillChips('le-active', [{ id: 'TRUE', label: 'In use' }, { id: 'FALSE', label: 'Retired' }], 'leactive');
+      setChip('leactive', row && !row.active ? 'FALSE' : 'TRUE');
+      say('msg-ledit', '');
+      say('msg-library', ''); // so cancelling this form never leaves an earlier "Saved." showing
+      show('ledit', push);
+    }
+
+    $('form-ledit').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var ed = state.ledit;
+      if (!ed) return;
+      var change = { kind: ed.kind, id: ed.id || '', title: $('le-title').value.trim(), active: chipValue('leactive') !== 'FALSE' };
+      if (ed.kind === 'script') {
+        change.kind_of = chipValue('lekind');
+        change.subject = $('le-subject').value.trim();
+        change.html = editorHtml($('le-text'));
+      } else {
+        change.url = $('le-url').value.trim();
+        change.category = chipValue('lecat');
+        change.audience = chipValue('leaud');
+      }
+      saveLibrary('ledit', change, 'msg-ledit', 'Saved.');
+    });
+
+    $('go-library').addEventListener('click', function () { showLibrary(true); });
+    $('library-back').addEventListener('click', function () { showWelcome(true); });
+    $('ledit-back').addEventListener('click', function () { cancelCalls(); show('library', true); });
+    $('lib-script-add').addEventListener('click', function () { showLibraryEdit({ kind: 'script' }, true); });
+    $('lib-link-add').addEventListener('click', function () { showLibraryEdit({ kind: 'resource' }, true); });
 
     // ---- Organization tracker (orgData, orgSave; rules in src/shared/orgs.js; the server checks every change). ----
     // Organizations are claimed for a student: the one being recruited for. A parent recruiting as "Me" uses their

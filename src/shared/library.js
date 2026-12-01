@@ -14,6 +14,8 @@ var Library = (function () {
   function content() { return typeof Content !== 'undefined' ? Content : require('./content.js'); }
 
   var TAGS = ['p', 'br', 'b', 'i', 'u', 'ul', 'ol', 'li', 'h4'];
+  // The server only removes what isn't allowed; it never rebuilds paragraphs (the browser tidies the editor's text into
+  // clean paragraphs before saving, src/client/index.html, editorHtml), so nothing here can misnest.
   var RENAME = { strong: 'b', em: 'i' };
   // Dropped with everything inside them (same list as the browser's DROP_TAGS).
   var DROP = ['script', 'style', 'template', 'iframe', 'object', 'noscript', 'svg', 'math', 'form'];

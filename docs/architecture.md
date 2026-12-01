@@ -198,6 +198,12 @@ the one it was saved from. Nobody can read or write another person's versions.
 Formatting is kept to p, br, b, i, u, ul, ol, li, h4, and https links: `Library.cleanHtml` strips everything else on
 the server before anything is saved, and the browser still rebuilds only those tags when it shows the text.
 
+The **Scripts & links library** screen (a button on the hub, admins only) lists the scripts and links with up and down
+buttons; a note says when a list is still the starters. Each row opens a form: kind, title, email subject and the text
+for a script (an editable box filled with the same rebuilt nodes the Guide shows; Ctrl+B, I and U for formatting; on save
+the browser writes its parsed contents out as flat paragraphs, lists and headings, and drops blank spacer lines), or
+title, link, category and who can see it for a link, plus In use / Retired. The server cleans the text on save.
+
 ## 5. Speed
 
 Apps Script calls take about half a second to a second, so the app:

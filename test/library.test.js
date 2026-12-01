@@ -113,6 +113,15 @@ test('cleanHtml: quoted attribute values never end a tag; raw-text blocks inside
   assert.ok(Date.now() - start < 300, `took ${Date.now() - start} ms`);
 });
 
+test('cleanHtml only removes what isn\'t allowed and never restructures, so cleaning twice changes nothing (PR #25 review)', () => {
+  // Paragraphs from the editor are tidied in the browser before saving; the server just drops the div tags.
+  assert.equal(Library.cleanHtml('<p>Hello</p><div>World</div>'), '<p>Hello</p>World');
+  ['<p>One<br>two</p><ul><li>a</li></ul><h4>T</h4><p><b>B</b> <a href="https://ncfca.org/judge">l</a></p>', '<p>&lt; 3</p>'].forEach((h) => {
+    assert.equal(Library.cleanHtml(h), h);
+    assert.equal(Library.cleanHtml(Library.cleanHtml(h)), Library.cleanHtml(h));
+  });
+});
+
 test('checkResource and moveRow: https links, known categories and audiences, and moves within the list', () => {
   const ok = Library.checkResource({ title: 'Flyer', url: 'https://docs.example.com/f', category: 'printable', audience: 'members' }, []);
   assert.deepEqual([ok.isNew, ok.value.sort, ok.value.audience], [true, '1', 'members']);

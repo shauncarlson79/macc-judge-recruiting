@@ -921,6 +921,112 @@ async function signIn(page, email) {
   check(errors.length === 0, `settings: errors ${JSON.stringify(errors)}`);
   await page.close();
 }
+{
+  // Template library (PR 2D-2): admins only, starters shown then copied on the first change, a refused and a saved
+  // script, unsafe text cleaned, a link added and moved, the Guide shows the change, and sign-out wipes the screens.
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(base);
+  await signIn(page, 'parent@example.com');
+  await page.waitForSelector('#view-picker:not([hidden])');
+  await page.click('.person >> nth=0');
+  await page.waitForSelector('#view-welcome:not([hidden])');
+  check(await page.isHidden('#go-library'), 'library: a parent sees the library button');
+  await page.click('#sign-out');
+  await signIn(page, 'admin@example.com');
+  await page.waitForSelector('#view-picker:not([hidden])');
+  await page.click('.person >> nth=0');
+  await page.waitForSelector('#view-welcome:not([hidden])');
+  await page.click('#go-library');
+  await page.waitForSelector('#view-library:not([hidden])');
+  check(await page.isVisible('#lib-starters'), 'library: starter note not shown');
+  check((await page.locator('#lib-scripts li').count()) > 5 && (await page.locator('#lib-links li').count()) > 5, 'library: starter rows not listed');
+  await audit(page, 'library');
+  // Add a script: refused without words, then saved with formatting; unsafe markup typed in is cleaned.
+  await page.click('#lib-script-add');
+  await page.waitForSelector('#view-ledit:not([hidden])');
+  check(await page.isHidden('#le-url-wrap') && await page.isHidden('#le-active'), 'library: link fields or In use shown for a new script');
+  await audit(page, 'library edit');
+  await page.fill('#le-title', 'Quick text');
+  await page.click('#form-ledit button[type=submit]');
+  await page.waitForFunction(() => /enter the script/.test(document.querySelector('#msg-ledit').textContent));
+  await page.click('#le-text');
+  await page.keyboard.type('Line one');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('Can you judge one round? ');
+  await page.keyboard.press('Control+b');
+  await page.keyboard.type('Please!');
+  // Unsafe markup in the box (a javascript: link with a handler) must be cleaned before it reaches the Guide.
+  await page.evaluate(() => { const a = document.createElement('a'); a.href = 'javascript:window.__libXss=1'; a.setAttribute('onmouseover', 'window.__libXss=2'); a.textContent = 'bad link'; document.querySelector('#le-text').appendChild(a);
+    // Text pasted from Google Docs arrives wrapped in a "bold" tag that isn't bold.
+    const docs = document.createElement('b'); docs.style.fontWeight = 'normal'; docs.textContent = 'Docs text'; document.querySelector('#le-text').appendChild(docs); });
+  await page.click('#form-ledit button[type=submit]');
+  await page.waitForSelector('#view-library:not([hidden])');
+  check(/Saved/.test(await page.textContent('#msg-library')) && /Quick text/.test(await page.textContent('#lib-scripts')), 'library: new script not listed');
+  check(await page.isVisible('#lib-starters'), 'library: starter note hidden while the links are still the starters');
+  // A Google Docs paste and other messy markup come out as flat, tidy paragraphs and lists (PR #25 review).
+  await page.click('#lib-script-add');
+  await page.waitForSelector('#view-ledit:not([hidden])');
+  await page.fill('#le-title', 'Pasted script');
+  await page.evaluate(() => {
+    document.querySelector('#le-text').innerHTML = '<b style="font-weight:normal" id="docs-internal-guid-x"><p>Hello</p><p>World <b>now</b></p></b>' +
+      '<div><b><br></b></div><ul><li>One<li>Two</ul>Note<div><div>Inner</div></div><h2>Tip</h2><p>Takes &lt; 3 hours</p>' +
+      '<p><a href="https://ncfca.org/judge"><b>Sign</b> <i>up</i></a> today</p><svg><title>Phone</title><style>.x{}</style></svg>' +
+      '<form><input name="tagName"><input name="nextSibling">Form text</form><p>After form</p><li>Loose item</li>';
+  });
+  await page.click('#form-ledit button[type=submit]');
+  await page.waitForSelector('#view-library:not([hidden])');
+  // Add a link, then move it up.
+  await page.click('#lib-link-add');
+  await page.waitForSelector('#view-ledit:not([hidden])');
+  await audit(page, 'library link edit');
+  check(/starter links/.test(await page.textContent('#lib-starters')), 'library: starter note does not say only the links are starters');
+  await page.fill('#le-title', 'Club flyer');
+  await page.fill('#le-url', 'http://ncfca.org/judge');
+  await page.click('#form-ledit button[type=submit]');
+  await page.waitForFunction(() => /https/.test(document.querySelector('#msg-ledit').textContent));
+  await page.fill('#le-url', 'https://ncfca.org/judge');
+  await page.click('#le-cat label.chip:has-text("Flyers")');
+  await page.click('#form-ledit button[type=submit]');
+  await page.waitForSelector('#view-library:not([hidden])');
+  check(await page.isHidden('#lib-starters'), 'library: starter note still shown after both lists changed');
+  await audit(page, 'library with a long link label'); // the flyer row reads Flyers and graphics, Members only
+  const links = async () => page.locator('#lib-links li .prow span').allTextContents();
+  check((await links()).slice(-1)[0] === 'Club flyer', 'library: new link not last');
+  await page.click('#lib-links button[aria-label="Move Club flyer up"]');
+  await page.waitForFunction(() => /Moved/.test(document.querySelector('#msg-library').textContent));
+  check((await links()).slice(-2)[0] === 'Club flyer', 'library: move up did not reorder');
+  // The Guide shows the new script with its bold word, and nothing unsafe ran.
+  await page.click('#library-back');
+  await page.waitForSelector('#view-welcome:not([hidden])');
+  await page.click('#go-guide');
+  await page.waitForSelector('#view-guide:not([hidden])');
+  const guide = await page.textContent('#guide-body');
+  check(/Quick text/.test(guide) && /Club flyer/.test(guide), 'library: the Guide does not show the change');
+  check(await page.locator('#guide-body a[href^="javascript"], #guide-body [onmouseover]').count() === 0 && /bad link/.test(guide), 'library: unsafe markup reached the Guide');
+  check(await page.locator('#guide-body b:has-text("Please!")').count() === 1, 'library: bold text lost');
+  check(/Docs text/.test(guide) && await page.locator('#guide-body b:has-text("Docs text")').count() === 0, 'library: Docs text saved as bold');
+  check(await page.locator('#guide-body .rich > p:has-text("Can you judge one round?")').count() === 1, 'library: a new line in the box did not become its own paragraph');
+  const pasted = await page.evaluate(() => [...document.querySelectorAll('#guide-body details')].filter((d) => /Pasted script/.test(d.querySelector('summary').textContent))
+    .map((d) => d.querySelector('.rich').innerHTML)[0] || '');
+  check(pasted === '<p>Hello</p><p>World <b>now</b></p><ul><li>One</li><li>Two</li></ul><p>Note</p><p>Inner</p><h4>Tip</h4><p>Takes &lt; 3 hours</p>' +
+    // One link around "Sign up" (the Guide adds target and rel); svg text dropped; the editor sits inside a form, so the
+    // browser never makes the pasted form an element and its text is plain text.
+    '<p><a href="https://ncfca.org/judge" target="_blank" rel="noopener noreferrer"><b>Sign</b> <i>up</i></a> today</p><p>Form text</p><p>After form</p><p>Loose item</p>',
+    `library: pasted markup was not tidied ${pasted}`);
+  await page.click('#guide-back');
+  await page.waitForSelector('#view-welcome:not([hidden])');
+  await page.click('#sign-out');
+  check((await page.textContent('#lib-scripts')) === '' && (await page.textContent('#lib-links')) === '', 'sign-out left the library in the page');
+  for (let i = 0; i < 3; i++) {
+    await page.goBack();
+    await page.waitForTimeout(300);
+    check(await page.locator('#view-library').isHidden() && await page.locator('#view-ledit').isHidden(), 'library: Back after sign-out reopened the library');
+  }
+  check(errors.length === 0, `library: errors ${JSON.stringify(errors)}`);
+  await page.close();
+}
 await browser.close();
 
 if (problems.length) {
