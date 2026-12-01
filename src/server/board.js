@@ -17,7 +17,8 @@ var BoardApi = (function () {
   function built(roster) {
     var hit = cache().get(CACHE_KEY);
     if (hit) {
-      try { return JSON.parse(hit); } catch (e) { /* rebuild below */ }
+      // A copy saved before slots existed (no slots_ready) is rebuilt at once, so the big screen never sees the old shape.
+      try { var saved = JSON.parse(hit); if (saved && Object.prototype.hasOwnProperty.call(saved, 'slots_ready')) return saved; } catch (e) { /* rebuild below */ }
     }
     var cfg = Db.config().values;
     var board = Board.build({

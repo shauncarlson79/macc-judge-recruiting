@@ -213,6 +213,7 @@
     .big-chart .c-line { fill: none; stroke: var(--chart-actual); stroke-width: 3; }
     .big-chart .c-pace { fill: none; stroke: var(--chart-pace); stroke-width: 2; stroke-dasharray: 6 5; }
     .big-chart .c-mdot { fill: var(--fg); }
+    .big-chart .c-dot { fill: var(--chart-actual); }
     .big-ms { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .3em; font-size: .85em; }
     .big-ms li { display: flex; justify-content: space-between; gap: .8em; }
     .big-ms li.met { color: var(--muted); text-decoration: line-through; }
@@ -223,13 +224,13 @@
     .big-bar { position: fixed; left: 0; right: 0; bottom: 0; height: .35em; background: var(--gold); }
     .big-controls { position: fixed; top: 10px; right: 10px; z-index: 21; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; max-width: calc(100% - 20px); padding: 6px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 4px 18px rgba(0, 0, 0, .15); font-size: 15px; transition: opacity .6s; }
     .big-controls .btn { width: auto; min-height: 44px; font-size: 15px; }
-    .big-controls .chips legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-    .big-controls.faded:not(:focus-within) { opacity: 0; }
+    .big-controls .chips legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .big-controls.faded:not(:focus-within) { opacity: 0; pointer-events: none; } /* the first tap wakes them, never presses one */
     @media (max-width: 800px) {
       .big { padding: 16px 16px 28px; }
       .big-cols, .big-two { grid-template-columns: 1fr; }
       .big-controls { position: static; max-width: none; justify-content: flex-start; box-shadow: none; }
-      .big-controls.faded:not(:focus-within) { opacity: 1; }
+      .big-controls.faded:not(:focus-within) { opacity: 1; pointer-events: auto; }
     }
     .print-title { font-weight: 700; margin: 0 0 6px; }
     .print-item { border-top: 1px solid var(--line); padding-top: 12px; }
@@ -2826,9 +2827,23 @@
       return wrap;
     }
 
-    function splitAsked(rows) {
-      var asked = rows.filter(function (r) { return (r.asks || 0) > 0; });
-      return { asked: asked, waiting: rows.length - asked.length };
+    // Active: any asks or any slots (a sign-up can be matched before the invite is logged).
+    function isActiveRow(r) { return (r.asks || 0) > 0 || (r.slots || 0) > 0; }
+
+    // The active rows to name, and how many students have no activity yet (club-wide, from the server).
+    function splitAsked(rows, b) {
+      var asked = rows.filter(isActiveRow);
+      return { asked: asked, waiting: typeof b.students_waiting === 'number' ? b.students_waiting : rows.length - asked.length };
+    }
+
+    // One column, or two side by side once there's more than one person to show; the "getting started" line goes last.
+    function bigColumns(box, rows, b, label, goldTo, waiting, panels) {
+      var half = rows.length > 1 ? Math.ceil(rows.length / 2) : rows.length;
+      var cols = [bigList(rows.slice(0, half), b, label, goldTo)];
+      if (rows.length > 1) cols.push(bigList(rows.slice(half), b, label, goldTo));
+      if (panels) cols.forEach(function (c) { c.className = 'big-panel'; });
+      moreLine(cols[cols.length - 1], waiting);
+      cols.forEach(function (c) { box.appendChild(c); });
     }
 
     function moreLine(box, n) {
@@ -2849,15 +2864,10 @@
       bigTile(tiles, slotText(b, b.total_slots), 'slots from judges we asked');
       var d = bigDays(s);
       bigTile(tiles, d[0], d[1]);
-      var st = splitAsked(((b.students[by] || {}).top || []).slice(0, 10));
-      var cols = clearEl('big-club-students');
-      var half = Math.ceil(st.asked.length / 2);
-      cols.appendChild(bigList(st.asked.slice(0, half), b, 'Name', 1));
-      var right = bigList(st.asked.slice(half), b, 'Name', 1);
-      moreLine(right, st.waiting);
-      cols.appendChild(right);
+      var st = splitAsked(((b.students[by] || {}).top || []).slice(0, 10), b);
+      bigColumns(clearEl('big-club-students'), st.asked, b, 'Name', 1, st.waiting, false);
       var fams = clearEl('big-club-families');
-      fams.appendChild(bigList(((b.families[by] || {}).top || []).filter(function (r) { return (r.asks || 0) > 0; }), b, 'Family', 1));
+      fams.appendChild(bigList(((b.families[by] || {}).top || []).filter(isActiveRow), b, 'Family', 1));
     }
 
     function drawBigProgress() {
@@ -2885,6 +2895,8 @@
           var first = c.points[0].date, last = c.points[c.points.length - 1].date;
           svg('path', { d: 'M' + x(first) + ',' + H + ' L' + line.join(' L') + ' L' + x(last) + ',' + H + ' Z', 'class': 'c-area' }, root);
           svg('polyline', { points: line.join(' '), 'class': 'c-line' }, root);
+          var latest = c.points[c.points.length - 1]; // also the only mark when there's just one count so far
+          svg('circle', { cx: x(latest.date), cy: y(latest.slots), r: 6, 'class': 'c-dot' }, root);
         }
         s.milestones.forEach(function (m) { svg('circle', { cx: x(m.date), cy: y(m.slots), r: 5, 'class': 'c-mdot' }, root); });
       }
@@ -2900,15 +2912,9 @@
 
     function drawBigBoard() {
       var b = state.big.board, by = 'by_' + bigRank();
-      var st = splitAsked((b.students[by] || {}).top || []);
+      var st = splitAsked((b.students[by] || {}).top || [], b);
       var box = clearEl('big-lb');
-      var half = Math.ceil(st.asked.length / 2);
-      var left = bigList(st.asked.slice(0, half), b, 'Student', 3);
-      var right = bigList(st.asked.slice(half), b, 'Student', 3);
-      left.className = right.className = 'big-panel';
-      moreLine(right, st.waiting);
-      box.appendChild(left);
-      box.appendChild(right);
+      bigColumns(box, st.asked, b, 'Student', 3, st.waiting, true);
       box.scrollTop = 0;
     }
 

@@ -211,3 +211,35 @@ test('clubBoard: slots come from the import tabs, and only admins get the full l
   assert.equal(plain(env.context.clubBoard(env.signIn('admin@example.com'))).students.by_asks.top.length, 10);
   assert.equal(plain(env.context.clubBoard(env.signIn('admin@example.com'), { full: 'yes' })).students.by_asks.top.length, 10);
 });
+
+// PR #29 review fixes.
+test('Board.build: within a tie, the other number orders the rows, so inactive people never crowd out active ones', () => {
+  const roster = [...ROSTER];
+  const invites = [];
+  ['Al', 'Bo', 'Cy', 'Di'].forEach((n, i) => roster.push(student('z' + i, n, 'Z', 'fam-a'))); // no asks, no slots
+  ['Mo', 'Ny'].forEach((n, i) => { roster.push(student('y' + i, n, 'Y', 'fam-b')); invites.push(inv('yi' + i, 'y' + i, 'st-asked', '2026-11-10')); });
+  const b = plain(Board.build({ invites, statuses: STATUSES, judgeTypes: TYPES, roster, families: FAMS, recruitingStart: '2026-11-01', today: '2026-11-30' }));
+  const order = b.students.by_slots.map((r) => r.name);
+  assert.deepEqual(order.slice(0, 2), ['Mo Y.', 'Ny Y.']); // the askers come first among everyone tied at 0 slots
+  assert.ok(b.students.by_slots.every((r) => r.place === 1)); // still one shared place
+  assert.equal(b.students_waiting, 7); // 3 starting students + 4 new, all with no asks and no slots
+});
+
+test('Board.build: a student with matched slots but no logged asks is active, not waiting', () => {
+  const b = plain(Board.build({ invites: [], statuses: STATUSES, judgeTypes: TYPES, roster: ROSTER, families: FAMS,
+    registered: [{ id: 'rj1', slots: '4' }], matches: [{ registered_judge_id: 'rj1', credited_to_id: 'r-s2' }],
+    recruitingStart: '2026-11-01', today: '2026-11-30' }));
+  assert.deepEqual(b.students.by_slots[0], { id: 'r-s2', name: 'Sky E.', value: 4, other: 0, asks: 0, slots: 4, place: 1 });
+  assert.equal(b.students_waiting, 2);
+  assert.equal(plain(Board.forViewer(b, [], '')).students_waiting, 2);
+});
+
+test('clubBoard: a board cached before slots existed is rebuilt at once', () => {
+  const env = setupEnv();
+  env.context.CacheService.getScriptCache().put('club-board:v1', JSON.stringify({ total_asks: 0, funnel: [], weeks: [],
+    students: { by_asks: [], by_yes: [] }, families: { by_asks: [], by_yes: [] } }), 300);
+  const r = plain(env.context.clubBoard(env.signIn('parent@example.com')));
+  assert.equal(r.slots_ready, false);
+  assert.equal(r.students.by_asks.top.length, 3); // rebuilt from the sheet, not the old empty copy
+  assert.ok(r.students.by_asks.top.every((x) => typeof x.asks === 'number'));
+});

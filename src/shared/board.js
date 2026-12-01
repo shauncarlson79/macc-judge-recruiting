@@ -57,10 +57,12 @@ var Board = (function () {
     return (invites || []).filter(function (r) { return r && trimmed(r.id) && !off[trimmed(r.judge_type_id)]; });
   }
 
-  /** Ranks rows by key (highest first; ties share a place, then by name). */
+  /** Ranks rows by key (highest first; ties share a place, ordered by the other number, then by name). */
   function rank(rows, key, other) {
     var sorted = rows.slice().sort(function (a, b) {
-      return (b[key] - a[key]) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+      // Within a tie, the other number decides the order (not the place), so people with no activity never push
+      // active ones out of a top-N cut.
+      return (b[key] - a[key]) || (b[other] - a[other]) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
     });
     var place = 0, last = null;
     return sorted.map(function (r, i) {
@@ -142,6 +144,8 @@ var Board = (function () {
       total_asks: total,
       total_slots: totalSlots,
       slots_ready: registered,
+      // Active students with no asks and no slots yet: shown on the big screen as one number, never by name.
+      students_waiting: people.filter(function (p) { return !p.asks && !p.slots; }).length,
       funnel: STAGES.map(function (s) { return { stage: s, count: funnel[s] }; }),
       weeks: weeks,
       students: { by_asks: rank(people, 'asks', 'yes'), by_yes: rank(people, 'yes', 'asks'), by_slots: rank(people, 'slots', 'asks') },
@@ -164,6 +168,7 @@ var Board = (function () {
     };
     return {
       total_asks: board.total_asks, total_slots: board.total_slots || 0, slots_ready: Boolean(board.slots_ready),
+      students_waiting: board.students_waiting || 0,
       funnel: board.funnel, weeks: board.weeks,
       students: lists(board.students, n, mine), families: lists(board.families, 5, fam)
     };

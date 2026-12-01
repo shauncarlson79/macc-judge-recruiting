@@ -1334,6 +1334,7 @@ for (const theme of ['light', 'dark']) {
   const tiles = await page.textContent('#big-club-tiles');
   check(/slots filled in all/.test(tiles) && /club asks so far/.test(tiles) && /slots from judges we asked/.test(tiles) && /days to go/.test(tiles), `big: tiles missing ${tiles}`);
   check(/Ranked by slots filled/.test(await page.textContent('#big-stamp')), 'big: not ranked by slots');
+  check(await page.locator('#big-club .lb li.empty').count() === 0, 'big: an empty "No one yet" table shows next to real rows');
   const first = await page.locator('#big-club-students .lb li >> nth=0').textContent();
   check(/^1RobinS\.39$/.test(first.replace(/\s+/g, '')), `big: wrong top student by slots ${first}`);
   check(await page.locator('#big-club .lb li').evaluateAll((li) => li.every((x) => x.children.length !== 4 || x.children[2].textContent !== '0')), 'big: a student with no asks was named');
@@ -1398,6 +1399,7 @@ for (const theme of ['light', 'dark']) {
   check(await page.isVisible('#view-big') && /Judge slots filled/.test(await page.textContent('#h-big')), 'big admin: did not open on Progress');
   check(/of 356 slots/.test(await page.textContent('#big-slots-of')) && await page.locator('#big-chart svg').count() === 1, 'big admin: progress numbers or chart missing');
   check(await page.locator('#big-ms li').count() >= 1, 'big admin: milestones missing');
+  check(await page.locator('#big-chart .c-dot').count() === 1, 'big admin: no dot at the latest count');
   await page.screenshot({ path: join(out, 'big-admin-progress.png') });
   await page.click('#big-show label:has-text("Leaderboard")');
   const rows = await page.locator('#big-lb .lb li').count();
