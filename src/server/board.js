@@ -33,8 +33,9 @@ var BoardApi = (function () {
     if (!s) return { ok: false, signedIn: false };
     // "Your place": the students this member may act for, and their family. Admins may act for every student, so
     // they just see the top of each list.
-    var mine = s.me.role === 'admin' ? [] : Access.actorsFor(s.me, s.roster).map(function (a) { return a.id; });
-    var out = Board.forViewer(built(s.roster), mine, String(s.me.family_id || '').trim());
+    var admin = s.me.role === 'admin';
+    var mine = admin ? [] : Access.actorsFor(s.me, s.roster).map(function (a) { return String(a.id || '').trim(); });
+    var out = Board.forViewer(built(s.roster), mine, admin ? '' : String(s.me.family_id || '').trim());
     out.ok = true;
     return out;
   }
