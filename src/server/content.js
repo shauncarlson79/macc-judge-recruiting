@@ -1,19 +1,68 @@
 /**
  * The members' Guide (src/shared/content.js): scripts, email templates, prayer, social media policy, videos, and
- * resources. Signed-in members only; it reads only the ScriptLibrary and Resources tabs, never invite or roster data.
+ * resources. Signed-in members only; it reads only the ScriptLibrary, Resources, and UserScripts tabs, never invite or
+ * roster data beyond the signed-in person's own id.
  *
- * Browser-callable: memberContent (pinned by test/schema.test.js).
+ * - memberContent: the Guide, plus the signed-in person's own versions of scripts ("mine"), each flagged when the
+ *   club's original has changed since it was saved.
+ * - myScriptSave: save the signed-in person's own version of one script (rules in src/shared/library.js), or with
+ *   html null go back to the club's version. Only ever reads or writes that person's own rows.
+ *
+ * Browser-callable: memberContent, myScriptSave (pinned by test/schema.test.js).
  */
 var ContentApi = (function () {
   'use strict';
 
-  function memberContent(token) {
-    if (!Auth.session(token)) return { ok: false, signedIn: false };
-    return { ok: true, guide: Content.guide(Db.readTable('ScriptLibrary'), Db.readTable('Resources')) };
+  function trimmed(v) { return String(v == null ? '' : v).trim(); }
+
+  function guide() { return Content.guide(Db.readTable('ScriptLibrary'), Db.readTable('Resources')); }
+
+  /** The person's saved versions, by script id, for scripts still in the Guide. A blank html means "none". */
+  function mine(meId, scripts) {
+    var current = {};
+    scripts.forEach(function (s) { current[s.id] = s.version; });
+    var out = {};
+    Db.readTable('UserScripts').forEach(function (r) {
+      var id = trimmed(r.script_id);
+      if (trimmed(r.roster_id) !== meId || !Object.prototype.hasOwnProperty.call(current, id) || !trimmed(r.html)) return;
+      out[id] = { html: String(r.html), outdated: (Number(trimmed(r.based_on_version)) || 1) < (Number(current[id]) || 1) };
+    });
+    return out;
   }
 
-  return { memberContent: memberContent };
+  function memberContent(token) {
+    var s = Auth.session(token);
+    if (!s) return { ok: false, signedIn: false };
+    var g = guide();
+    return { ok: true, guide: g, mine: mine(trimmed(s.me.id), g.scripts) };
+  }
+
+  function myScriptSave(token, scriptId, html) {
+    var s = Auth.session(token);
+    if (!s) return { ok: false, signedIn: false };
+    var meId = trimmed(s.me.id), id = typeof scriptId === 'string' ? scriptId.trim() : '';
+    var reset = html === null;
+    var c = reset ? { ok: true, value: '' } : Library.checkCopy(html);
+    if (!c.ok) return c;
+    var done = Db.withLock(function () {
+      var script = guide().scripts.filter(function (x) { return x.id === id; })[0];
+      if (!script) return { ok: false, message: 'That script isn’t in the Guide any more. Please reload.' };
+      var row = { html: c.value, based_on_version: script.version, updated_at: new Date(authNow_()).toISOString() };
+      // Going back to the club's version blanks the person's row; a blank row counts as no version of their own.
+      if (!Db.update('UserScripts', 'roster_id', meId, row, { where: { script_id: id } }) && !reset) {
+        row.roster_id = meId;
+        row.script_id = id;
+        Db.append('UserScripts', row);
+      }
+      return { ok: true };
+    });
+    if (!done.ok) return done;
+    return memberContent(token);
+  }
+
+  return { memberContent: memberContent, myScriptSave: myScriptSave };
 })();
 
-// Browser-callable entry point (google.script.run). Keep this list in sync with test/schema.test.js.
+// Browser-callable entry points (google.script.run). Keep this list in sync with test/schema.test.js.
 function memberContent(token) { return publicCall_(function () { return ContentApi.memberContent(token); }); }
+function myScriptSave(token, scriptId, html) { return publicCall_(function () { return ContentApi.myScriptSave(token, scriptId, html); }); }

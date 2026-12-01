@@ -42,7 +42,7 @@ var Content = (function () {
       if (KINDS.indexOf(kind) < 0 || !text(r.title) || !html.trim() || html.length > MAX.html) return null;
       return {
         id: text(r.id), kind: kind, title: text(r.title).slice(0, MAX.title), subject: text(r.subject).slice(0, MAX.subject),
-        html: html, sort: r.sort
+        html: html, sort: r.sort, version: text(r.version) || '1'
       };
     }).filter(Boolean).sort(bySort);
   }

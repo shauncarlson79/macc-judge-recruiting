@@ -112,6 +112,7 @@ var Db = (function () {
 
   /**
    * Updates the first row whose keyField equals keyValue (every matching row with opts.all).
+   * opts.where adds more columns that must match too (for tabs keyed by two columns, like UserScripts).
    * Returns false if no row matched.
    */
   function update(name, keyField, keyValue, patch, opts) {
@@ -126,9 +127,17 @@ var Db = (function () {
       var rows = sh.getLastRow() - 1;
       if (rows <= 0) return false;
       var keys = sh.getRange(2, keyCol + 1, rows, 1).getValues();
+      var where = (opts && opts.where) || null;
+      var full = where ? sh.getRange(2, 1, rows, headers.length).getValues() : null;
+      var also = function (i) {
+        return !where || Object.keys(where).every(function (k) {
+          var c = headers.indexOf(k);
+          return c >= 0 && fromCell(full[i][c]).trim() === String(where[k] == null ? '' : where[k]).trim();
+        });
+      };
       var matched = false;
       for (var i = 0; i < keys.length; i++) {
-        if (fromCell(keys[i][0]).trim() === target) { // both sides trimmed, like Stats.series
+        if (fromCell(keys[i][0]).trim() === target && also(i)) { // both sides trimmed, like Stats.series
           var row = i + 2;
           Object.keys(patch).forEach(function (k) {
             var c = headers.indexOf(k);

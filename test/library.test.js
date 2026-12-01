@@ -1,0 +1,149 @@
+'use strict';
+// Tests for the template library and members' own copies (src/shared/library.js, src/server/admin-library.js,
+// src/server/content.js). Every person here is made up.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const Library = require('../src/shared/library.js');
+const GuideLibrary = require('../src/shared/guide-library.js');
+const { createEnv } = require('./helpers/fake-apps-script.js');
+
+const plain = (x) => JSON.parse(JSON.stringify(x));
+const msg = (r) => (r.ok ? 'ok' : r.message);
+
+test('cleanHtml: keeps only the Guide tags and https links, with no other attributes', () => {
+  assert.equal(Library.cleanHtml('<p class="x" onclick="evil()">Hi <strong>there</strong> <em>you</em></p>'), '<p>Hi <b>there</b> <i>you</i></p>');
+  assert.equal(Library.cleanHtml('<p>a<script>alert(1)</script>b<style>p{}</style></p>'), '<p>ab</p>');
+  assert.equal(Library.cleanHtml('<a href="https://ncfca.org/judge" onclick="x">NCFCA</a>'), '<a href="https://ncfca.org/judge">NCFCA</a>');
+  assert.equal(Library.cleanHtml('<a href="javascript:alert(1)">x</a><a href="http://x.example">y</a>'), '<a>x</a><a>y</a>');
+  assert.equal(Library.cleanHtml('<img src=x onerror=alert(1)><div>t</div><br/><BR>'), 't<br><br>');
+  assert.equal(Library.cleanHtml('<ul><li>one</li></ul><h4>Tip</h4><u>u</u>'), '<ul><li>one</li></ul><h4>Tip</h4><u>u</u>');
+  assert.equal(Library.cleanHtml('a <iframe src="https://x.example"></iframe> b'), 'a  b');
+});
+
+const SCRIPTS = [{ id: 'sl-a', kind: 'text', title: 'Text', subject: '', html: '<p>Hello</p>', version: '2', sort: '1', active: 'TRUE' },
+  { id: 'sl-b', kind: 'email', title: 'Email', subject: 'Judge?', html: '<p>Hi</p>', version: '1', sort: '2', active: 'FALSE' }];
+
+test('checkScript: kind, title, words and length are checked; a change to the words bumps the version', () => {
+  const added = Library.checkScript({ kind: 'email', title: ' Invite ', subject: 'Judge for us', html: '<p>Please <b>judge</b></p>' }, SCRIPTS);
+  assert.deepEqual([added.isNew, added.value.version, added.value.sort, added.value.title, added.value.active], [true, '1', '3', 'Invite', 'TRUE']);
+  assert.match(msg(Library.checkScript({ kind: 'fax', title: 'x', html: '<p>x</p>' }, SCRIPTS)), /what kind/);
+  assert.match(msg(Library.checkScript({ kind: 'text', title: '', html: '<p>x</p>' }, SCRIPTS)), /title/);
+  assert.match(msg(Library.checkScript({ kind: 'text', title: 'x', html: '<p> </p><script>x</script>' }, SCRIPTS)), /enter the script/);
+  assert.match(msg(Library.checkScript({ kind: 'text', title: 'x', html: '<p>' + 'a'.repeat(20001) + '</p>' }, SCRIPTS)), /too long/);
+  assert.match(msg(Library.checkScript({ id: 'sl-nope', kind: 'text', title: 'x', html: '<p>x</p>' }, SCRIPTS)), /wasn’t found/);
+  assert.equal(Library.checkScript({ id: 'sl-a', kind: 'text', title: 'Text', html: '<p>Hello there</p>' }, SCRIPTS).value.version, '3');
+  const retired = Library.checkScript({ id: 'sl-a', kind: 'text', title: 'Text', html: '<p>Hello</p>', active: false }, SCRIPTS).value;
+  assert.deepEqual([retired.version, retired.active], ['2', 'FALSE']); // retiring alone doesn't change the words
+  assert.equal(Library.checkScript({ id: 'sl-b', kind: 'email', title: 'Email', subject: 'Judge?', html: '<p>Hi</p>' }, SCRIPTS).value.active, 'FALSE'); // left out: stays retired
+});
+
+test('checkResource and moveRow: https links, known categories and audiences, and moves within the list', () => {
+  const ok = Library.checkResource({ title: 'Flyer', url: 'https://docs.example.com/f', category: 'printable', audience: 'members' }, []);
+  assert.deepEqual([ok.isNew, ok.value.sort, ok.value.audience], [true, '1', 'members']);
+  assert.match(msg(Library.checkResource({ title: 'x', url: 'http://x.example', category: 'video', audience: 'public' }, [])), /https/);
+  assert.match(msg(Library.checkResource({ title: 'x', url: 'https://x.example', category: 'podcast', audience: 'public' }, [])), /category/);
+  assert.match(msg(Library.checkResource({ title: 'x', url: 'https://x.example', category: 'video', audience: 'everyone' }, [])), /who can see/);
+  assert.match(msg(Library.checkResource({ title: '<b>x</b>', url: 'https://x.example', category: 'video', audience: 'public' }, [])), /title/);
+  assert.deepEqual(Library.moveRow(SCRIPTS, 'sl-b', 'up').map((o) => o.id + ':' + o.sort), ['sl-b:1', 'sl-a:2']);
+  assert.deepEqual(Library.moveRow(SCRIPTS, 'sl-a', 'up'), []);
+});
+
+function setupEnv() {
+  const env = createEnv();
+  env.runSetup();
+  env.props.set('MAIL_MODE', 'live');
+  [
+    { id: 'r-admin', email: 'admin@example.com', first_name: 'Alex', last_initial: 'A', role: 'admin', family_id: '', is_student: 'FALSE', active: 'TRUE' },
+    { id: 'r-pa', email: 'parent@example.com', first_name: 'Pat', last_initial: 'E', role: 'parent', family_id: 'fam-a', is_student: 'FALSE', active: 'TRUE' },
+    { id: 'r-pb', email: 'other@example.com', first_name: 'Quinn', last_initial: 'Q', role: 'parent', family_id: 'fam-b', is_student: 'FALSE', active: 'TRUE' },
+  ].forEach((r) => env.context.Db.append('Roster', r));
+  env.context.authNow_ = () => Date.UTC(2026, 10, 30, 18, 0, 0);
+  env.signIn = (email) => {
+    env.context.requestCode(email);
+    const code = env.mail[env.mail.length - 1].body.match(/code is (\d{6})/)[1];
+    return env.context.verifyCode(email, code).token;
+  };
+  return env;
+}
+
+test('libraryData and librarySave: admins only; the first save copies every starter row, then edits one', () => {
+  const env = setupEnv();
+  assert.deepEqual(plain(env.context.libraryData('bad')), { ok: false, signedIn: false });
+  const pat = env.signIn('parent@example.com');
+  assert.match(env.context.libraryData(pat).message, /Only an admin/);
+  assert.match(env.context.librarySave(pat, { kind: 'resource', title: 'x', url: 'https://x.example', category: 'link', audience: 'public' }).message, /Only an admin/);
+  const t = env.signIn('admin@example.com');
+  const d = plain(env.context.libraryData(t));
+  assert.deepEqual(d.starters, { scripts: true, resources: true });
+  assert.equal(d.scripts.length, GuideLibrary.scripts.length);
+  const first = GuideLibrary.scripts[0];
+  const r = plain(env.context.librarySave(t, { kind: 'script', id: first.id, kind_of: first.kind, title: 'Short text', subject: '', html: '<p>Can you judge?</p>' }));
+  assert.equal(r.ok, true);
+  assert.deepEqual(r.starters, { scripts: false, resources: true }); // links untouched until one is saved
+  assert.equal(env.context.Db.readTable('ScriptLibrary').length, GuideLibrary.scripts.length); // all starters kept, none added twice
+  const edited = r.scripts.find((s) => s.id === first.id);
+  assert.deepEqual([edited.title, edited.version], ['Short text', '2']);
+  const guide = plain(env.context.memberContent(pat)).guide;
+  assert.equal(guide.scripts.find((s) => s.id === first.id).title, 'Short text'); // members see it at once
+  const log = env.context.Db.readTable('AuditLog').filter((a) => a.action === 'library_save');
+  assert.deepEqual(log.map((a) => [a.actor_id, a.table, a.row_id, a.summary]), [['r-admin', 'ScriptLibrary', first.id, 'Changed a script']]);
+});
+
+test('librarySave: links are added, retired from the Guide, and moved; bad changes are refused and write nothing', () => {
+  const env = setupEnv();
+  const t = env.signIn('admin@example.com');
+  const add = plain(env.context.librarySave(t, { kind: 'resource', title: 'Club flyer', url: 'https://docs.example.com/flyer', category: 'printable', audience: 'public' }));
+  assert.ok(add.saved.startsWith('res-'));
+  assert.equal(env.context.Db.readTable('Resources').length, GuideLibrary.resources.length + 1);
+  const res = () => plain(env.context.memberContent(t)).guide.resources.map((x) => x.id);
+  assert.ok(res().includes(add.saved));
+  env.context.librarySave(t, { kind: 'resource', id: add.saved, title: 'Club flyer', url: 'https://docs.example.com/flyer', category: 'printable', audience: 'public', active: false });
+  assert.ok(!res().includes(add.saved));
+  const moved = plain(env.context.librarySave(t, { kind: 'move', table: 'Resources', id: GuideLibrary.resources[1].id, dir: 'up' }));
+  assert.equal(moved.resources[0].id, GuideLibrary.resources[1].id);
+  const before = env.context.Db.readTable('AuditLog').length;
+  assert.match(env.context.librarySave(t, { kind: 'script', kind_of: 'text', title: 'x', html: '<script>x</script>' }).message, /enter the script/);
+  assert.match(env.context.librarySave(t, { kind: 'move', table: 'Roster', id: 'r-admin', dir: 'up' }).message, /went wrong/);
+  assert.equal(env.context.Db.readTable('AuditLog').length, before);
+  const script = plain(env.context.librarySave(t, { kind: 'script', kind_of: 'email', title: 'New', subject: 'Hi', html: '<p onclick="x">Hello <a href="javascript:x">there</a></p>' }));
+  assert.equal(script.scripts.find((s) => s.id === script.saved).html, '<p>Hello <a>there</a></p>'); // cleaned on the server
+});
+
+test('librarySave: an admin demoted just before the save runs is refused under the lock', () => {
+  const env = setupEnv();
+  const t = env.signIn('admin@example.com');
+  const realLock = env.context.Db.withLock;
+  env.context.Db.withLock = (fn) => { env.context.Db.withLock = realLock; env.context.Db.update('Roster', 'id', 'r-admin', { role: 'parent' }); return realLock(fn); };
+  assert.match(env.context.librarySave(t, { kind: 'resource', title: 'x', url: 'https://x.example', category: 'link', audience: 'public' }).message, /Only an admin/);
+  assert.equal(env.context.Db.readTable('Resources').length, 0);
+});
+
+test('myScriptSave: each person keeps their own version, flagged when the original changes, and can go back', () => {
+  const env = setupEnv();
+  const pat = env.signIn('parent@example.com'), quinn = env.signIn('other@example.com'), admin = env.signIn('admin@example.com');
+  const id = GuideLibrary.scripts[0].id;
+  assert.deepEqual(plain(env.context.myScriptSave('bad', id, '<p>x</p>')), { ok: false, signedIn: false });
+  const r = plain(env.context.myScriptSave(pat, id, '<p>Pat’s <b>own</b> words<script>x</script></p>'));
+  assert.deepEqual(r.mine[id], { html: '<p>Pat’s <b>own</b> words</p>', outdated: false });
+  assert.deepEqual(plain(env.context.memberContent(quinn)).mine, {}); // never anyone else's
+  env.context.myScriptSave(quinn, id, '<p>Quinn’s words</p>');
+  assert.equal(plain(env.context.memberContent(pat)).mine[id].html, '<p>Pat’s <b>own</b> words</p>');
+  assert.equal(env.context.Db.readTable('UserScripts').length, 2);
+  const id2 = GuideLibrary.scripts[1].id;
+  env.context.myScriptSave(pat, id2, '<p>Pat’s second script</p>'); // a second script gets its own row
+  env.context.myScriptSave(pat, id, '<p>Pat, take two</p>'); // updates Pat's row for this script only
+  assert.equal(plain(env.context.memberContent(pat)).mine[id2].html, '<p>Pat’s second script</p>');
+  env.context.myScriptSave(pat, id2, null);
+  assert.equal(env.context.Db.readTable('UserScripts').length, 3); // Pat's two rows (one blanked) and Quinn's
+  assert.equal(plain(env.context.memberContent(quinn)).mine[id].html, '<p>Quinn’s words</p>');
+  // The club changes the original: Pat's version is flagged, not replaced.
+  const s0 = GuideLibrary.scripts[0];
+  env.context.librarySave(admin, { kind: 'script', id, kind_of: s0.kind, title: s0.title, subject: s0.subject, html: '<p>New club words</p>' });
+  assert.deepEqual(plain(env.context.memberContent(pat)).mine[id], { html: '<p>Pat, take two</p>', outdated: true });
+  // Going back to the club's version.
+  const back = plain(env.context.myScriptSave(pat, id, null));
+  assert.equal(back.mine[id], undefined);
+  assert.equal(plain(env.context.memberContent(quinn)).mine[id].html, '<p>Quinn’s words</p>');
+  assert.match(env.context.myScriptSave(pat, id, '<p> </p>').message, /empty/);
+  assert.match(env.context.myScriptSave(pat, 'sl-nope', '<p>x</p>').message, /isn’t in the Guide/);
+});

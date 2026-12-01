@@ -23,7 +23,7 @@ Conventions:
 
 ## Settings and lookups (admin-editable)
 
-Admins edit these in the app (Settings screen, `src/server/admin-settings.js`), except `timezone` and `session_days`, which stay sheet-only, and `Resources`, which comes with the template library. List items and milestones are retired (`active` = `FALSE`), never deleted.
+Admins edit these in the app (Settings screen, `src/server/admin-settings.js`), except `timezone` and `session_days`, which stay sheet-only, and `Resources`, which admins edit in the template library (`src/server/admin-library.js`) with `ScriptLibrary`. List items and milestones are retired (`active` = `FALSE`), never deleted.
 
 | Tab | Columns | Purpose |
 |---|---|---|
@@ -67,7 +67,7 @@ Admins edit these in the app (Settings screen, `src/server/admin-settings.js`), 
 |---|---|---|
 | `Snapshots` | `date`, `slots_filled`, `judges`, `asks`, `source` | One row per day for the burn-up charts. `source` is `manual` (typed in by the admin) or `import`. |
 | `ScriptLibrary` | `id`, `kind`, `title`, `subject`, `html`, `sort`, `version`, `active`, `updated_at` | The members' Guide: scripts, email templates, prayer, social media policy. `kind` is `text`, `visit`, `email`, `prayer`, or `social` (older `script` = `text`, `template` = `email`). `html` allows only p, br, b, i, u, ul, ol, li, h4, and `https://` links; anything else shows as plain text. With no active rows, the Guide shows the club's starter scripts (`src/shared/guide-library.js`). |
-| `UserScripts` | `roster_id`, `script_id`, `html`, `based_on_version`, `updated_at` | Each person's saved copy. When the master's `version` is newer, they see an "updated original" notice. |
+| `UserScripts` | `roster_id`, `script_id`, `html`, `based_on_version`, `updated_at` | Each signed-in person's own version of a script (one row per person and script). A blank `html` means they went back to the club's version. When the master's `version` is newer than `based_on_version`, they see an "updated original" notice. |
 | `AuditLog` | `at`, `actor_id`, `action`, `table`, `row_id`, `summary` | Who changed what. `summary` never repeats contact details. |
 
 ## What the public page reads
