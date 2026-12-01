@@ -14,7 +14,8 @@ var Library = (function () {
   function content() { return typeof Content !== 'undefined' ? Content : require('./content.js'); }
 
   var TAGS = ['p', 'br', 'b', 'i', 'u', 'ul', 'ol', 'li', 'h4'];
-  var RENAME = { strong: 'b', em: 'i' };
+  // div is what an editable box adds for each new line in Chrome and Safari; it becomes a paragraph, so lines stay apart.
+  var RENAME = { strong: 'b', em: 'i', div: 'p' };
   // Dropped with everything inside them (same list as the browser's DROP_TAGS).
   var DROP = ['script', 'style', 'template', 'iframe', 'object', 'noscript', 'svg', 'math', 'form'];
   // Of those, the ones a browser reads as raw text up to their own closing tag (they can't nest, and a '<' inside

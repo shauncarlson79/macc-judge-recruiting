@@ -15,7 +15,7 @@ test('cleanHtml: keeps only the Guide tags and https links, with no other attrib
   assert.equal(Library.cleanHtml('<p>a<script>alert(1)</script>b<style>p{}</style></p>'), '<p>ab</p>');
   assert.equal(Library.cleanHtml('<a href="https://ncfca.org/judge" onclick="x">NCFCA</a>'), '<a href="https://ncfca.org/judge">NCFCA</a>');
   assert.equal(Library.cleanHtml('<a href="javascript:alert(1)">x</a><a href="http://x.example">y</a>'), '<a>x</a><a>y</a>');
-  assert.equal(Library.cleanHtml('<img src=x onerror=alert(1)><div>t</div><br/><BR>'), 't<br><br>');
+  assert.equal(Library.cleanHtml('<img src=x onerror=alert(1)><div>t</div><br/><BR>'), '<p>t</p><br><br>');
   assert.equal(Library.cleanHtml('<ul><li>one</li></ul><h4>Tip</h4><u>u</u>'), '<ul><li>one</li></ul><h4>Tip</h4><u>u</u>');
   assert.equal(Library.cleanHtml('a <iframe src="https://x.example"></iframe> b'), 'a  b');
 });
@@ -111,6 +111,10 @@ test('cleanHtml: quoted attribute values never end a tag; raw-text blocks inside
   const start = Date.now();
   ['<a' + ' x="'.repeat(20000) + '>', '<a' + ' ='.repeat(40000) + '>', '<form>' + '<script>'.repeat(10000)].forEach((h) => Library.cleanHtml(h));
   assert.ok(Date.now() - start < 300, `took ${Date.now() - start} ms`);
+});
+
+test('cleanHtml: the lines an editable box adds (div) become paragraphs (PR #25 review)', () => {
+  assert.equal(Library.cleanHtml('Hello!<div>Can you judge?</div><div><br></div><div>Thanks</div>'), 'Hello!<p>Can you judge?</p><p><br></p><p>Thanks</p>');
 });
 
 test('checkResource and moveRow: https links, known categories and audiences, and moves within the list', () => {

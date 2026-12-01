@@ -952,11 +952,15 @@ async function signIn(page, email) {
   await page.click('#form-ledit button[type=submit]');
   await page.waitForFunction(() => /enter the script/.test(document.querySelector('#msg-ledit').textContent));
   await page.click('#le-text');
+  await page.keyboard.type('Line one');
+  await page.keyboard.press('Enter');
   await page.keyboard.type('Can you judge one round? ');
   await page.keyboard.press('Control+b');
   await page.keyboard.type('Please!');
   // Unsafe markup in the box (a javascript: link with a handler) must be cleaned before it reaches the Guide.
-  await page.evaluate(() => { const a = document.createElement('a'); a.href = 'javascript:window.__libXss=1'; a.setAttribute('onmouseover', 'window.__libXss=2'); a.textContent = 'bad link'; document.querySelector('#le-text').appendChild(a); });
+  await page.evaluate(() => { const a = document.createElement('a'); a.href = 'javascript:window.__libXss=1'; a.setAttribute('onmouseover', 'window.__libXss=2'); a.textContent = 'bad link'; document.querySelector('#le-text').appendChild(a);
+    // Text pasted from Google Docs arrives wrapped in a "bold" tag that isn't bold.
+    const docs = document.createElement('b'); docs.style.fontWeight = 'normal'; docs.textContent = 'Docs text'; document.querySelector('#le-text').appendChild(docs); });
   await page.click('#form-ledit button[type=submit]');
   await page.waitForSelector('#view-library:not([hidden])');
   check(/Saved/.test(await page.textContent('#msg-library')) && /Quick text/.test(await page.textContent('#lib-scripts')), 'library: new script not listed');
@@ -964,6 +968,8 @@ async function signIn(page, email) {
   // Add a link, then move it up.
   await page.click('#lib-link-add');
   await page.waitForSelector('#view-ledit:not([hidden])');
+  await audit(page, 'library link edit');
+  check(/starter links/.test(await page.textContent('#lib-starters')), 'library: starter note does not say only the links are starters');
   await page.fill('#le-title', 'Club flyer');
   await page.fill('#le-url', 'http://ncfca.org/judge');
   await page.click('#form-ledit button[type=submit]');
@@ -973,6 +979,7 @@ async function signIn(page, email) {
   await page.click('#form-ledit button[type=submit]');
   await page.waitForSelector('#view-library:not([hidden])');
   check(await page.isHidden('#lib-starters'), 'library: starter note still shown after both lists changed');
+  await audit(page, 'library with a long link label'); // the flyer row reads Flyers and graphics, Members only
   const links = async () => page.locator('#lib-links li .prow span').allTextContents();
   check((await links()).slice(-1)[0] === 'Club flyer', 'library: new link not last');
   await page.click('#lib-links button[aria-label="Move Club flyer up"]');
@@ -987,6 +994,8 @@ async function signIn(page, email) {
   check(/Quick text/.test(guide) && /Club flyer/.test(guide), 'library: the Guide does not show the change');
   check(await page.locator('#guide-body a[href^="javascript"], #guide-body [onmouseover]').count() === 0 && /bad link/.test(guide), 'library: unsafe markup reached the Guide');
   check(await page.locator('#guide-body b:has-text("Please!")').count() === 1, 'library: bold text lost');
+  check(/Docs text/.test(guide) && await page.locator('#guide-body b:has-text("Docs text")').count() === 0, 'library: Docs text saved as bold');
+  check(await page.locator('#guide-body .rich > p:has-text("Can you judge one round?")').count() === 1, 'library: a new line in the box did not become its own paragraph');
   await page.click('#guide-back');
   await page.waitForSelector('#view-welcome:not([hidden])');
   await page.click('#sign-out');
