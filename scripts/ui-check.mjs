@@ -1213,6 +1213,7 @@ async function signIn(page, email) {
   check(/Start the timer/.test(await page.textContent('#practice-timer')), 'practice: the timer kept running after leaving');
   await page.goBack();
   await page.waitForTimeout(300);
+  check(await page.isHidden('#view-practice') && await page.isVisible('#view-guide'), 'practice: Back reopened the drill');
   await page.goForward();
   await page.waitForTimeout(300);
   check(await page.isHidden('#view-practice'), 'practice: history reopened the drill');
@@ -1238,6 +1239,79 @@ async function signIn(page, email) {
     check(await page.locator('#view-practice').isHidden(), 'practice: Back after sign-out reopened the drill');
   }
   check(errors.length === 0, `practice: errors ${JSON.stringify(errors)}`);
+  await page.close();
+}
+for (const theme of ['light', 'dark']) {
+  // Printable Guide (Phase 2E-2): every section ticked to start, untick to leave one out, your own version prints,
+  // links are written out, only the scripts and links show on paper, and sign-out wipes it.
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, colorScheme: theme });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(base);
+  await signIn(page, 'parent@example.com');
+  await page.waitForSelector('#view-picker:not([hidden])');
+  await page.click('.person >> nth=1');
+  await page.waitForSelector('#view-welcome:not([hidden])');
+  await page.click('#go-guide');
+  await page.waitForSelector('#view-guide:not([hidden])');
+  if (theme === 'light') { // save a version of my own first, so it prints in place of the club's
+    const item = '#guide-body details:has(summary:has-text("Sample email"))';
+    await page.click(item + ' >> summary');
+    await page.click(item + ' >> button:has-text("Make it my own")');
+    await page.waitForSelector('#view-myscript:not([hidden])');
+    await page.evaluate(() => { const b = document.getElementById('my-text'); while (b.firstChild) b.removeChild(b.firstChild); const p = document.createElement('p'); p.textContent = 'My printed opening.'; b.appendChild(p); });
+    await page.click('#form-myscript button[type=submit]');
+    await page.waitForSelector('#view-guide:not([hidden])');
+  }
+  await page.click('#go-print');
+  await page.waitForSelector('#view-print:not([hidden])');
+  const ticks = page.locator('#print-pick input[type=checkbox]');
+  const n = await ticks.count();
+  check(n >= 5 && await page.locator('#print-pick input:checked').count() === n, `print: not every section ticked (${n})`);
+  const scripts = await page.locator('#print-body .print-item').count();
+  check(scripts === 16, `print: wrong number of scripts (${scripts})`);
+  check(!/Hello friend/.test(await page.textContent('#print-body')) || theme === 'dark', 'print: the club version printed instead of mine');
+  if (theme === 'light') check(/Sample email \(your version\)/.test(await page.textContent('#print-body')) && /My printed opening\./.test(await page.textContent('#print-body')), 'print: my version missing');
+  check(await page.locator('#print-body .print-links a[href="https://youtu.be/wxBqqGrpOZY"]:has-text("https://youtu.be/wxBqqGrpOZY")').count() === 1, 'print: a link is not written out');
+  check(await page.locator('#print-body script, #print-body img, #print-body a[href^="javascript"]').count() === 0, 'print: unsafe markup kept');
+  await page.click('#print-pick label:has-text("Email templates")');
+  check(!/Email templates/.test(await page.textContent('#print-body')) && await page.locator('#print-body .print-item').count() < scripts, 'print: unticking did not leave the section out');
+  await audit(page, `print ${theme}`);
+  // On paper: the controls, header and footer are gone; the scripts stay.
+  await page.evaluate(() => { window.print = () => { window.printed = (window.printed || 0) + 1; }; });
+  await page.click('#print-go');
+  check(await page.evaluate(() => window.printed) === 1, 'print: Print did not open printing');
+  await page.emulateMedia({ media: 'print' });
+  check(await page.isHidden('#print-pick') && await page.isHidden('#print-go') && await page.isHidden('header.band') && await page.isVisible('#print-body'), 'print: controls or header show on paper');
+  check(await page.evaluate(() => getComputedStyle(document.body).backgroundColor) === 'rgb(255, 255, 255)', `print: ${theme} page is not white on paper`);
+  check(await page.evaluate(() => getComputedStyle(document.querySelector('.wrap')).maxWidth === 'none' && getComputedStyle(document.getElementById('print-body')).display === 'block'),
+    'print: the page keeps the narrow screen column or flex layout on paper');
+  const doubled = await page.evaluate(() => [...document.querySelectorAll('#print-body .rich a[href]')]
+    .filter((a) => a.textContent.trim() === a.getAttribute('href') && getComputedStyle(a, '::after').content !== 'none').length);
+  check(doubled === 0, `print: ${doubled} link(s) print their address twice`);
+  check(await page.locator('#print-body a[data-raw-url]').count() > 0, 'print: the raw-address link check found no such link to test');
+  await page.pdf({ path: join(out, `print-${theme}.pdf`) }).catch(() => {});
+  await page.emulateMedia({ media: 'screen' });
+  await page.screenshot({ path: join(out, `print-${theme}.png`), fullPage: true });
+  for (let i = 0; i < n; i++) if (await ticks.nth(i).isChecked()) await ticks.nth(i).click();
+  check(/Nothing is ticked/.test(await page.textContent('#print-body')) && await page.isDisabled('#print-go'), 'print: nothing ticked still prints');
+  await page.click('#print-back');
+  await page.waitForSelector('#view-guide:not([hidden])');
+  await page.goBack();
+  await page.waitForTimeout(300);
+  check(await page.isHidden('#view-print') && await page.isVisible('#view-guide'), 'print: Back reopened the print screen');
+  await page.goForward();
+  await page.waitForTimeout(300);
+  check(await page.isHidden('#view-print'), 'print: history reopened the print screen');
+  await page.click('#guide-back');
+  await page.click('#sign-out');
+  check((await page.textContent('#print-body')) === '' && await page.locator('#print-pick input').count() === 0, 'sign-out left the printable Guide in the page');
+  for (let i = 0; i < 4; i++) {
+    await page.goBack();
+    await page.waitForTimeout(300);
+    check(await page.locator('#view-print').isHidden(), 'print: Back after sign-out reopened the print screen');
+  }
+  check(errors.length === 0, `print: errors ${JSON.stringify(errors)}`);
   await page.close();
 }
 await browser.close();
