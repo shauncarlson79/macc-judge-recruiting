@@ -1213,6 +1213,7 @@ async function signIn(page, email) {
   check(/Start the timer/.test(await page.textContent('#practice-timer')), 'practice: the timer kept running after leaving');
   await page.goBack();
   await page.waitForTimeout(300);
+  check(await page.isHidden('#view-practice') && await page.isVisible('#view-guide'), 'practice: Back reopened the drill');
   await page.goForward();
   await page.waitForTimeout(300);
   check(await page.isHidden('#view-practice'), 'practice: history reopened the drill');
@@ -1283,6 +1284,12 @@ for (const theme of ['light', 'dark']) {
   await page.emulateMedia({ media: 'print' });
   check(await page.isHidden('#print-pick') && await page.isHidden('#print-go') && await page.isHidden('header.band') && await page.isVisible('#print-body'), 'print: controls or header show on paper');
   check(await page.evaluate(() => getComputedStyle(document.body).backgroundColor) === 'rgb(255, 255, 255)', `print: ${theme} page is not white on paper`);
+  check(await page.evaluate(() => getComputedStyle(document.querySelector('.wrap')).maxWidth === 'none' && getComputedStyle(document.getElementById('print-body')).display === 'block'),
+    'print: the page keeps the narrow screen column or flex layout on paper');
+  const doubled = await page.evaluate(() => [...document.querySelectorAll('#print-body .rich a[href]')]
+    .filter((a) => a.textContent.trim() === a.getAttribute('href') && getComputedStyle(a, '::after').content !== 'none').length);
+  check(doubled === 0, `print: ${doubled} link(s) print their address twice`);
+  check(await page.locator('#print-body a[data-raw-url]').count() > 0, 'print: the raw-address link check found no such link to test');
   await page.pdf({ path: join(out, `print-${theme}.pdf`) }).catch(() => {});
   await page.emulateMedia({ media: 'screen' });
   await page.screenshot({ path: join(out, `print-${theme}.png`), fullPage: true });
@@ -1292,12 +1299,18 @@ for (const theme of ['light', 'dark']) {
   await page.waitForSelector('#view-guide:not([hidden])');
   await page.goBack();
   await page.waitForTimeout(300);
+  check(await page.isHidden('#view-print') && await page.isVisible('#view-guide'), 'print: Back reopened the print screen');
   await page.goForward();
   await page.waitForTimeout(300);
   check(await page.isHidden('#view-print'), 'print: history reopened the print screen');
   await page.click('#guide-back');
   await page.click('#sign-out');
   check((await page.textContent('#print-body')) === '' && await page.locator('#print-pick input').count() === 0, 'sign-out left the printable Guide in the page');
+  for (let i = 0; i < 4; i++) {
+    await page.goBack();
+    await page.waitForTimeout(300);
+    check(await page.locator('#view-print').isHidden(), 'print: Back after sign-out reopened the print screen');
+  }
   check(errors.length === 0, `print: errors ${JSON.stringify(errors)}`);
   await page.close();
 }

@@ -180,14 +180,18 @@
     .print-links { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; overflow-wrap: anywhere; }
     .print-links a { color: var(--blue); }
     /* On paper: only the scripts and links, black on white, links written out, no buttons or menus. */
+    @page { margin: 0.6in; } /* the column now uses the page width, so paper keeps a margin */
     @media print {
       :root { --bg: #fff; --surface: #fff; --fg: #000; --muted: #333; --line: #bbb; --blue: #000; --soft: #fff; color-scheme: light; }
       body { font-size: 11pt; }
       header.band, footer, .noprint { display: none !important; }
-      main, .card { padding: 0; border: 0; max-width: none; margin: 0; }
+      main, .wrap, .card { padding: 0; border: 0; max-width: none; margin: 0; }
+      /* Plain block flow on paper: nested column flexboxes can break page breaks in some browsers. */
+      .wrap, .card, #print-body, #print-body > section, .print-links { display: block; }
+      #print-body > section, .print-item, .print-links li { margin-top: 12px; }
       .print-item, .print-links li { break-inside: avoid; }
       #print-body h3 { break-after: avoid; }
-      #print-body .rich a[href]::after { content: " (" attr(href) ")"; }
+      #print-body .rich a[href]:not([data-raw-url])::after { content: " (" attr(href) ")"; }
     }
   </style>
 </head>
@@ -1654,7 +1658,12 @@
           item.className = 'print-item';
           item.appendChild(text('p', x.title + (mine ? ' (your version)' : ''), 'print-title'));
           if (x.subject) item.appendChild(text('p', 'Subject: ' + x.subject, 'subject'));
-          item.appendChild(richText(mine ? mine.html : x.html));
+          var words = richText(mine ? mine.html : x.html);
+          // A link whose words are already its address doesn't print the address a second time.
+          Array.prototype.forEach.call(words.querySelectorAll('a[href]'), function (a) {
+            if (a.textContent.replace(/\s+/g, ' ').trim() === a.getAttribute('href')) a.setAttribute('data-raw-url', '1');
+          });
+          item.appendChild(words);
           part.appendChild(item);
         });
         if (sec.links) {
