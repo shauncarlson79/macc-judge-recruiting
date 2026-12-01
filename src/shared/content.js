@@ -36,8 +36,7 @@ var Content = (function () {
 
   function scripts(rows) {
     return (rows || []).filter(isActive).map(function (r) {
-      var kind = text(r.kind).toLowerCase();
-      kind = OLD_KINDS[kind] || kind;
+      var kind = kindOf(r.kind);
       var html = String(r.html == null ? '' : r.html);
       if (KINDS.indexOf(kind) < 0 || !text(r.title) || !html.trim() || html.length > MAX.html) return null;
       return {
@@ -66,7 +65,10 @@ var Content = (function () {
   }
 
   /** A kind as the Guide reads it: lowercased, with the older names mapped. */
-  function kindOf(v) { var k = text(v).toLowerCase(); return OLD_KINDS[k] || k; }
+  function kindOf(v) {
+    var k = text(v).toLowerCase();
+    return Object.prototype.hasOwnProperty.call(OLD_KINDS, k) ? OLD_KINDS[k] : k; // never a built-in like "constructor"
+  }
 
   return {
     KINDS: KINDS,

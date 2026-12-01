@@ -88,7 +88,10 @@ var LibraryApi = (function () {
       var order = Library.moveRow(rows, change.id, change.dir);
       if (!order.length) return refuse('That can’t move that way.');
       seed(table, now);
-      order.forEach(function (o) { Db.update(table, 'id', o.id, { sort: o.sort }); });
+      // Only rows whose number changes are written (usually two), so a move stays quick on long lists.
+      var was = {};
+      rows.forEach(function (r) { was[trimmed(r.id)] = trimmed(r.sort); });
+      order.forEach(function (o) { if (was[o.id] !== o.sort) Db.update(table, 'id', o.id, { sort: o.sort }); });
       return { ok: true, table: table, rowId: trimmed(change.id), summary: 'Moved ' + (change.dir === 'up' ? 'up' : 'down') };
     }
     var item = {};

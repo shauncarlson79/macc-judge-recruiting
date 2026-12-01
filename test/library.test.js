@@ -61,6 +61,19 @@ test('checkScript and checkResource: the Guide\'s own rules for "in use" and old
   assert.deepEqual(Library.moveRow(tied, 'z', 'down').map((o) => o.id), ['a', 'z']);
 });
 
+// PR #24 follow-up review fixes.
+test('cleanHtml stays quick on many unclosed tags; oversized text is refused before cleaning', () => {
+  const start = Date.now();
+  assert.equal(Library.cleanHtml('<p>keep</p>' + '<script>'.repeat(10000)), '<p>keep</p>'); // the rest is dropped, as a browser would
+  assert.ok(Date.now() - start < 200, `took ${Date.now() - start} ms`);
+  assert.equal(Library.cleanHtml('a<SCRIPT>x</ScRiPt>b<svg><circle/></svg>c'), 'abc');
+  assert.match(msg(Library.checkCopy('<script>'.repeat(10001))), /too long/);
+  assert.match(msg(Library.checkScript({ kind: 'text', title: 'x', html: 'a'.repeat(80001) }, [])), /too long/);
+  const Content = require('../src/shared/content.js');
+  assert.equal(Content.kindOf('constructor'), 'constructor'); // a plain string, never a built-in
+  assert.equal(Content.kindOf(' Template '), 'email');
+});
+
 test('checkResource and moveRow: https links, known categories and audiences, and moves within the list', () => {
   const ok = Library.checkResource({ title: 'Flyer', url: 'https://docs.example.com/f', category: 'printable', audience: 'members' }, []);
   assert.deepEqual([ok.isNew, ok.value.sort, ok.value.audience], [true, '1', 'members']);
@@ -147,6 +160,18 @@ test('librarySave: unknown change types and refused first saves write nothing, n
   assert.deepEqual(plain(env.context.libraryData(t)).scripts.map((s) => [s.kind, s.active]), [['text', true]]);
   env.context.librarySave(t, { kind: 'script', id: 'sl-hand', kind_of: 'text', title: 'By hand, edited', html: '<p>Hi</p>' });
   assert.equal(env.context.Db.readTable('ScriptLibrary')[0].active, 'TRUE');
+});
+
+test('librarySave: a move writes only the rows whose order changes', () => {
+  const env = setupEnv();
+  const t = env.signIn('admin@example.com');
+  env.context.librarySave(t, { kind: 'resource', title: 'Club flyer', url: 'https://docs.example.com/flyer', category: 'printable', audience: 'public' });
+  const realUpdate = env.context.Db.update;
+  let writes = 0;
+  env.context.Db.update = (...args) => { writes++; return realUpdate(...args); };
+  env.context.librarySave(t, { kind: 'move', table: 'Resources', id: GuideLibrary.resources[3].id, dir: 'up' });
+  env.context.Db.update = realUpdate;
+  assert.equal(writes, 2);
 });
 
 test('librarySave: an admin demoted just before the save runs is refused under the lock', () => {

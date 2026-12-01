@@ -16,16 +16,35 @@ var Library = (function () {
   var TAGS = ['p', 'br', 'b', 'i', 'u', 'ul', 'ol', 'li', 'h4'];
   var RENAME = { strong: 'b', em: 'i' };
   // Dropped with everything inside them (same list as the browser's DROP_TAGS).
-  var DROP = /<(script|style|template|iframe|object|noscript|svg|math|form)\b[\s\S]*?<\/\1\s*>/gi;
+  var DROP = /<(script|style|template|iframe|object|noscript|svg|math|form)\b/g;
   var MAX = { title: 200, subject: 300, html: 20000, url: 500 };
+  var MAX_RAW = MAX.html * 4; // anything longer is refused before cleaning, so cleaning stays quick
   var AUDIENCES = ['members', 'public'];
 
   function refuse(message) { return { ok: false, message: message }; }
   function trimmed(v) { return String(v == null ? '' : v).trim(); }
 
+  /**
+   * Removes the dropped tags and everything inside them in one pass (no backtracking regex, so time grows with the
+   * length of the text, not its square). An unclosed one drops the rest, as the browser would treat it.
+   */
+  function dropBlocked(s) {
+    var lower = s.replace(/[A-Z]+/g, function (c) { return c.toLowerCase(); }); // same length as s, unlike toLowerCase()
+    var out = '', pos = 0, m;
+    DROP.lastIndex = 0;
+    while ((m = DROP.exec(lower))) {
+      out += s.slice(pos, m.index);
+      var end = lower.indexOf('</' + m[1], DROP.lastIndex);
+      var gt = end < 0 ? -1 : lower.indexOf('>', end);
+      if (gt < 0) return out;
+      pos = DROP.lastIndex = gt + 1;
+    }
+    return out + s.slice(pos);
+  }
+
   /** Keeps only the allowed tags, with no attributes except an https href on links. */
   function cleanHtml(html) {
-    return String(html == null ? '' : html).replace(DROP, '').replace(/<[^>]*>?/g, function (tag) {
+    return dropBlocked(String(html == null ? '' : html)).replace(/<[^>]*>?/g, function (tag) {
       var m = /^<\s*(\/?)\s*([a-z0-9]+)([^>]*)>$/i.exec(tag);
       if (!m) return '';
       var close = m[1], name = m[2].toLowerCase();
@@ -82,6 +101,7 @@ var Library = (function () {
     var title = trimmed(s.title), subject = trimmed(s.subject);
     if (!title || title.length > MAX.title) return refuse('Please enter a title (up to ' + MAX.title + ' characters).');
     if (subject.length > MAX.subject) return refuse('Please keep the subject under ' + MAX.subject + ' characters.');
+    if (String(s.html == null ? '' : s.html).length > MAX_RAW) return refuse('That script is too long. Please shorten it.');
     var html = trimmed(cleanHtml(s.html));
     if (!hasText(html)) return refuse('Please enter the script.');
     if (html.length > MAX.html) return refuse('That script is too long. Please shorten it.');
@@ -128,6 +148,7 @@ var Library = (function () {
 
   /** Checks a member's own copy of a script: cleaned, not empty, not too long. */
   function checkCopy(html) {
+    if (String(html == null ? '' : html).length > MAX_RAW) return refuse('Your version is too long. Please shorten it.');
     var clean = cleanHtml(html);
     if (!hasText(clean)) return refuse('Your version is empty. To use the club’s version again, choose that instead.');
     if (clean.length > MAX.html) return refuse('Your version is too long. Please shorten it.');
