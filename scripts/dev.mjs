@@ -13,7 +13,7 @@ const port = Number(process.env.PORT) || 8080;
 const escape = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const vars = { version: 'dev' };
 
-const SHARED = ['src/shared/goals.js', 'src/shared/stats.js', 'src/shared/access.js', 'src/shared/invites.js', 'src/shared/content.js', 'src/shared/guide-library.js', 'src/shared/roster.js', 'src/shared/orgs.js'].map((f) => readFileSync(f, 'utf8')).join('\n');
+const SHARED = ['src/shared/goals.js', 'src/shared/stats.js', 'src/shared/access.js', 'src/shared/invites.js', 'src/shared/content.js', 'src/shared/guide-library.js', 'src/shared/roster.js', 'src/shared/orgs.js', 'src/shared/board.js'].map((f) => readFileSync(f, 'utf8')).join('\n');
 
 const FAKE_SERVER = `
 <script>
@@ -145,6 +145,22 @@ const FAKE_SERVER = `
       return { ok: true, me: people[0], actors: people };
     },
     signOut: function () { signedInAs = null; return { ok: true }; },
+    // Club progress: the real rules from src/shared/board.js on made-up invites plus any logged in this preview.
+    clubBoard: function () {
+      if (!signedInAs) return { ok: false, signedIn: false };
+      var seed = [['s1', 'st-asked', '2026-11-03'], ['s1', 'st-said-yes', '2026-11-10'], ['s9', 'st-asked', '2026-11-11'],
+        ['s9', 'st-registered', '2026-11-18'], ['s9', 'st-asked', '2026-11-19'], ['s2', 'st-declined', '2026-11-24']].map(function (x, i) {
+        return { id: 'b' + i, credited_to_id: x[0], status_id: x[1], created_at: x[2], judge_type_id: '' };
+      });
+      var board = Board.build({ invites: invites.concat(seed), statuses: LOOKUPS.statuses, judgeTypes: LOOKUPS.judgeTypes, roster: rosterRows,
+        families: rosterFamilies, recruitingStart: CONFIG.recruiting_start, today: TODAY, timeZone: 'America/Chicago' });
+      var me = signedInAs[0];
+      var mine = me.role === 'admin' ? [] : signedInAs.map(function (p) { return p.id; });
+      var fam = (rosterRows.filter(function (r) { return r.id === me.id; })[0] || {}).family_id || '';
+      var out = Board.forViewer(board, mine, fam);
+      out.ok = true;
+      return out;
+    },
     orgData: function () { return signedInAs ? orgView() : { ok: false, signedIn: false }; },
     orgSave: function (token, actorId, c) {
       if (!signedInAs) return { ok: false, signedIn: false };

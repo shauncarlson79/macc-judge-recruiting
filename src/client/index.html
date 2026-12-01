@@ -122,6 +122,16 @@
     .summary { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 0; }
     .summary dt { color: var(--muted); }
     .summary dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+    .board { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+    .board li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 12px; border: 2px solid var(--line); border-radius: 12px; overflow-wrap: anywhere; }
+    .board li.you { border-color: var(--blue); }
+    .board small { color: var(--muted); white-space: nowrap; }
+    .funnel { display: flex; flex-direction: column; gap: 8px; }
+    .funnel .row { display: grid; grid-template-columns: 7.5em 1fr 2.5em; align-items: center; gap: 8px; }
+    .funnel .bar { height: 18px; background: var(--blue); border-radius: 6px; min-width: 2px; }
+    #board-weeks svg { width: 100%; height: auto; display: block; }
+    #board-weeks rect { fill: var(--blue); }
+    #board-weeks text { fill: var(--muted); font: 500 11px var(--body); }
     .next-card { background: var(--soft); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 8px; }
     .next-card .eyebrow { color: var(--muted); }
     .next-card p { margin: 0; }
@@ -275,6 +285,7 @@
         <button type="button" class="btn btn-secondary" id="go-log">Log an invite</button>
         <button type="button" class="btn btn-secondary" id="go-guide">Scripts, emails &amp; help</button>
         <button type="button" class="btn btn-secondary" id="go-orgs">Churches &amp; organizations</button>
+        <button type="button" class="btn btn-secondary" id="go-board">Club progress</button>
         <button type="button" class="btn btn-secondary" id="go-roster" hidden>Club roster</button>
         <form id="form-snapshot" class="admin" novalidate hidden>
           <h3>Today's slot count</h3>
@@ -361,6 +372,20 @@
           <p class="msg" id="msg-person" role="status" aria-live="polite"></p>
           <div class="wiz-nav"><button type="button" class="btn btn-secondary" id="person-back">Back</button><button type="submit" class="btn btn-primary">Save</button></div>
         </form>
+      </section>
+
+      <!-- Club progress (members): standings by asks or by "said yes", asks per week, and where invites stand -->
+      <section class="card" id="view-board" aria-labelledby="h-board" hidden>
+        <h2 id="h-board" tabindex="-1">Club progress</h2>
+        <p class="note">"Said yes" is what recruiters report until the NCFCA sign-up list is imported.</p>
+        <p class="msg" id="msg-board" role="status" aria-live="polite"></p>
+        <fieldset class="chips" id="board-mode"><legend>Rank by</legend></fieldset>
+        <section class="stack" aria-labelledby="h-board-students"><h3 id="h-board-students">Students</h3><ol class="board" id="board-students"></ol></section>
+        <section class="stack" aria-labelledby="h-board-families"><h3 id="h-board-families">Families</h3><ol class="board" id="board-families"></ol></section>
+        <section class="stack" aria-labelledby="h-board-weeks"><h3 id="h-board-weeks">Club asks each week</h3><div id="board-weeks"></div>
+          <details><summary>Show the numbers</summary><table class="summary" id="board-weeks-table"></table></details></section>
+        <section class="stack" aria-labelledby="h-board-funnel"><h3 id="h-board-funnel">Where invites stand</h3><div class="funnel" id="board-funnel"></div></section>
+        <button type="button" class="btn btn-secondary" id="board-back">Back</button>
       </section>
 
       <!-- Organization tracker: everyone sees who's contacting which place, so no place is asked twice -->
@@ -481,8 +506,8 @@
     var STATS_KEY = 'macc.stats';
     var draft = null; // the invite being logged; kept while moving between steps
     var lastLog = null; // method, date and credit kept for "Log another" after a save
-    var VIEWS = ['public', 'email', 'code', 'picker', 'welcome', 'log1', 'log2', 'log3', 'log4', 'logdone', 'person', 'guide', 'roster', 'rperson', 'orgs', 'orgadd', 'org'];
-    var state = { email: '', me: null, actors: [], seq: 0, guide: null, roster: null, rperson: null, orgs: null, org: null };
+    var VIEWS = ['public', 'email', 'code', 'picker', 'welcome', 'log1', 'log2', 'log3', 'log4', 'logdone', 'person', 'guide', 'roster', 'rperson', 'orgs', 'orgadd', 'org', 'board'];
+    var state = { email: '', me: null, actors: [], seq: 0, guide: null, roster: null, rperson: null, orgs: null, org: null, board: null };
     var pending = {}; // screen name -> number of the call that disabled its buttons
 
     // Browser storage can be blocked. A copy in memory keeps this tab working; storage only adds "remember me".
@@ -543,6 +568,7 @@
       else if (view === 'guide') { if (state.me && state.guide) show('guide', false); else if (state.me) showWelcome(false); else show('public', false); }
       // The roster is for admins with it loaded; a person form is never reopened from history (it may be stale).
       // Organizations need a signed-in member and the loaded list; add and detail forms reopen as the list.
+      else if (view === 'board') { if (state.me && state.board) show('board', false); else if (state.me) showWelcome(false); else show('public', false); }
       else if (view === 'orgs' || view === 'orgadd' || view === 'org') {
         if (state.me && state.orgs) { renderOrgs(); show('orgs', false); }
         else if (state.me) showWelcome(false); else show('public', false);
@@ -631,11 +657,14 @@
       state.rperson = null;
       state.orgs = null;
       state.org = null;
+      state.board = null;
+      ['board-students', 'board-families', 'board-weeks', 'board-weeks-table', 'board-funnel'].forEach(function (id) { var el = $(id); while (el.firstChild) el.removeChild(el.firstChild); });
+      say('msg-board', '');
       ['orgs-list', 'org-info', 'org-contacts', 'org-reassign', 'oa-student'].forEach(function (id) { var el = $(id); while (el.firstChild) el.removeChild(el.firstChild); });
       ['org-contacts-wrap', 'org-release-confirm', 'org-reassign-confirm', 'oa-student-wrap', 'org-reassign-wrap', 'form-org', 'org-claim', 'orgs-add-note'].forEach(function (id) { $(id).hidden = true; });
       ['orgs-search', 'oa-name', 'oa-contact', 'oa-notes', 'org-date', 'org-outcome', 'org-notes'].forEach(function (id) { $(id).value = ''; });
       ['h-org', 'oa-for', 'org-claim'].forEach(function (id) { $(id).textContent = ''; });
-      ['oa-cat', 'org-status', 'org-method'].forEach(function (id) {
+      ['oa-cat', 'org-status', 'org-method', 'board-mode'].forEach(function (id) {
         var box = $(id);
         while (box.lastChild && box.lastChild.tagName !== 'LEGEND') box.removeChild(box.lastChild);
       });
@@ -1603,6 +1632,99 @@
     });
 
     $('go-orgs').addEventListener('click', function () { showOrgs(true); });
+
+    // ---- Club progress (clubBoard; rules in src/shared/board.js). Names and counts only. ----
+    var STAGE_NAME = { asked: 'Asked', interested: 'Interested', said_yes: 'Said yes', registered: 'Registered', declined: 'Declined' };
+    var SVGNS = 'http://www.w3.org/2000/svg';
+
+    function svgEl(tag, attrs) {
+      var el = document.createElementNS(SVGNS, tag);
+      Object.keys(attrs).forEach(function (k) { el.setAttribute(k, String(attrs[k])); });
+      return el;
+    }
+
+    function countOf(n, unit) { return num(n) + ' ' + (unit === 'asks' && n === 1 ? 'ask' : unit); }
+
+    function fillBoardList(id, cut, unit, otherUnit) {
+      var list = $(id);
+      while (list.firstChild) list.removeChild(list.firstChild);
+      if (!cut.top.length) { list.appendChild(text('li', 'No one yet.', 'empty')); return; }
+      var row = function (r, you) {
+        var li = document.createElement('li');
+        if (you) li.className = 'you';
+        li.appendChild(text('span', r.place + '. ' + r.name + (you ? ' (you)' : '')));
+        li.appendChild(text('small', countOf(r.value, unit) + ' \u00b7 ' + countOf(r.other, otherUnit)));
+        list.appendChild(li);
+      };
+      cut.top.forEach(function (r) { row(r, false); });
+      cut.you.forEach(function (r) { row(r, true); });
+    }
+
+    function drawWeeks(weeks) {
+      var box = $('board-weeks'), table = $('board-weeks-table');
+      while (box.firstChild) box.removeChild(box.firstChild);
+      while (table.firstChild) table.removeChild(table.firstChild);
+      if (!weeks.length) { box.appendChild(text('p', 'No weeks yet.', 'empty')); return; }
+      var max = Math.max(1, Math.max.apply(null, weeks.map(function (w) { return w.asks; })));
+      var W = 320, H = 140, pad = 18, bw = (W - 8) / weeks.length;
+      var svg = svgEl('svg', { viewBox: '0 0 ' + W + ' ' + H, role: 'img',
+        'aria-label': 'Club asks per week, from ' + fmtDate(weeks[0].start) + ': ' + weeks.map(function (w) { return w.asks; }).join(', ') });
+      weeks.forEach(function (w, i) {
+        var h = Math.round((H - pad - 4) * w.asks / max);
+        svg.appendChild(svgEl('rect', { x: 4 + i * bw + 1, y: H - pad - h, width: Math.max(1, bw - 2), height: h, rx: 2 }));
+        if (weeks.length <= 8 || i % Math.ceil(weeks.length / 6) === 0) {
+          var t = svgEl('text', { x: 4 + i * bw + bw / 2, y: H - 4, 'text-anchor': 'middle' });
+          t.textContent = fmtDate(w.start);
+          svg.appendChild(t);
+        }
+      });
+      box.appendChild(svg);
+      weeks.forEach(function (w) { table.appendChild(text('dt', 'Week of ' + fmtDate(w.start))); table.appendChild(text('dd', countOf(w.asks, 'asks'))); });
+    }
+
+    function drawFunnel(funnel) {
+      var box = $('board-funnel');
+      while (box.firstChild) box.removeChild(box.firstChild);
+      var max = Math.max(1, Math.max.apply(null, funnel.map(function (f) { return f.count; })));
+      funnel.forEach(function (f) {
+        var row = document.createElement('div');
+        row.className = 'row';
+        row.appendChild(text('span', STAGE_NAME[f.stage] || f.stage));
+        var bar = document.createElement('div');
+        bar.className = 'bar';
+        bar.style.width = Math.round(100 * f.count / max) + '%';
+        bar.setAttribute('aria-hidden', 'true');
+        row.appendChild(bar);
+        row.appendChild(text('span', num(f.count)));
+        box.appendChild(row);
+      });
+    }
+
+    function renderBoard() {
+      var b = state.board, mode = chipValue('boardmode') === 'yes' ? 'by_yes' : 'by_asks';
+      var units = mode === 'by_yes' ? ['said yes', 'asks'] : ['asks', 'said yes'];
+      fillBoardList('board-students', b.students[mode], units[0], units[1]);
+      fillBoardList('board-families', b.families[mode], units[0], units[1]);
+      drawWeeks(b.weeks);
+      drawFunnel(b.funnel);
+    }
+
+    function showBoard(push) {
+      call('welcome', 'clubBoard', [store.get(TOKEN_KEY)], function (r) {
+        if (authFailed(r)) return;
+        if (!r.ok) { say('msg-welcome', r.message || 'Club progress didn\u2019t load. Please try again.', 'error'); return; }
+        state.board = r;
+        fillChips('board-mode', [{ id: 'asks', label: 'Asks' }, { id: 'yes', label: 'Said yes' }], 'boardmode');
+        setChip('boardmode', 'asks');
+        renderBoard();
+        say('msg-board', '');
+        show('board', push);
+      });
+    }
+
+    $('board-mode').addEventListener('change', function () { if (state.board) renderBoard(); });
+    $('go-board').addEventListener('click', function () { showBoard(true); });
+    $('board-back').addEventListener('click', function () { showWelcome(true); });
     $('orgs-search').addEventListener('input', function () { if (state.orgs) renderOrgs(); });
     $('orgs-add').addEventListener('click', function () { showOrgAdd(true); });
     $('orgs-back').addEventListener('click', function () { showWelcome(true); });
