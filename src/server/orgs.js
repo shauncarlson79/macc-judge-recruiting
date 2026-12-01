@@ -27,12 +27,14 @@ var OrgsApi = (function () {
 
   function data(s) {
     var cfg = Db.config().values;
+    var cats = Db.readTable('OrgCategories'), methods = Db.readTable('ContactMethods');
     return {
       ok: true,
       today: todayFor(cfg),
       recruiting_start: cfg.recruiting_start,
-      categories: lookup(Db.readTable('OrgCategories')),
-      methods: lookup(Db.readTable('ContactMethods')),
+      categories: lookup(cats),
+      methods: lookup(methods),
+      retired_labels: Settings.retiredLabels([cats, methods]), // so existing organizations still show retired names
       statuses: Orgs.STATUSES,
       orgs: Orgs.list(Db.readTable('Organizations'), Db.readTable('OrgContacts'), s.me, s.roster)
     };

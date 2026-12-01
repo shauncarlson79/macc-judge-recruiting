@@ -811,6 +811,116 @@ async function signIn(page, email) {
   check(errors.length === 0, `board: errors ${JSON.stringify(errors)}`);
   await page.close();
 }
+{
+  // Admin settings (PR 2C-2): admins only, a refused and a saved setting, add/retire/move a list item, a new status
+  // needs its stage, a milestone, the invite form drops a retired item, and sign-out wipes the screens.
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(base);
+  await signIn(page, 'parent@example.com');
+  await page.waitForSelector('#view-picker:not([hidden])');
+  await page.click('.person >> nth=0');
+  await page.waitForSelector('#view-welcome:not([hidden])');
+  check(await page.isHidden('#go-settings'), 'settings: a parent sees the Settings button');
+  await page.click('#sign-out');
+  await signIn(page, 'admin@example.com');
+  await page.waitForSelector('#view-picker:not([hidden])');
+  await page.click('.person >> nth=1'); // recruiting for Sam, so the invite form can be checked in this session
+  await page.waitForSelector('#view-welcome:not([hidden])');
+  await page.click('#go-settings');
+  await page.waitForSelector('#view-settings:not([hidden])');
+  check((await page.locator('#set-tour li').count()) === 13, 'settings: not 13 settings');
+  check(!/timezone|Sign-in/i.test(await page.textContent('#set-tour')), 'settings: a sheet-only setting is shown');
+  await audit(page, 'settings');
+  await page.click('#set-tour button:has-text("Judge slots needed")');
+  await page.waitForSelector('#view-sedit:not([hidden])');
+  await page.fill('#se-value', 'lots');
+  await page.click('#form-sedit button[type=submit]');
+  await page.waitForFunction(() => /valid number/.test(document.querySelector('#msg-sedit').textContent));
+  await page.fill('#se-value', '400');
+  await page.click('#form-sedit button[type=submit]');
+  await page.waitForSelector('#view-settings:not([hidden])');
+  check(/Saved/.test(await page.textContent('#msg-settings')) && /400/.test(await page.textContent('#set-tour')), 'settings: saved value not shown');
+  await page.waitForFunction(() => document.querySelector('#slots-need').textContent === '400').catch(() => {});
+  check((await page.textContent('#slots-need')) === '400', 'settings: the public numbers in this tab kept the old slot need');
+  // Lists: add "Co-op" to How they know us, move it up, then retire it.
+  await page.click('#set-list label.chip:has-text("How they know us")');
+  await page.waitForFunction(() => /Family/.test(document.querySelector('#set-items').textContent));
+  await page.click('#set-item-add');
+  await page.waitForSelector('#view-sedit:not([hidden])');
+  check(await page.isHidden('#se-active') && await page.isHidden('#se-stage'), 'settings: new item shows In use or stage');
+  await audit(page, 'settings edit');
+  await page.fill('#se-label', 'Co-op');
+  await page.click('#form-sedit button[type=submit]');
+  await page.waitForSelector('#view-settings:not([hidden])');
+  const items = async () => (await page.locator('#set-items li .prow span').allTextContents());
+  check((await items()).slice(-1)[0] === 'Co-op', 'settings: new item not last');
+  // A failed move leaves the ends of the list unmovable (Up on the first item stays off).
+  await page.evaluate(() => { window.previewSettingsFail = true; });
+  await page.click('#set-items button[aria-label="Move Co-op up"]');
+  await page.waitForFunction(() => /Simulated failure/.test(document.querySelector('#msg-settings').textContent));
+  check(await page.isDisabled('#set-items li:first-child button.mv >> nth=0'), 'settings: Up on the first item turned on after a failed move');
+  await page.click('#set-items button[aria-label="Move Co-op up"]');
+  await page.waitForFunction(() => /Moved/.test(document.querySelector('#msg-settings').textContent));
+  check((await items()).slice(-2).join() === 'Co-op,Other', 'settings: move up did not reorder');
+  await page.click('#set-items button.prow:has-text("Co-op")');
+  await page.waitForSelector('#view-sedit:not([hidden])');
+  await page.click('#se-active label.chip:has-text("Retired")');
+  await page.click('#form-sedit button[type=submit]');
+  await page.waitForSelector('#view-settings:not([hidden])');
+  check(/Co-op\s*retired/.test(await page.textContent('#set-items')), 'settings: retired item not marked');
+  // A new status needs its funnel stage.
+  await page.click('#set-list label.chip:has-text("Where invites stand")');
+  await page.click('#set-item-add');
+  await page.waitForSelector('#view-sedit:not([hidden])');
+  await page.fill('#se-label', 'Thinking');
+  await page.click('#form-sedit button[type=submit]');
+  check(/funnel/.test(await page.textContent('#msg-sedit')), 'settings: new status saved without a stage');
+  await page.click('#se-stage label.chip:has-text("Interested")');
+  await page.click('#form-sedit button[type=submit]');
+  await page.waitForSelector('#view-settings:not([hidden])');
+  check(/Thinking\s*Interested/.test(await page.textContent('#set-items')), 'settings: new status not listed with its stage');
+  // Milestones.
+  await page.click('#set-ms-add');
+  await page.waitForSelector('#view-sedit:not([hidden])');
+  await page.fill('#se-date', '2027-01-10');
+  await page.fill('#se-pct', '95'); // before the 90% milestone: the chart couldn't draw it
+  await page.fill('#se-label', 'Too high');
+  await page.click('#form-sedit button[type=submit]');
+  await page.waitForFunction(() => /rise over time/.test(document.querySelector('#msg-sedit').textContent));
+  await page.fill('#se-pct', '60');
+  await page.fill('#se-label', '60% by Jan 10');
+  await page.click('#form-sedit button[type=submit]');
+  await page.waitForSelector('#view-settings:not([hidden])');
+  check(/60% by Jan 10/.test(await page.textContent('#set-ms')), 'settings: new milestone not listed');
+  // The invite form no longer offers the retired item (same page, so the preview keeps the changes).
+  await page.click('#settings-back');
+  await page.waitForSelector('#view-welcome:not([hidden])');
+  await page.click('#go-log');
+  await page.fill('#log-first', 'Maria');
+  await page.fill('#log-last', 'Lopez');
+  await page.click('#form-log1 button[type=submit]');
+  await page.waitForSelector('#view-log2:not([hidden])');
+  const rels = await page.textContent('#log-rel');
+  check(/Other/.test(rels) && !/Co-op/.test(rels), `settings: invite form offers a retired item ${rels}`);
+  await page.click('#view-log2 [data-log-back="1"]');
+  await page.click('#view-log1 [data-log-back="0"]');
+  await page.waitForSelector('#view-welcome:not([hidden])');
+  await page.click('#go-settings');
+  await page.waitForSelector('#view-settings:not([hidden])');
+  await page.click('#settings-back');
+  await page.waitForSelector('#view-welcome:not([hidden])');
+  await page.click('#sign-out');
+  check((await page.textContent('#set-items')) === '' && (await page.textContent('#set-tour')) === '', 'sign-out left settings in the page');
+  for (let i = 0; i < 3; i++) {
+    await page.goBack();
+    await page.waitForTimeout(300);
+    check(await page.locator('#view-settings').isHidden() && await page.locator('#view-sedit').isHidden(), 'settings: Back after sign-out reopened settings');
+  }
+  check(errors.length === 0, `settings: errors ${JSON.stringify(errors)}`);
+  await page.close();
+}
 await browser.close();
 
 if (problems.length) {
