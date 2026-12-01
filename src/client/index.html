@@ -1759,6 +1759,7 @@
     // The editor box is filled with the same rebuilt nodes the Guide shows (never as raw HTML); the server cleans
     // what comes back (Library.cleanHtml) before saving.
     function fillEditor(box, html) {
+      if (editorResets[box.id]) editorResets[box.id](); // a new script: no remembered selection, link box closed
       while (box.firstChild) box.removeChild(box.firstChild);
       var rebuilt = richText(html);
       while (rebuilt.firstChild) box.appendChild(rebuilt.firstChild);
@@ -1867,7 +1868,7 @@
     // a button still knows what was selected when tapping it on a phone or tabbing to it moved the focus away first.
     // Links are typed into a small box under the toolbar (no browser pop-up, which some in-app browsers block); they
     // must start with https:// and fit the 500-character limit the server keeps.
-    var editorRanges = {};
+    var editorRanges = {}, editorResets = {};
     function rangeIn(box) {
       var sel = window.getSelection();
       if (!sel || !sel.rangeCount) return null;
@@ -1880,14 +1881,17 @@
         if (r) editorRanges[box.id] = r;
       });
     });
+    // The selection to act on: the live one if the box still has focus (never overridden), otherwise the remembered
+    // one, but only while it's still inside the box (text it pointed at may have been replaced or deleted).
     function restoreRange(box) {
+      if (document.activeElement === box) return rangeIn(box);
       var r = editorRanges[box.id];
       box.focus();
-      if (!r) return null;
+      if (!r || !box.contains(r.commonAncestorContainer)) { delete editorRanges[box.id]; return rangeIn(box); }
       var sel = window.getSelection();
       sel.removeAllRanges();
       sel.addRange(r.cloneRange());
-      return r;
+      return r.cloneRange();
     }
     Array.prototype.forEach.call(document.querySelectorAll('.toolbar'), function (bar) {
       var box = $(bar.getAttribute('data-for'));
@@ -1916,11 +1920,19 @@
       row.appendChild(nav);
       bar.parentNode.insertBefore(row, bar.nextSibling);
       var linkRange = null;
+      editorResets[box.id] = function () { delete editorRanges[box.id]; linkRange = null; row.hidden = true; input.value = ''; };
       cancel.addEventListener('click', function () { row.hidden = true; input.value = ''; restoreRange(box); });
       addBtn.addEventListener('click', function () {
         var url = input.value.trim();
         if (!/^https:\/\/[^\s"'<>]+$/i.test(url)) { say(msgId, 'Links must be secure (start with https).', 'error'); input.focus(); return; }
         if (url.replace(/&/g, '&amp;').length > 500) { say(msgId, 'That link is too long (500 characters at most).', 'error'); input.focus(); return; }
+        // The words may have been deleted or replaced since Link was tapped.
+        if (!linkRange || linkRange.collapsed || !box.contains(linkRange.commonAncestorContainer)) {
+          row.hidden = true;
+          linkRange = null;
+          say(msgId, 'Select the words to link first.', 'error');
+          return;
+        }
         box.focus();
         var sel = window.getSelection();
         sel.removeAllRanges();

@@ -1105,6 +1105,27 @@ async function signIn(page, email) {
   await page.waitForSelector('#view-guide:not([hidden])');
   check(/club changed its version/.test(await page.locator(firstScript).textContent()) && /Hi, this is Pat/.test(await page.locator(firstScript).textContent()),
     'my copy: not flagged (or replaced) after the club changed the original');
+  // A link box left open on one script doesn't follow you to another, and Link there needs a fresh selection.
+  await page.click(firstScript + ' >> summary');
+  await page.click(firstScript + ' >> button:has-text("Edit my version")');
+  await page.waitForSelector('#view-myscript:not([hidden])');
+  await page.click('#my-text');
+  await page.keyboard.press('Control+Home');
+  await page.keyboard.press('Shift+ArrowRight');
+  await page.waitForTimeout(100);
+  await page.click('#view-myscript .tb[data-cmd="link"]');
+  await page.fill('#my-text-link', 'https://ncfca.org/stale');
+  await page.click('#myscript-back');
+  await page.waitForSelector('#view-guide:not([hidden])');
+  const second = '#guide-body details.guide-item >> nth=1';
+  await page.click(second + ' >> summary');
+  await page.click(second + ' >> button:has-text("Make it my own")');
+  await page.waitForSelector('#view-myscript:not([hidden])');
+  check(await page.isHidden('#my-text-link') && (await page.inputValue('#my-text-link')) === '', 'my copy: the link box followed to another script');
+  await page.click('#view-myscript .tb[data-cmd="link"]');
+  check(/Select the words/.test(await page.textContent('#msg-myscript')) && await page.isHidden('#my-text-link'), 'my copy: Link used a selection from another script');
+  await page.click('#myscript-back');
+  await page.waitForSelector('#view-guide:not([hidden])');
   // Go back to the club's version (two taps).
   await page.click(firstScript + ' >> summary');
   await page.click(firstScript + ' >> button:has-text("Edit my version")');
