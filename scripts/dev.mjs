@@ -166,6 +166,11 @@ const FAKE_SERVER = `
     return { ok: true, id: it.id };
   }
   var lib = { ScriptLibrary: [], Resources: [] };
+  var myCopies = {};
+  function guideNow() {
+    if (lib.ScriptLibrary.length || lib.Resources.length) return Content.guide(lib.ScriptLibrary, lib.Resources);
+    return handlers.sampleGuide().guide;
+  }
   function libRows(table) { return lib[table].length ? lib[table] : (table === 'ScriptLibrary' ? GuideLibrary.scripts : GuideLibrary.resources); }
   function libSeed(table) { if (!lib[table].length) lib[table] = libRows(table).map(function (r) { return Object.assign({}, r); }); }
   function libraryView() {
@@ -367,9 +372,28 @@ const FAKE_SERVER = `
       out.saved = saved;
       return out;
     },
+    // Your own versions of scripts (src/server/content.js): kept per signed-in person, flagged when the club's changes.
+    myScriptSave: function (token, scriptId, html) {
+      if (!signedInAs) return { ok: false, signedIn: false };
+      var script = guideNow().scripts.filter(function (x) { return x.id === scriptId; })[0];
+      if (!script) return { ok: false, message: 'That script isn\u2019t in the Guide any more. Please reload.' };
+      var who = signedInAs[0].id;
+      myCopies[who] = myCopies[who] || {};
+      if (html === null) { delete myCopies[who][scriptId]; return handlers.memberContent(); }
+      var c = Library.checkCopy(html);
+      if (!c.ok) return c;
+      myCopies[who][scriptId] = { html: c.value, based_on_version: script.version };
+      return handlers.memberContent();
+    },
     memberContent: function () {
       if (!signedInAs) return { ok: false, signedIn: false };
-      if (lib.ScriptLibrary.length || lib.Resources.length) return { ok: true, guide: Content.guide(lib.ScriptLibrary, lib.Resources), mine: {} };
+      var g = guideNow(), mine = {}, saved = myCopies[signedInAs[0].id] || {};
+      g.scripts.forEach(function (x) {
+        if (saved[x.id]) mine[x.id] = { html: saved[x.id].html, outdated: Number(saved[x.id].based_on_version) < Number(x.version) };
+      });
+      return { ok: true, guide: g, mine: mine };
+    },
+    sampleGuide: function () {
       return { ok: true, guide: Content.guide(GuideLibrary.scripts.concat([{ id: 'sl-email', kind: 'email', title: 'Sample email', subject: 'Will you judge?', html: '<p>Hello <b>friend</b>,</p><ul><li>One round</li><li>About 3 hours</li></ul><p>Thanks!</p>' +
         // Unsafe markup a sheet cell could hold: the Guide must drop it (checked by scripts/ui-check.mjs).
         '<img src=x onerror="window.__guideXss=1"><script>window.__guideXss=2<\\/script><a href="javascript:window.__guideXss=3">unsafe link</a><svg><style>SVG-STYLE-TEXT</style></svg>' +
