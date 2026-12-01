@@ -46,9 +46,10 @@ var Board = (function () {
   function counted(invites, judgeTypes) {
     var off = Object.create(null);
     (judgeTypes || []).forEach(function (t) {
-      if (t && t.id && trimmed(t.counts_toward_goal).toUpperCase() === 'FALSE') off[trimmed(t.id)] = true;
+      var id = trimmed(t && t.id);
+      if (id && trimmed(t.counts_toward_goal).toUpperCase() === 'FALSE') off[id] = true;
     });
-    return (invites || []).filter(function (r) { return r && r.id && !off[trimmed(r.judge_type_id)]; });
+    return (invites || []).filter(function (r) { return r && trimmed(r.id) && !off[trimmed(r.judge_type_id)]; });
   }
 
   /** Ranks rows by key (highest first; ties share a place, then by name). */
@@ -68,16 +69,18 @@ var Board = (function () {
    * opts: { invites, statuses, judgeTypes, roster, families, recruitingStart, today, timeZone }
    */
   function build(opts) {
+    // Blank or space-only ids are skipped everywhere, so stray rows never get lumped together under ''.
     var stageOf = Object.create(null);
     // Only known stages; a mistyped one falls back to Asked, so every counted invite lands in the funnel.
     (opts.statuses || []).forEach(function (s) {
-      var st = trimmed(s && s.stage);
-      if (s && s.id && STAGES.indexOf(st) >= 0) stageOf[trimmed(s.id)] = st;
+      var id = trimmed(s && s.id), st = trimmed(s && s.stage);
+      if (id && STAGES.indexOf(st) >= 0) stageOf[id] = st;
     });
     var students = (opts.roster || []).filter(isStudent);
     var byId = Object.create(null);
     students.forEach(function (r) {
-      byId[trimmed(r.id)] = { id: trimmed(r.id), name: trimmed(r.first_name) + ' ' + trimmed(r.last_initial) + '.', family: trimmed(r.family_id), asks: 0, yes: 0 };
+      var id = trimmed(r.id);
+      if (id) byId[id] = { id: id, name: trimmed(r.first_name) + ' ' + trimmed(r.last_initial) + '.', family: trimmed(r.family_id), asks: 0, yes: 0 };
     });
     var funnel = Object.create(null);
     STAGES.forEach(function (s) { funnel[s] = 0; });
@@ -96,7 +99,10 @@ var Board = (function () {
     });
     var people = Object.keys(byId).map(function (k) { return byId[k]; });
     var famName = Object.create(null);
-    (opts.families || []).forEach(function (f) { if (f && f.id && acc().isActive(f)) famName[trimmed(f.id)] = trimmed(f.name); });
+    (opts.families || []).forEach(function (f) {
+      var id = trimmed(f && f.id);
+      if (id && acc().isActive(f)) famName[id] = trimmed(f.name);
+    });
     var fams = Object.create(null);
     people.forEach(function (p) {
       if (!famName[p.family]) return;
