@@ -1158,6 +1158,88 @@ async function signIn(page, email) {
   check(errors.length === 0, `my copy: errors ${JSON.stringify(errors)}`);
   await page.close();
 }
+{
+  // Practice (Phase 2E-1): line by line with hide and show, start over, the read-aloud timer, your own version, and
+  // nothing left in the page after sign-out.
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(base);
+  await signIn(page, 'parent@example.com');
+  await page.waitForSelector('#view-picker:not([hidden])');
+  await page.click('.person >> nth=1');
+  await page.waitForSelector('#view-welcome:not([hidden])');
+  await page.click('#go-guide');
+  await page.waitForSelector('#view-guide:not([hidden])');
+  const item = '#guide-body details:has(summary:has-text("Sample email"))';
+  await page.click(item + ' >> summary');
+  await page.click(item + ' >> button:has-text("Practice")');
+  await page.waitForSelector('#view-practice:not([hidden])');
+  check(/Practice: Sample email/.test(await page.textContent('#h-practice')), 'practice: wrong title');
+  const step = async () => page.textContent('#practice-step');
+  const total = Number((await step()).match(/of (\d+)/)[1]);
+  check(/^Line 1 of \d+$/.test(await step()) && total > 3, `practice: wrong first step ${await step()}`);
+  check(await page.isDisabled('#practice-prev'), 'practice: Previous works on the first line');
+  check(!/•|<|javascript|SVG-STYLE/.test(await page.textContent('#practice-line')), 'practice: a bullet or unsafe text in the line');
+  const first = await page.textContent('#practice-line');
+  await page.click('#practice-toggle');
+  check(await page.isHidden('#practice-line') && await page.isVisible('#practice-blank') && /Show the line/.test(await page.textContent('#practice-toggle')), 'practice: Hide did not hide the line');
+  await page.click('#practice-toggle');
+  check((await page.textContent('#practice-line')) === first && await page.isVisible('#practice-line'), 'practice: Show did not bring the line back');
+  await page.click('#practice-toggle');
+  await page.click('#practice-next');
+  check(/^Line 2 of/.test(await step()) && await page.isVisible('#practice-line'), 'practice: Next did not show line 2');
+  await page.focus('#practice-prev');
+  await page.keyboard.press('Enter');
+  check((await page.textContent('#practice-line')) === first, 'practice: Previous did not go back');
+  check(await page.evaluate(() => document.activeElement.id) === 'practice-next', 'practice: focus was lost when Previous turned off on line 1');
+  for (let i = 1; i < total; i++) await page.click('#practice-next');
+  check(/Start over/.test(await page.textContent('#practice-next')), 'practice: no Start over on the last line');
+  await page.click('#practice-next');
+  check(/^Line 1 of .*starting over/.test(await step()), 'practice: Start over did not go back to line 1');
+  check(/About \d+ seconds at an easy pace/.test(await page.textContent('#practice-target')), 'practice: no read-aloud target');
+  await page.click('#practice-timer');
+  check(await page.locator('#practice-all-wrap[open]').count() === 1 && /Hello friend/.test(await page.textContent('#practice-all')), 'practice: whole script not shown while timing');
+  await page.waitForTimeout(1300);
+  check(/^0:0[1-9]$/.test(await page.textContent('#practice-time')), `practice: timer not counting ${await page.textContent('#practice-time')}`);
+  await page.click('#practice-timer');
+  check(/You took 0:0\d/.test(await page.textContent('#msg-practice')) && /Start again/.test(await page.textContent('#practice-timer')), 'practice: stopping did not say the time');
+  await audit(page, 'practice');
+  await page.screenshot({ path: join(out, 'practice.png'), fullPage: true });
+  // Leaving stops the timer; Back from the browser reopens the Guide, not a stale drill.
+  await page.click('#practice-timer');
+  await page.click('#practice-back');
+  await page.waitForSelector('#view-guide:not([hidden])');
+  check(/Start the timer/.test(await page.textContent('#practice-timer')), 'practice: the timer kept running after leaving');
+  await page.goBack();
+  await page.waitForTimeout(300);
+  await page.goForward();
+  await page.waitForTimeout(300);
+  check(await page.isHidden('#view-practice'), 'practice: history reopened the drill');
+  // Your own version is what you practice.
+  await page.click(item + ' >> summary');
+  await page.click(item + ' >> button:has-text("Make it my own")');
+  await page.waitForSelector('#view-myscript:not([hidden])');
+  await page.evaluate(() => { const b = document.getElementById('my-text'); while (b.firstChild) b.removeChild(b.firstChild); const p = document.createElement('p'); p.textContent = 'My own opening line.'; b.appendChild(p); });
+  await page.click('#form-myscript button[type=submit]');
+  await page.waitForSelector('#view-guide:not([hidden])');
+  if (!(await page.locator(item + '[open]').count())) await page.click(item + ' >> summary');
+  await page.click(item + ' >> button:has-text("Practice")');
+  await page.waitForSelector('#view-practice:not([hidden])');
+  check((await page.textContent('#practice-line')) === 'My own opening line.' && /Line 1 of 1$/.test(await step()), 'practice: did not use my version');
+  check(/your version/.test(await page.textContent('#practice-target')), 'practice: does not say it is my version');
+  await page.click('#practice-back');
+  await page.click('#guide-back');
+  await page.click('#sign-out');
+  check((await page.textContent('#practice-line')) === '' && (await page.textContent('#practice-all')) === '', 'sign-out left the drill in the page');
+  for (let i = 0; i < 4; i++) {
+    await page.goBack();
+    await page.waitForTimeout(300);
+    check(await page.locator('#view-practice').isHidden(), 'practice: Back after sign-out reopened the drill');
+  }
+  check(errors.length === 0, `practice: errors ${JSON.stringify(errors)}`);
+  await page.close();
+}
 await browser.close();
 
 if (problems.length) {
