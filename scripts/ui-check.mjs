@@ -688,10 +688,18 @@ async function signIn(page, email) {
   await page.click('#form-orgadd button[type=submit]');
   await page.waitForSelector('#view-org:not([hidden])');
   check(/Added and claimed for Sam E\./.test(await page.textContent('#msg-org')), 'orgs: add not confirmed');
+  // A contact saves but the notes change fails: the status chips follow the server's Claimed to Contacted move,
+  // so retrying the notes can't move it back (PR #19 follow-up).
+  await page.evaluate(() => { window.previewOrgFail = 'notes'; });
   await page.click('#org-method label.chip:has-text("Phone call")');
   await page.fill('#org-outcome', 'Left a voicemail');
+  await page.fill('#org-notes', 'Ask for the pastor');
+  await page.click('#form-org button[type=submit]');
+  await page.waitForFunction(() => /contact was saved/.test(document.getElementById('msg-orgform').textContent));
+  check(await page.isChecked('#org-status input[value="contacted"]'), 'orgs: status chips stale after a partial save');
   await page.click('#form-org button[type=submit]');
   await page.waitForFunction(() => /Saved/.test(document.getElementById('msg-org').textContent));
+  check(/Contacted/.test(await page.textContent('#org-info')), 'orgs: retrying the notes moved the status back');
   // Releasing asks first, since it clears the family's notes.
   await page.click('#org-release');
   check(!(await page.isHidden('#org-release-confirm')), 'orgs: release did not ask first');
@@ -721,10 +729,19 @@ async function signIn(page, email) {
   check(await page.isHidden('#form-org') && !(await page.isHidden('#org-reassign-wrap')), 'orgs: admin controls wrong on an open org');
   check(await page.isHidden('#org-claim'), 'orgs: admin recruiting as Me offered a claim for some student');
   check(/voicemail/.test(await page.textContent('#org-contacts')) && !(await page.isHidden('#org-contacts-wrap')), 'orgs: admin cannot see history on an open org');
+  check(await page.inputValue('#org-reassign') === '', 'orgs: a student was pre-selected for Assign');
+  await page.click('#org-reassign-go');
+  check(/Pick a student/.test(await page.textContent('#msg-orgassign')), 'orgs: Assign ran without a student');
   await page.selectOption('#org-reassign', 's9');
   await page.click('#org-reassign-go');
   await page.waitForFunction(() => /Assigned/.test(document.getElementById('msg-org').textContent));
   check(/Robin S\./.test(await page.textContent('#org-info')) && !(await page.isHidden('#form-org')), 'orgs: admin assign did not take');
+  // Reassigning a claimed organization asks first, since it can clear the family's notes.
+  await page.selectOption('#org-reassign', 's1');
+  await page.click('#org-reassign-go');
+  check(!(await page.isHidden('#org-reassign-confirm')), 'orgs: reassigning a claimed org did not ask first');
+  await page.click('#org-reassign-no');
+  check(await page.isHidden('#org-reassign-confirm') && /Robin S\./.test(await page.textContent('#org-info')), 'orgs: Keep it did not cancel the reassign');
   // An admin recruiting as Me picks the student when adding.
   await page.click('#org-back');
   await page.click('#orgs-add');

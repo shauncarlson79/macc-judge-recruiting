@@ -141,6 +141,7 @@
     .copy-row { display: flex; flex-wrap: wrap; gap: 8px; }
     .copy-row .btn { width: auto; flex: 1 1 140px; }
     .glist { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
+    #org-contacts li { overflow-wrap: anywhere; } /* long notes wrap on phones */
     .copy-help { margin: 8px 0 0; flex-basis: 100%; overflow-wrap: anywhere; user-select: text; }
     .glist li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; overflow-wrap: anywhere; }
     footer { color: var(--muted); font-size: 13px; text-align: center; padding-bottom: 24px; }
@@ -369,6 +370,7 @@
         <p class="msg" id="msg-orgs" role="status" aria-live="polite"></p>
         <div class="field"><label for="orgs-search">Search</label><input id="orgs-search" type="search" autocomplete="off"></div>
         <button type="button" class="btn btn-primary" id="orgs-add">Add an organization</button>
+        <p class="note" id="orgs-add-note" hidden>Organizations are claimed for a student. Ask an admin to add your student to the club roster.</p>
         <div class="stack" id="orgs-list"></div>
         <button type="button" class="btn btn-secondary" id="orgs-back">Back</button>
       </section>
@@ -417,6 +419,11 @@
           <div class="field"><label for="org-reassign">Assign to a student (admins)</label><select id="org-reassign"></select></div>
           <p class="msg" id="msg-orgassign" role="status" aria-live="polite"></p>
           <button type="button" class="btn btn-secondary" id="org-reassign-go">Assign</button>
+          <div class="warn-box" id="org-reassign-confirm" hidden>
+            <p>It's claimed now. Assigning it to a student in another family clears the current family's notes. Assign it?</p>
+            <button type="button" class="btn btn-primary" id="org-reassign-yes">Assign</button>
+            <button type="button" class="btn btn-secondary" id="org-reassign-no">Keep it</button>
+          </div>
         </div>
         <button type="button" class="btn btn-secondary" id="org-back">Back</button>
       </section>
@@ -625,7 +632,7 @@
       state.orgs = null;
       state.org = null;
       ['orgs-list', 'org-info', 'org-contacts', 'org-reassign', 'oa-student'].forEach(function (id) { var el = $(id); while (el.firstChild) el.removeChild(el.firstChild); });
-      ['org-contacts-wrap', 'org-release-confirm', 'oa-student-wrap', 'org-reassign-wrap', 'form-org', 'org-claim'].forEach(function (id) { $(id).hidden = true; });
+      ['org-contacts-wrap', 'org-release-confirm', 'org-reassign-confirm', 'oa-student-wrap', 'org-reassign-wrap', 'form-org', 'org-claim', 'orgs-add-note'].forEach(function (id) { $(id).hidden = true; });
       ['orgs-search', 'oa-name', 'oa-contact', 'oa-notes', 'org-date', 'org-outcome', 'org-notes'].forEach(function (id) { $(id).value = ''; });
       ['h-org', 'oa-for', 'org-claim'].forEach(function (id) { $(id).textContent = ''; });
       ['oa-cat', 'org-status', 'org-method'].forEach(function (id) {
@@ -1370,6 +1377,10 @@
     function renderOrgs() {
       var d = state.orgs, box = $('orgs-list');
       while (box.firstChild) box.removeChild(box.firstChild);
+      // Adding claims for a student; without one (a parent whose student isn't on the roster yet), explain instead.
+      var canAdd = Boolean(orgActor()) || (state.me.role === 'admin' && studentsForAdmin().length > 0);
+      $('orgs-add').hidden = !canAdd;
+      $('orgs-add-note').hidden = canAdd;
       var q = $('orgs-search').value.trim().toLowerCase();
       var shown = d.orgs.filter(function (o) { return !q || o.name.toLowerCase().indexOf(q) >= 0; });
       if (!shown.length) { box.appendChild(text('p', q ? 'Not on the list yet. You can add it.' : 'No organizations yet. Add the first one.', 'empty')); return; }
@@ -1441,7 +1452,8 @@
       var cl = $('org-contacts');
       while (cl.firstChild) cl.removeChild(cl.firstChild);
       (o.contacts || []).forEach(function (c) {
-        cl.appendChild(text('li', fmtDate(c.contact_date) + ' · ' + (orgLabel(d.methods, c.method_id) || 'Contact') + (c.outcome ? ' · ' + c.outcome : ''), 'empty'));
+        var when = /^\d{4}-\d{2}-\d{2}$/.test(c.contact_date) ? fmtDate(c.contact_date) : '—';
+        cl.appendChild(text('li', when + ' · ' + (orgLabel(d.methods, c.method_id) || 'Contact') + (c.outcome ? ' · ' + c.outcome : ''), 'empty'));
       });
       $('org-contacts-wrap').hidden = !(o.contacts || []).length;
     }
@@ -1474,10 +1486,13 @@
       if (admin) {
         var sel = $('org-reassign');
         while (sel.firstChild) sel.removeChild(sel.firstChild);
-        studentsForAdmin().forEach(function (a) {
-          if (a.id !== o.claimed_by_id) { var op = text('option', fullName(a)); op.value = a.id; sel.appendChild(op); }
-        });
-        $('org-reassign-wrap').hidden = !sel.firstChild;
+        var pick = text('option', 'Pick a student');
+        pick.value = '';
+        sel.appendChild(pick);
+        var others = studentsForAdmin().filter(function (a) { return a.id !== o.claimed_by_id; });
+        others.forEach(function (a) { var op = text('option', fullName(a)); op.value = a.id; sel.appendChild(op); });
+        $('org-reassign-wrap').hidden = !others.length;
+        $('org-reassign-confirm').hidden = true;
       }
       ['msg-org', 'msg-orgs', 'msg-orgform', 'msg-orgassign'].forEach(function (m) { say(m, ''); });
       show('org', push);
@@ -1511,17 +1526,23 @@
       if (status && status !== o.status_id && !(method && status === 'contacted' && o.status_id === 'claimed')) changes.push({ action: 'status', org_id: o.id, status_id: status });
       if ($('org-notes').value.trim() !== (o.notes || '')) changes.push({ action: 'notes', org_id: o.id, notes: $('org-notes').value.trim() });
       if (!changes.length) { say('msg-orgform', 'Nothing to save.', 'error'); return; }
+      var statusSubmitted = changes.some(function (c) { return c.action === 'status'; });
       say('msg-orgform', '');
       saveOrgChanges(changes, function () { showOrg(o.id, 'replace'); say('msg-org', 'Saved.', 'ok'); }, function (saved, message) {
+        var fresh = currentOrg();
+        // Whatever went through is shown, and a status the server moved on its own (Claimed to Contacted after a
+        // contact) is reflected in the chips, so a retry can't quietly move it back.
+        if (fresh && saved.length) {
+          fillOrgInfo(fresh);
+          if (!statusSubmitted) setChip('orgstatus', fresh.status_id);
+        }
         if (saved.indexOf('contact') >= 0) {
-          // The contact went through: clear it so a retry doesn't log it twice, and show it in the history.
+          // The contact went through: clear it so a retry doesn't log it twice.
           setChip('orgmethod', '');
           $('org-outcome').value = '';
-          var fresh = currentOrg();
-          if (fresh) fillOrgInfo(fresh);
           say('msg-orgform', 'Your contact was saved, but the rest wasn’t: ' + message, 'error');
         } else {
-          say('msg-orgform', message, 'error');
+          say('msg-orgform', saved.length ? 'Part of your change was saved, but the rest wasn’t: ' + message : message, 'error');
         }
       });
     });
@@ -1530,12 +1551,21 @@
       saveOrgChanges([{ action: 'claim', org_id: state.org }], function () { showOrg(state.org, 'replace'); say('msg-org', 'Claimed. It’s yours to contact.', 'ok'); },
         function (saved, message) { say('msg-org', message, 'error'); });
     });
-    $('org-reassign-go').addEventListener('click', function () {
+    function assignOrg() {
       var to = $('org-reassign').value;
-      if (!to) return;
       saveOrgChanges([{ action: 'reassign', org_id: state.org, to_id: to }], function () { showOrg(state.org, 'replace'); say('msg-org', 'Assigned.', 'ok'); },
         function (saved, message) { say('msg-orgassign', message, 'error'); });
+    }
+    // Assigning a claimed organization can clear the current family's notes, so it takes a second, explicit tap.
+    $('org-reassign-go').addEventListener('click', function () {
+      if (!$('org-reassign').value) { say('msg-orgassign', 'Pick a student first.', 'error'); return; }
+      say('msg-orgassign', '');
+      var o = currentOrg();
+      if (o && o.claimed_by_id) { $('org-reassign-confirm').hidden = false; $('org-reassign-no').focus(); return; }
+      assignOrg();
     });
+    $('org-reassign-no').addEventListener('click', function () { $('org-reassign-confirm').hidden = true; $('org-reassign-go').focus(); });
+    $('org-reassign-yes').addEventListener('click', function () { $('org-reassign-confirm').hidden = true; assignOrg(); });
     // Releasing clears the family's notes, so it takes a second, explicit tap.
     $('org-release').addEventListener('click', function () { $('org-release-confirm').hidden = false; $('org-release-no').focus(); });
     $('org-release-no').addEventListener('click', function () { $('org-release-confirm').hidden = true; $('org-release').focus(); });
