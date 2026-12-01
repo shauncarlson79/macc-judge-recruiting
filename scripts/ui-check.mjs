@@ -965,6 +965,16 @@ async function signIn(page, email) {
   await page.waitForSelector('#view-library:not([hidden])');
   check(/Saved/.test(await page.textContent('#msg-library')) && /Quick text/.test(await page.textContent('#lib-scripts')), 'library: new script not listed');
   check(await page.isVisible('#lib-starters'), 'library: starter note hidden while the links are still the starters');
+  // A Google Docs paste and other messy markup come out as flat, tidy paragraphs and lists (PR #25 review).
+  await page.click('#lib-script-add');
+  await page.waitForSelector('#view-ledit:not([hidden])');
+  await page.fill('#le-title', 'Pasted script');
+  await page.evaluate(() => {
+    document.querySelector('#le-text').innerHTML = '<b style="font-weight:normal" id="docs-internal-guid-x"><p>Hello</p><p>World <b>now</b></p></b>' +
+      '<div><b><br></b></div><ul><li>One<li>Two</ul>Note<div><div>Inner</div></div><h2>Tip</h2><p>Takes &lt; 3 hours</p>';
+  });
+  await page.click('#form-ledit button[type=submit]');
+  await page.waitForSelector('#view-library:not([hidden])');
   // Add a link, then move it up.
   await page.click('#lib-link-add');
   await page.waitForSelector('#view-ledit:not([hidden])');
@@ -996,6 +1006,10 @@ async function signIn(page, email) {
   check(await page.locator('#guide-body b:has-text("Please!")').count() === 1, 'library: bold text lost');
   check(/Docs text/.test(guide) && await page.locator('#guide-body b:has-text("Docs text")').count() === 0, 'library: Docs text saved as bold');
   check(await page.locator('#guide-body .rich > p:has-text("Can you judge one round?")').count() === 1, 'library: a new line in the box did not become its own paragraph');
+  const pasted = await page.evaluate(() => [...document.querySelectorAll('#guide-body details')].filter((d) => /Pasted script/.test(d.querySelector('summary').textContent))
+    .map((d) => d.querySelector('.rich').innerHTML)[0] || '');
+  check(pasted === '<p>Hello</p><p>World <b>now</b></p><ul><li>One</li><li>Two</li></ul><p>Note</p><p>Inner</p><h4>Tip</h4><p>Takes &lt; 3 hours</p>',
+    `library: pasted markup was not tidied ${pasted}`);
   await page.click('#guide-back');
   await page.waitForSelector('#view-welcome:not([hidden])');
   await page.click('#sign-out');

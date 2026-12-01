@@ -15,7 +15,7 @@ test('cleanHtml: keeps only the Guide tags and https links, with no other attrib
   assert.equal(Library.cleanHtml('<p>a<script>alert(1)</script>b<style>p{}</style></p>'), '<p>ab</p>');
   assert.equal(Library.cleanHtml('<a href="https://ncfca.org/judge" onclick="x">NCFCA</a>'), '<a href="https://ncfca.org/judge">NCFCA</a>');
   assert.equal(Library.cleanHtml('<a href="javascript:alert(1)">x</a><a href="http://x.example">y</a>'), '<a>x</a><a>y</a>');
-  assert.equal(Library.cleanHtml('<img src=x onerror=alert(1)><div>t</div><br/><BR>'), '<p>t</p>'); // spacer line breaks after a paragraph are dropped
+  assert.equal(Library.cleanHtml('<img src=x onerror=alert(1)><div>t</div><br/><BR>'), 't<br><br>');
   assert.equal(Library.cleanHtml('<ul><li>one</li></ul><h4>Tip</h4><u>u</u>'), '<ul><li>one</li></ul><h4>Tip</h4><u>u</u>');
   assert.equal(Library.cleanHtml('a <iframe src="https://x.example"></iframe> b'), 'a  b');
 });
@@ -113,18 +113,13 @@ test('cleanHtml: quoted attribute values never end a tag; raw-text blocks inside
   assert.ok(Date.now() - start < 300, `took ${Date.now() - start} ms`);
 });
 
-test('cleanHtml: the lines an editable box adds (div) become paragraphs (PR #25 review)', () => {
-  assert.equal(Library.cleanHtml('Hello!<div>Can you judge?</div><div><br></div><div>Thanks</div>'), '<p>Hello!</p><p>Can you judge?</p><p>Thanks</p>');
-  // PR #25 follow-up: wrapper boxes add nothing and paragraphs never nest; every typed line is spaced the same.
-  assert.equal(Library.cleanHtml('<div><p>Hello</p><p>World</p></div>'), '<p>Hello</p><p>World</p>');
-  assert.equal(Library.cleanHtml('<div><div>Hello</div><div>World</div></div>'), '<p>Hello</p><p>World</p>');
-  assert.equal(Library.cleanHtml('<div><ul><li>One</li></ul></div>'), '<ul><li>One</li></ul>');
-  assert.equal(Library.cleanHtml('Line 1<div>Line 2</div><div>Line 3</div>'), '<p>Line 1</p><p>Line 2</p><p>Line 3</p>');
-  assert.equal(Library.cleanHtml('<p>One<br>two</p>\n<ul><li>a<br>b</li></ul><p><b>Bold</b> <a href="https://ncfca.org/judge">link</a></p>'),
-    '<p>One<br>two</p><ul><li>a<br>b</li></ul><p><b>Bold</b> <a href="https://ncfca.org/judge">link</a></p>');
-  assert.equal(Library.cleanHtml('<li><p>x</p></li>'), '<li><p>x</p></li>');
-  const once = Library.cleanHtml('<div><p>Hello</p></div><div><br></div>');
-  assert.equal(Library.cleanHtml(once), once); // cleaning twice changes nothing, so re-saving never bumps the version
+test('cleanHtml only removes what isn\'t allowed and never restructures, so cleaning twice changes nothing (PR #25 review)', () => {
+  // Paragraphs from the editor are tidied in the browser before saving; the server just drops the div tags.
+  assert.equal(Library.cleanHtml('<p>Hello</p><div>World</div>'), '<p>Hello</p>World');
+  ['<p>One<br>two</p><ul><li>a</li></ul><h4>T</h4><p><b>B</b> <a href="https://ncfca.org/judge">l</a></p>', '<p>&lt; 3</p>'].forEach((h) => {
+    assert.equal(Library.cleanHtml(h), h);
+    assert.equal(Library.cleanHtml(Library.cleanHtml(h)), Library.cleanHtml(h));
+  });
 });
 
 test('checkResource and moveRow: https links, known categories and audiences, and moves within the list', () => {
