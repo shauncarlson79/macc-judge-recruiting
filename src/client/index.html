@@ -1682,48 +1682,58 @@
     var EDIT_HEADINGS = ['H1', 'H2', 'H3', 'H4', 'H5', 'H6'];
     var EDIT_BLOCKS = ['P', 'DIV', 'BLOCKQUOTE', 'SECTION', 'ARTICLE', 'HEADER', 'FOOTER', 'PRE', 'TABLE', 'TR'].concat(EDIT_HEADINGS);
     function editorHtml(box) {
-      var out = [], block = null, inList = false;
+      var out = [], block = null, inList = false, href = '';
       var esc = function (t) { return t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); };
       var end = function () {
+        if (block && block.link) block.html += '</a>';
         if (block && block.hasText) out.push('<' + block.tag + '>' + block.html + '</' + block.tag + '>');
         block = null;
       };
-      var begin = function (tag) { end(); block = { tag: tag, html: '', hasText: false }; };
+      var begin = function (tag) { end(); block = { tag: tag, html: '', hasText: false, link: '' }; };
+      // Adds to the current block, opening or closing one <a> around each run of text inside the same link, so a link
+      // with bold words in it stays one link (and Copy shows its address once).
       var add = function (html, isText) {
         if (!block) begin(inList ? 'li' : 'p');
+        if (block.link !== href) {
+          if (block.link) block.html += '</a>';
+          if (href) block.html += '<a href="' + esc(href) + '">';
+          block.link = href;
+        }
         block.html += html;
         if (isText) block.hasText = true;
       };
       var wrap = function (html, fmt) {
-        for (var k = fmt.length - 1; k >= 0; k--) {
-          var f = fmt[k];
-          html = f.href ? '<a href="' + esc(f.href) + '">' + html + '</a>' : '<' + f + '>' + html + '</' + f + '>';
-        }
+        for (var k = fmt.length - 1; k >= 0; k--) html = '<' + fmt[k] + '>' + html + '</' + fmt[k] + '>';
         return html;
       };
+      // Nodes are read through the DOM's own getters (like copyNodes), so pasted form fields named "tagName" or
+      // "nextSibling" can't confuse the walk, and tag names are upper-cased (SVG and MathML report them in lowercase).
       var walk = function (node, fmt) {
-        for (var n = node.firstChild; n; n = n.nextSibling) {
-          if (n.nodeType === 3) {
-            var t = n.nodeValue, hasText = /\S/.test(t);
+        Array.prototype.slice.call(NODE_KIDS.call(node)).forEach(function (n) {
+          var type = NODE_TYPE.call(n);
+          if (type === 3) {
+            var t = NODE_VALUE.call(n), hasText = /\S/.test(t);
             if (hasText || (block && block.hasText)) add(wrap(esc(t), fmt), hasText);
-            continue;
+            return;
           }
-          if (n.nodeType !== 1) continue;
-          var tag = n.tagName;
-          if (DROP_TAGS.indexOf(tag) >= 0) continue;
-          if (tag === 'BR') { if (block && block.hasText) add('<br>', false); continue; } // a break with nothing before it is a spacer
+          if (type !== 1) return;
+          var tag = String(EL_TAG.call(n)).toUpperCase();
+          if (DROP_TAGS.indexOf(tag) >= 0) return;
+          if (tag === 'BR') { if (block && block.hasText) add('<br>', false); return; } // a break with nothing before it is a spacer
           if (EDIT_INLINE[tag]) {
-            var fake = (tag === 'B' || tag === 'STRONG') && /^(normal|400)$/.test(String(n.style.fontWeight || '').trim());
+            var fake = (tag === 'B' || tag === 'STRONG') && /font-weight\s*:\s*(normal|400)\b/i.test(String(EL_ATTR.call(n, 'style') || ''));
             walk(n, fake ? fmt : fmt.concat([EDIT_INLINE[tag]]));
-            continue;
+            return;
           }
           if (tag === 'A') {
-            var href = String(n.getAttribute('href') || '').trim();
-            walk(n, /^https:\/\/[^\s"'<>]+$/i.test(href) ? fmt.concat([{ href: href }]) : fmt);
-            continue;
+            var url = String(EL_ATTR.call(n, 'href') || '').trim(), outer = href;
+            if (/^https:\/\/[^\s"'<>]+$/i.test(url)) href = url;
+            walk(n, fmt);
+            href = outer;
+            return;
           }
           if (tag === 'UL' || tag === 'OL') {
-            if (inList) { walk(n, fmt); continue; } // a list inside a list continues it
+            if (inList) { walk(n, fmt); return; } // a list inside a list continues it
             end();
             out.push('<' + tag.toLowerCase() + '>');
             var mark = out.length;
@@ -1732,19 +1742,19 @@
             end();
             inList = false;
             if (out.length === mark) out.pop(); else out.push('</' + tag.toLowerCase() + '>');
-            continue;
+            return;
           }
-          if (tag === 'LI') { begin('li'); walk(n, fmt); end(); continue; }
-          if (EDIT_HEADINGS.indexOf(tag) >= 0 && !inList) { begin('h4'); walk(n, fmt); end(); continue; }
-          if (EDIT_BLOCKS.indexOf(tag) >= 0) {
-            if (inList) { if (block && block.hasText) add('<br>', false); walk(n, fmt); continue; } // a line inside a list item
+          if (tag === 'LI' && inList) { begin('li'); walk(n, fmt); end(); return; }
+          if (EDIT_HEADINGS.indexOf(tag) >= 0 && !inList) { begin('h4'); walk(n, fmt); end(); return; }
+          if (EDIT_BLOCKS.indexOf(tag) >= 0 || tag === 'LI') { // a list item pasted without its list is a paragraph
+            if (inList) { if (block && block.hasText) add('<br>', false); walk(n, fmt); return; } // a line inside a list item
             end();
             walk(n, fmt);
             end();
-            continue;
+            return;
           }
           walk(n, fmt); // span, font and anything else: keep the text and its formatting
-        }
+        });
       };
       walk(box, []);
       end();

@@ -971,7 +971,9 @@ async function signIn(page, email) {
   await page.fill('#le-title', 'Pasted script');
   await page.evaluate(() => {
     document.querySelector('#le-text').innerHTML = '<b style="font-weight:normal" id="docs-internal-guid-x"><p>Hello</p><p>World <b>now</b></p></b>' +
-      '<div><b><br></b></div><ul><li>One<li>Two</ul>Note<div><div>Inner</div></div><h2>Tip</h2><p>Takes &lt; 3 hours</p>';
+      '<div><b><br></b></div><ul><li>One<li>Two</ul>Note<div><div>Inner</div></div><h2>Tip</h2><p>Takes &lt; 3 hours</p>' +
+      '<p><a href="https://ncfca.org/judge"><b>Sign</b> <i>up</i></a> today</p><svg><title>Phone</title><style>.x{}</style></svg>' +
+      '<form><input name="tagName"><input name="nextSibling">Form text</form><p>After form</p><li>Loose item</li>';
   });
   await page.click('#form-ledit button[type=submit]');
   await page.waitForSelector('#view-library:not([hidden])');
@@ -1008,7 +1010,10 @@ async function signIn(page, email) {
   check(await page.locator('#guide-body .rich > p:has-text("Can you judge one round?")').count() === 1, 'library: a new line in the box did not become its own paragraph');
   const pasted = await page.evaluate(() => [...document.querySelectorAll('#guide-body details')].filter((d) => /Pasted script/.test(d.querySelector('summary').textContent))
     .map((d) => d.querySelector('.rich').innerHTML)[0] || '');
-  check(pasted === '<p>Hello</p><p>World <b>now</b></p><ul><li>One</li><li>Two</li></ul><p>Note</p><p>Inner</p><h4>Tip</h4><p>Takes &lt; 3 hours</p>',
+  check(pasted === '<p>Hello</p><p>World <b>now</b></p><ul><li>One</li><li>Two</li></ul><p>Note</p><p>Inner</p><h4>Tip</h4><p>Takes &lt; 3 hours</p>' +
+    // One link around "Sign up" (the Guide adds target and rel); svg text dropped; the editor sits inside a form, so the
+    // browser never makes the pasted form an element and its text is plain text.
+    '<p><a href="https://ncfca.org/judge" target="_blank" rel="noopener noreferrer"><b>Sign</b> <i>up</i></a> today</p><p>Form text</p><p>After form</p><p>Loose item</p>',
     `library: pasted markup was not tidied ${pasted}`);
   await page.click('#guide-back');
   await page.waitForSelector('#view-welcome:not([hidden])');
