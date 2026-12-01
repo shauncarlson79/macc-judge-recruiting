@@ -511,7 +511,7 @@
         </div>
         <div class="stack" id="big-progress" hidden>
           <p class="big-hero"><b id="big-slots"></b><span id="big-slots-of"></span></p>
-          <div class="big-meter" aria-hidden="true"><i id="big-meter-fill"></i><em id="big-meter-need"></em></div>
+          <div class="big-meter" id="big-meter" aria-hidden="true"><i id="big-meter-fill"></i><em id="big-meter-need"></em></div>
           <div class="big-cols">
             <div class="big-panel"><h3>Slots filled over time</h3><div class="big-chart" id="big-chart"></div></div>
             <div class="big-panel"><div class="big-tiles" id="big-progress-tiles"></div><h3>Milestones</h3><ul class="big-ms" id="big-ms"></ul></div>
@@ -930,6 +930,8 @@
       state.big = null;
       ['big-club-tiles', 'big-club-students', 'big-club-families', 'big-progress-tiles', 'big-chart', 'big-ms', 'big-lb'].forEach(function (id) { var el = $(id); while (el.firstChild) el.removeChild(el.firstChild); });
       ['big-stamp', 'big-eyebrow', 'big-slots', 'big-slots-of'].forEach(function (id) { $(id).textContent = ''; });
+      $('big-meter-fill').style.width = '0';
+      $('big-meter-need').style.left = '0';
       say('msg-big', '');
       ['board-students', 'board-families', 'board-weeks', 'board-weeks-table', 'board-funnel'].forEach(function (id) { var el = $(id); while (el.firstChild) el.removeChild(el.firstChild); });
       say('msg-board', '');
@@ -1676,7 +1678,7 @@
       stopPracticeTimer();
       state.practice = { id: id, lines: lines, i: 0, hidden: false, started: 0 };
       $('h-practice').textContent = 'Practice: ' + x.title;
-      var words = all.split(/\s+/).filter(Boolean).length;
+      var words = lines.join(' ').split(/\s+/).filter(Boolean).length; // the spoken words only, no bullet marks
       $('practice-target').textContent = 'Read the whole ' + (mine ? 'script (your version)' : 'script') + ' out loud. About ' +
         aboutTime(Math.max(5, Math.round(words / WORDS_PER_MINUTE * 60))) + ' at an easy pace.';
       $('practice-time').textContent = '0:00';
@@ -2876,6 +2878,7 @@
     function drawBigProgress() {
       var s = state.big.stats;
       var chart = clearEl('big-chart'), ms = clearEl('big-ms'), tiles = clearEl('big-progress-tiles');
+      $('big-meter').hidden = !s; // never the last screen's bar under "unavailable"
       if (!s) { $('big-slots').textContent = '–'; $('big-slots-of').textContent = 'Progress is unavailable right now.'; return; }
       var max = Math.max(s.target, s.need, s.slots);
       $('big-slots').textContent = num(s.slots);
