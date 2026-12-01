@@ -409,7 +409,8 @@ const FAKE_SERVER = `
         '<ul>\\n  <li>Alpha</li>\\n  <li>Beta</li>\\n</ul><b>Note:</b><p>Call\\n    them.</p>' +
         '<ul><li><p>Loose one</p></li><li><p>Loose two</p></li></ul><ul><li></li><li>After empty</li></ul><ul><li></li></ul><p>Then text</p><ul><li>Note \u2022 <p>Own line</p></li></ul>', sort: '3', active: 'TRUE' }]), []) };
     },
-    publicStats: stats,
+    // ui-check sets window.previewStatsFail to see how the big screen handles progress numbers that don't load.
+    publicStats: function () { return window.previewStatsFail ? { ok: false } : stats(); },
     hubData: function (token, actorId) {
       if (token !== TOKEN) return { ok: false, signedIn: false };
       return mayAct(token, actorId) ? JSON.parse(JSON.stringify(hubFor(actorId))) : { ok: false, message: 'You can’t log invites for that person.' };

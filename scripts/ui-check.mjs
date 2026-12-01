@@ -1193,7 +1193,12 @@ async function signIn(page, email) {
   await page.keyboard.press('Enter');
   check((await page.textContent('#practice-line')) === first, 'practice: Previous did not go back');
   check(await page.evaluate(() => document.activeElement.id) === 'practice-next', 'practice: focus was lost when Previous turned off on line 1');
-  for (let i = 1; i < total; i++) await page.click('#practice-next');
+  // The read-aloud target counts only the words in the lines (no bullet marks), at 150 words a minute.
+  const spoken = [await page.textContent('#practice-line')];
+  for (let i = 1; i < total; i++) { await page.click('#practice-next'); spoken.push(await page.textContent('#practice-line')); }
+  const secs = Math.max(5, Math.round(spoken.join(' ').split(/\s+/).filter(Boolean).length / 150 * 60));
+  const want = secs < 60 ? `${secs} seconds` : `${Math.floor(secs / 60)} minute${secs >= 120 ? 's' : ''}${secs % 60 ? ` ${secs % 60} second${secs % 60 === 1 ? '' : 's'}` : ''}`;
+  check((await page.textContent('#practice-target')).includes(`About ${want} at an easy pace`), `practice: target is not from the spoken words (${want}): ${await page.textContent('#practice-target')}`);
   check(/Start over/.test(await page.textContent('#practice-next')), 'practice: no Start over on the last line');
   await page.click('#practice-next');
   check(/^Line 1 of .*starting over/.test(await step()), 'practice: Start over did not go back to line 1');
@@ -1437,6 +1442,33 @@ for (const theme of ['light', 'dark']) {
   await tick();
   check((await page.textContent('#big-lb')) === '' && (await page.textContent('#big-club-students')) === '', 'sign-out left the big screen in the page');
   check(errors.length === 0, `big admin: errors ${JSON.stringify(errors)}`);
+  await page.close();
+}
+{
+  // Big screen, progress numbers unavailable: no progress bar left over, just the "unavailable" note (deferred low, #29).
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  await page.goto(base);
+  await signIn(page, 'admin@example.com');
+  await page.waitForSelector('#view-picker:not([hidden])');
+  await page.click('.person >> nth=0');
+  await page.waitForSelector('#view-welcome:not([hidden])');
+  await page.click('#go-board');
+  await page.waitForSelector('#view-board:not([hidden])');
+  await page.click('#go-big');
+  await page.waitForSelector('#view-big:not([hidden])');
+  check(await page.isVisible('#big-meter'), 'big: no progress bar when the numbers load');
+  await page.mouse.move(600, 400);
+  await page.click('#big-close');
+  await page.waitForSelector('#view-board:not([hidden])');
+  await page.evaluate(() => { window.previewStatsFail = true; });
+  await page.click('#go-big');
+  await page.waitForSelector('#view-big:not([hidden])');
+  check(/unavailable/.test(await page.textContent('#big-slots-of')) && await page.isHidden('#big-meter'), 'big: an old progress bar shows under "unavailable"');
+  await page.mouse.move(600, 400);
+  await page.click('#big-close');
+  await page.click('#board-back');
+  await page.click('#sign-out');
+  check(await page.evaluate(() => document.getElementById('big-meter-fill').style.width === '0px' || document.getElementById('big-meter-fill').style.width === '0'), 'sign-out left the progress bar filled');
   await page.close();
 }
 await browser.close();
