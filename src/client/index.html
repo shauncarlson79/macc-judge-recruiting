@@ -46,7 +46,7 @@
     a.link { display: inline-flex; align-items: center; align-self: flex-start; }
     .links { display: flex; flex-wrap: wrap; gap: 4px 20px; }
     label { font-weight: 600; }
-    input[type="email"], input[type="text"], input[type="date"] { width: 100%; min-height: 52px; border: 2px solid var(--line); border-radius: 12px; padding: 10px 14px; font: 500 19px var(--body); color: var(--fg); background: var(--bg); }
+    input[type="email"], input[type="text"], input[type="date"], input[type="search"] { width: 100%; min-height: 52px; border: 2px solid var(--line); border-radius: 12px; padding: 10px 14px; font: 500 19px var(--body); color: var(--fg); background: var(--bg); }
     .code-input { letter-spacing: .4em; font-variant-numeric: tabular-nums; font-size: 24px !important; text-align: center; }
     .note { color: var(--muted); font-size: 15px; margin: 0; }
     .msg { margin: 0; font-weight: 600; min-height: 1.5em; }
@@ -141,6 +141,7 @@
     .copy-row { display: flex; flex-wrap: wrap; gap: 8px; }
     .copy-row .btn { width: auto; flex: 1 1 140px; }
     .glist { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
+    #org-contacts li { overflow-wrap: anywhere; } /* long notes wrap on phones */
     .copy-help { margin: 8px 0 0; flex-basis: 100%; overflow-wrap: anywhere; user-select: text; }
     .glist li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; overflow-wrap: anywhere; }
     footer { color: var(--muted); font-size: 13px; text-align: center; padding-bottom: 24px; }
@@ -273,6 +274,7 @@
         </div>
         <button type="button" class="btn btn-secondary" id="go-log">Log an invite</button>
         <button type="button" class="btn btn-secondary" id="go-guide">Scripts, emails &amp; help</button>
+        <button type="button" class="btn btn-secondary" id="go-orgs">Churches &amp; organizations</button>
         <button type="button" class="btn btn-secondary" id="go-roster" hidden>Club roster</button>
         <form id="form-snapshot" class="admin" novalidate hidden>
           <h3>Today's slot count</h3>
@@ -361,6 +363,71 @@
         </form>
       </section>
 
+      <!-- Organization tracker: everyone sees who's contacting which place, so no place is asked twice -->
+      <section class="card" id="view-orgs" aria-labelledby="h-orgs" hidden>
+        <h2 id="h-orgs" tabindex="-1">Churches &amp; organizations</h2>
+        <p class="note">Before you contact a church, business, school, or group, check it here. Claim it so no one else asks it too.</p>
+        <p class="msg" id="msg-orgs" role="status" aria-live="polite"></p>
+        <div class="field"><label for="orgs-search">Search</label><input id="orgs-search" type="search" autocomplete="off"></div>
+        <button type="button" class="btn btn-primary" id="orgs-add">Add an organization</button>
+        <p class="note" id="orgs-add-note" hidden>Organizations are claimed for a student. Ask an admin to add your student to the club roster.</p>
+        <div class="stack" id="orgs-list"></div>
+        <button type="button" class="btn btn-secondary" id="orgs-back">Back</button>
+      </section>
+
+      <section class="card" id="view-orgadd" aria-labelledby="h-orgadd" hidden>
+        <h2 id="h-orgadd" tabindex="-1">Add an organization</h2>
+        <form id="form-orgadd" novalidate class="stack">
+          <div class="field"><label for="oa-name">Name</label><input id="oa-name" type="text" autocomplete="off" maxlength="100"></div>
+          <fieldset class="chips" id="oa-cat"><legend>Category</legend></fieldset>
+          <div class="field"><label for="oa-contact">Public contact (office phone, email, or website only; optional)</label><input id="oa-contact" type="text" autocomplete="off" maxlength="200"></div>
+          <div class="field"><label for="oa-notes">Notes (only your family and admins see these; optional)</label><textarea id="oa-notes" maxlength="500"></textarea></div>
+          <div class="field" id="oa-student-wrap" hidden><label for="oa-student">Claim it for (admins pick a student)</label><select id="oa-student"></select></div>
+          <p class="note" id="oa-for"></p>
+          <p class="msg" id="msg-orgadd" role="status" aria-live="polite"></p>
+          <button type="button" class="btn btn-secondary" id="oa-view-dup" hidden>See the one already listed</button>
+          <div class="wiz-nav"><button type="button" class="btn btn-secondary" id="orgadd-back">Back</button><button type="submit" class="btn btn-primary">Add and claim</button></div>
+        </form>
+      </section>
+
+      <section class="card" id="view-org" aria-labelledby="h-org" hidden>
+        <h2 id="h-org" tabindex="-1"></h2>
+        <dl class="summary" id="org-info"></dl>
+        <p class="msg" id="msg-org" role="status" aria-live="polite"></p>
+        <button type="button" class="btn btn-primary" id="org-claim" hidden></button>
+        <form id="form-org" novalidate class="stack" hidden>
+          <fieldset class="chips" id="org-status"><legend>Where do things stand?</legend></fieldset>
+          <h3>Log a contact (optional)</h3>
+          <fieldset class="chips" id="org-method"><legend>I contacted them by</legend></fieldset>
+          <div class="field"><label for="org-date">Date</label><input id="org-date" type="date"></div>
+          <div class="field"><label for="org-outcome">What happened? (optional)</label><textarea id="org-outcome" maxlength="200"></textarea></div>
+          <div class="field"><label for="org-notes">Notes (only your family and admins see these)</label><textarea id="org-notes" maxlength="500"></textarea></div>
+          <p class="msg" id="msg-orgform" role="status" aria-live="polite"></p>
+          <button type="submit" class="btn btn-primary">Save</button>
+          <button type="button" class="btn btn-secondary" id="org-release">Release so others can claim it</button>
+          <div class="warn-box" id="org-release-confirm" hidden>
+            <p>Releasing clears your family's notes, and anyone can claim it. Release it?</p>
+            <button type="button" class="btn btn-primary" id="org-release-yes">Release</button>
+            <button type="button" class="btn btn-secondary" id="org-release-no">Keep it</button>
+          </div>
+        </form>
+        <section class="stack" id="org-contacts-wrap" aria-labelledby="h-org-contacts" hidden>
+          <h3 id="h-org-contacts">Contact history</h3>
+          <ul class="plist" id="org-contacts"></ul>
+        </section>
+        <div class="stack" id="org-reassign-wrap" hidden>
+          <div class="field"><label for="org-reassign">Assign to a student (admins)</label><select id="org-reassign"></select></div>
+          <p class="msg" id="msg-orgassign" role="status" aria-live="polite"></p>
+          <button type="button" class="btn btn-secondary" id="org-reassign-go">Assign</button>
+          <div class="warn-box" id="org-reassign-confirm" hidden>
+            <p>It's claimed now. Assigning it to a student in another family clears the current family's notes. Assign it?</p>
+            <button type="button" class="btn btn-primary" id="org-reassign-yes">Assign</button>
+            <button type="button" class="btn btn-secondary" id="org-reassign-no">Keep it</button>
+          </div>
+        </div>
+        <button type="button" class="btn btn-secondary" id="org-back">Back</button>
+      </section>
+
       <!-- Roster admin (admins only): families and people; people are made inactive, never deleted -->
       <section class="card" id="view-roster" aria-labelledby="h-roster" hidden>
         <h2 id="h-roster" tabindex="-1">Club roster</h2>
@@ -414,8 +481,8 @@
     var STATS_KEY = 'macc.stats';
     var draft = null; // the invite being logged; kept while moving between steps
     var lastLog = null; // method, date and credit kept for "Log another" after a save
-    var VIEWS = ['public', 'email', 'code', 'picker', 'welcome', 'log1', 'log2', 'log3', 'log4', 'logdone', 'person', 'guide', 'roster', 'rperson'];
-    var state = { email: '', me: null, actors: [], seq: 0, guide: null, roster: null, rperson: null };
+    var VIEWS = ['public', 'email', 'code', 'picker', 'welcome', 'log1', 'log2', 'log3', 'log4', 'logdone', 'person', 'guide', 'roster', 'rperson', 'orgs', 'orgadd', 'org'];
+    var state = { email: '', me: null, actors: [], seq: 0, guide: null, roster: null, rperson: null, orgs: null, org: null };
     var pending = {}; // screen name -> number of the call that disabled its buttons
 
     // Browser storage can be blocked. A copy in memory keeps this tab working; storage only adds "remember me".
@@ -475,6 +542,11 @@
       else if (view === 'person') { if (hubIsCurrent() && state.person) showPerson(state.person, false); else showWelcome(false); }
       else if (view === 'guide') { if (state.me && state.guide) show('guide', false); else if (state.me) showWelcome(false); else show('public', false); }
       // The roster is for admins with it loaded; a person form is never reopened from history (it may be stale).
+      // Organizations need a signed-in member and the loaded list; add and detail forms reopen as the list.
+      else if (view === 'orgs' || view === 'orgadd' || view === 'org') {
+        if (state.me && state.orgs) { renderOrgs(); show('orgs', false); }
+        else if (state.me) showWelcome(false); else show('public', false);
+      }
       else if (view === 'roster' || view === 'rperson') {
         if (state.me && state.me.role === 'admin' && state.roster) show('roster', false);
         else if (state.me) showWelcome(false); else show('public', false);
@@ -557,6 +629,17 @@
       state.guide = null;
       state.roster = null;
       state.rperson = null;
+      state.orgs = null;
+      state.org = null;
+      ['orgs-list', 'org-info', 'org-contacts', 'org-reassign', 'oa-student'].forEach(function (id) { var el = $(id); while (el.firstChild) el.removeChild(el.firstChild); });
+      ['org-contacts-wrap', 'org-release-confirm', 'org-reassign-confirm', 'oa-student-wrap', 'org-reassign-wrap', 'form-org', 'org-claim', 'orgs-add-note'].forEach(function (id) { $(id).hidden = true; });
+      ['orgs-search', 'oa-name', 'oa-contact', 'oa-notes', 'org-date', 'org-outcome', 'org-notes'].forEach(function (id) { $(id).value = ''; });
+      ['h-org', 'oa-for', 'org-claim'].forEach(function (id) { $(id).textContent = ''; });
+      ['oa-cat', 'org-status', 'org-method'].forEach(function (id) {
+        var box = $(id);
+        while (box.lastChild && box.lastChild.tagName !== 'LEGEND') box.removeChild(box.lastChild);
+      });
+      ['msg-orgs', 'msg-orgadd', 'msg-org', 'msg-orgform', 'msg-orgassign'].forEach(function (id) { say(id, ''); });
       var rosterList = $('roster-list');
       while (rosterList.firstChild) rosterList.removeChild(rosterList.firstChild);
       ['rp-first', 'rp-initial', 'rp-email', 'rp-new'].forEach(function (id) { $(id).value = ''; });
@@ -1165,7 +1248,9 @@
       var groups = r.families.map(function (f) { return { name: f.name, people: active.filter(function (p) { return p.family_id === f.id; }) }; });
       var known = {};
       r.families.forEach(function (f) { known[f.id] = true; });
-      groups.push({ name: 'No family', people: active.filter(function (p) { return !known[p.family_id]; }) });
+      // A family that was retired isn't in the list; its active members are shown apart from people with no family.
+      groups.push({ name: 'Inactive family', people: active.filter(function (p) { return p.family_id && !known[p.family_id]; }) });
+      groups.push({ name: 'No family', people: active.filter(function (p) { return !p.family_id; }) });
       groups.forEach(function (g) {
         if (!g.people.length) return;
         box.appendChild(text('h3', g.name));
@@ -1276,6 +1361,253 @@
         say('msg-roster', 'Saved. ' + person.first_name + ' is on the roster' + (person.active ? '.' : ' as inactive.'), 'ok');
       });
     });
+
+    // ---- Organization tracker (orgData, orgSave; rules in src/shared/orgs.js; the server checks every change). ----
+    // Organizations are claimed for a student: the one being recruited for. A parent recruiting as "Me" uses their
+    // first student (their list holds only their own family). An admin recruiting as "Me" picks a student explicitly.
+    function orgActor() {
+      var a = currentActor() || state.actors[0];
+      if (a && a.role === 'student') return a;
+      if (state.me.role !== 'parent') return null;
+      return state.actors.filter(function (x) { return x.role === 'student'; })[0] || null;
+    }
+    function studentsForAdmin() { return state.actors.filter(function (x) { return x.role === 'student'; }); }
+    function orgLabel(list, id) { return labelFor(list || [], id) || ''; }
+
+    function renderOrgs() {
+      var d = state.orgs, box = $('orgs-list');
+      while (box.firstChild) box.removeChild(box.firstChild);
+      // Adding claims for a student; without one (a parent whose student isn't on the roster yet), explain instead.
+      var canAdd = Boolean(orgActor()) || (state.me.role === 'admin' && studentsForAdmin().length > 0);
+      $('orgs-add').hidden = !canAdd;
+      $('orgs-add-note').hidden = canAdd;
+      var q = $('orgs-search').value.trim().toLowerCase();
+      var shown = d.orgs.filter(function (o) { return !q || o.name.toLowerCase().indexOf(q) >= 0; });
+      if (!shown.length) { box.appendChild(text('p', q ? 'Not on the list yet. You can add it.' : 'No organizations yet. Add the first one.', 'empty')); return; }
+      var cats = d.categories.concat([{ id: '', label: 'Other' }]);
+      cats.forEach(function (c) {
+        var inCat = shown.filter(function (o) { return c.id ? o.category_id === c.id : !d.categories.some(function (k) { return k.id === o.category_id; }); });
+        if (!inCat.length) return;
+        box.appendChild(text('h3', c.label));
+        var list = document.createElement('ul');
+        list.className = 'plist';
+        inCat.forEach(function (o) {
+          var li = document.createElement('li');
+          var b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'prow';
+          b.appendChild(text('span', o.name));
+          b.appendChild(text('small', orgLabel(d.statuses, o.status_id) + (o.claimed_for ? ' \u00b7 for ' + o.claimed_for : '')));
+          b.addEventListener('click', function () { showOrg(o.id, true); });
+          li.appendChild(b);
+          list.appendChild(li);
+        });
+        box.appendChild(list);
+      });
+    }
+
+    // Loads the list from the screen the person is on, so that screen's buttons wait and its message shows any error.
+    function loadOrgs(section, then) {
+      call(section, 'orgData', [store.get(TOKEN_KEY)], function (r) {
+        if (authFailed(r)) return;
+        if (!r.ok) { say('msg-' + section, r.message || 'The list didn\u2019t load. Please try again.', 'error'); return; }
+        state.orgs = r;
+        then();
+      });
+    }
+
+    function showOrgs(push) {
+      loadOrgs('welcome', function () { renderOrgs(); say('msg-orgs', ''); show('orgs', push); });
+    }
+
+    function showOrgAdd(push) {
+      var d = state.orgs;
+      ['oa-name', 'oa-contact', 'oa-notes'].forEach(function (id) { $(id).value = ''; });
+      $('oa-name').value = $('orgs-search').value.trim();
+      fillChips('oa-cat', d.categories, 'oacat');
+      var pick = !orgActor() && state.me.role === 'admin';
+      var sel = $('oa-student');
+      while (sel.firstChild) sel.removeChild(sel.firstChild);
+      if (pick) {
+        var none = text('option', 'Pick a student');
+        none.value = '';
+        sel.appendChild(none);
+        studentsForAdmin().forEach(function (a) { var op = text('option', fullName(a)); op.value = a.id; sel.appendChild(op); });
+      }
+      $('oa-student-wrap').hidden = !pick;
+      $('oa-for').textContent = orgActor() ? 'It will be claimed for ' + fullName(orgActor()) + '.' : pick ? '' : 'Organizations are claimed for a student.';
+      $('oa-view-dup').hidden = true;
+      say('msg-orgadd', '');
+      say('msg-orgs', '');
+      show('orgadd', push);
+    }
+
+    function fillOrgInfo(o) {
+      var d = state.orgs, dl = $('org-info');
+      while (dl.firstChild) dl.removeChild(dl.firstChild);
+      [['Category', orgLabel(d.categories, o.category_id) || '—'], ['Public contact', o.public_contact || '—'],
+        ['Status', orgLabel(d.statuses, o.status_id)], ['Claimed for', o.claimed_for || 'No one yet']]
+        .forEach(function (row) { dl.appendChild(text('dt', row[0])); dl.appendChild(text('dd', row[1])); });
+      // Contact history sits outside the edit form, so admins see it on open organizations too.
+      var cl = $('org-contacts');
+      while (cl.firstChild) cl.removeChild(cl.firstChild);
+      (o.contacts || []).forEach(function (c) {
+        var when = /^\d{4}-\d{2}-\d{2}$/.test(c.contact_date) ? fmtDate(c.contact_date) : '—';
+        cl.appendChild(text('li', when + ' · ' + (orgLabel(d.methods, c.method_id) || 'Contact') + (c.outcome ? ' · ' + c.outcome : ''), 'empty'));
+      });
+      $('org-contacts-wrap').hidden = !(o.contacts || []).length;
+    }
+
+    function showOrg(id, push) {
+      var d = state.orgs;
+      var o = d.orgs.filter(function (x) { return x.id === id; })[0];
+      if (!o) { renderOrgs(); show('orgs', push); return; }
+      state.org = o.id;
+      $('h-org').textContent = o.name;
+      fillOrgInfo(o);
+      $('org-claim').hidden = Boolean(o.claimed_by_id) || o.status_id !== 'open' || !orgActor();
+      $('org-claim').textContent = orgActor() ? 'Claim it for ' + fullName(orgActor()) : '';
+      $('form-org').hidden = !o.can_edit;
+      $('org-release-confirm').hidden = true;
+      if (o.can_edit) {
+        fillChips('org-status', d.statuses.filter(function (s) { return s.id !== 'open'; }), 'orgstatus');
+        setChip('orgstatus', o.status_id);
+        fillChips('org-method', [{ id: '', label: 'No contact' }].concat(d.methods), 'orgmethod');
+        setChip('orgmethod', '');
+        $('org-date').value = d.today;
+        $('org-date').max = d.today;
+        $('org-date').min = d.recruiting_start;
+        $('org-outcome').value = '';
+        $('org-notes').value = o.notes || '';
+      }
+      // Admins can assign any organization, open or claimed, to a student (the server allows only students).
+      var admin = state.me.role === 'admin';
+      $('org-reassign-wrap').hidden = !admin;
+      if (admin) {
+        var sel = $('org-reassign');
+        while (sel.firstChild) sel.removeChild(sel.firstChild);
+        var pick = text('option', 'Pick a student');
+        pick.value = '';
+        sel.appendChild(pick);
+        var others = studentsForAdmin().filter(function (a) { return a.id !== o.claimed_by_id; });
+        others.forEach(function (a) { var op = text('option', fullName(a)); op.value = a.id; sel.appendChild(op); });
+        $('org-reassign-wrap').hidden = !others.length;
+        $('org-reassign-confirm').hidden = true;
+      }
+      ['msg-org', 'msg-orgs', 'msg-orgform', 'msg-orgassign'].forEach(function (m) { say(m, ''); });
+      show('org', push);
+    }
+
+    // Sends changes one at a time (orgSave does one change per call), stopping at the first refusal. fail(saved, message)
+    // hears which changes already went through, so a saved contact is never sent twice.
+    function saveOrgChanges(changes, done, fail, saved) {
+      saved = saved || [];
+      if (!changes.length) { done(); return; }
+      call('org', 'orgSave', [store.get(TOKEN_KEY), orgActor() ? orgActor().id : '', changes[0]], function (r) {
+        if (authFailed(r)) return;
+        if (!r.ok) { fail(saved, r.message || 'That didn’t save. Please try again.'); return; }
+        state.orgs = r;
+        saveOrgChanges(changes.slice(1), done, fail, saved.concat([changes[0].action]));
+      });
+    }
+
+    function currentOrg() { return state.orgs.orgs.filter(function (x) { return x.id === state.org; })[0]; }
+
+    $('form-org').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var o = currentOrg();
+      if (!o) return;
+      var changes = [];
+      var method = chipValue('orgmethod');
+      var outcome = $('org-outcome').value.trim();
+      if (outcome && !method) { say('msg-orgform', 'Pick how you contacted them so your note is saved.', 'error'); return; }
+      if (method) changes.push({ action: 'contact', org_id: o.id, contact: { method_id: method, contact_date: $('org-date').value, outcome: outcome } });
+      var status = chipValue('orgstatus');
+      if (status && status !== o.status_id && !(method && status === 'contacted' && o.status_id === 'claimed')) changes.push({ action: 'status', org_id: o.id, status_id: status });
+      if ($('org-notes').value.trim() !== (o.notes || '')) changes.push({ action: 'notes', org_id: o.id, notes: $('org-notes').value.trim() });
+      if (!changes.length) { say('msg-orgform', 'Nothing to save.', 'error'); return; }
+      var statusSubmitted = changes.some(function (c) { return c.action === 'status'; });
+      say('msg-orgform', '');
+      saveOrgChanges(changes, function () { showOrg(o.id, 'replace'); say('msg-org', 'Saved.', 'ok'); }, function (saved, message) {
+        var fresh = currentOrg();
+        // Whatever went through is shown, and a status the server moved on its own (Claimed to Contacted after a
+        // contact) is reflected in the chips, so a retry can't quietly move it back.
+        if (fresh && saved.length) {
+          fillOrgInfo(fresh);
+          if (!statusSubmitted) setChip('orgstatus', fresh.status_id);
+        }
+        if (saved.indexOf('contact') >= 0) {
+          // The contact went through: clear it so a retry doesn't log it twice.
+          setChip('orgmethod', '');
+          $('org-outcome').value = '';
+          say('msg-orgform', 'Your contact was saved, but the rest wasn’t: ' + message, 'error');
+        } else {
+          say('msg-orgform', saved.length ? 'Part of your change was saved, but the rest wasn’t: ' + message : message, 'error');
+        }
+      });
+    });
+
+    $('org-claim').addEventListener('click', function () {
+      saveOrgChanges([{ action: 'claim', org_id: state.org }], function () { showOrg(state.org, 'replace'); say('msg-org', 'Claimed. It’s yours to contact.', 'ok'); },
+        function (saved, message) { say('msg-org', message, 'error'); });
+    });
+    function assignOrg() {
+      var to = $('org-reassign').value;
+      saveOrgChanges([{ action: 'reassign', org_id: state.org, to_id: to }], function () { showOrg(state.org, 'replace'); say('msg-org', 'Assigned.', 'ok'); },
+        function (saved, message) { say('msg-orgassign', message, 'error'); });
+    }
+    // Assigning a claimed organization can clear the current family's notes, so it takes a second, explicit tap.
+    $('org-reassign-go').addEventListener('click', function () {
+      if (!$('org-reassign').value) { say('msg-orgassign', 'Pick a student first.', 'error'); return; }
+      say('msg-orgassign', '');
+      var o = currentOrg();
+      if (o && o.claimed_by_id) { $('org-reassign-confirm').hidden = false; $('org-reassign-no').focus(); return; }
+      assignOrg();
+    });
+    $('org-reassign-no').addEventListener('click', function () { $('org-reassign-confirm').hidden = true; $('org-reassign-go').focus(); });
+    $('org-reassign-yes').addEventListener('click', function () { $('org-reassign-confirm').hidden = true; assignOrg(); });
+    // Releasing clears the family's notes, so it takes a second, explicit tap.
+    $('org-release').addEventListener('click', function () { $('org-release-confirm').hidden = false; $('org-release-no').focus(); });
+    $('org-release-no').addEventListener('click', function () { $('org-release-confirm').hidden = true; $('org-release').focus(); });
+    $('org-release-yes').addEventListener('click', function () {
+      saveOrgChanges([{ action: 'release', org_id: state.org }], function () { renderOrgs(); show('orgs', true); say('msg-orgs', 'Released. Someone else can claim it now.', 'ok'); },
+        function (saved, message) { say('msg-orgform', message, 'error'); });
+    });
+
+    $('form-orgadd').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var org = { name: $('oa-name').value.trim(), category_id: chipValue('oacat'), public_contact: $('oa-contact').value.trim(), notes: $('oa-notes').value.trim() };
+      if (org.name.length < 2) { say('msg-orgadd', 'Please enter the organization\u2019s name.', 'error'); $('oa-name').focus(); return; }
+      if (!org.category_id) { say('msg-orgadd', 'Pick a category.', 'error'); return; }
+      say('msg-orgadd', '');
+      $('oa-view-dup').hidden = true;
+      var student = orgActor() ? orgActor().id : $('oa-student').value;
+      if (!student) { say('msg-orgadd', 'Pick the student it\u2019s claimed for.', 'error'); return; }
+      var studentName = orgActor() ? fullName(orgActor()) : $('oa-student').selectedOptions[0].textContent;
+      call('orgadd', 'orgSave', [store.get(TOKEN_KEY), student, { action: 'add', org: org }], function (r) {
+        if (authFailed(r)) return;
+        if (!r.ok) {
+          say('msg-orgadd', r.message || 'That didn\u2019t save. Please try again.', 'error');
+          if (r.duplicate) { $('oa-view-dup').hidden = false; $('oa-view-dup').dataset.id = r.duplicate.id; }
+          return;
+        }
+        state.orgs = r;
+        $('orgs-search').value = '';
+        showOrg(r.saved, true);
+        say('msg-org', 'Added and claimed for ' + studentName + '.', 'ok');
+      });
+    });
+    $('oa-view-dup').addEventListener('click', function () {
+      var id = $('oa-view-dup').dataset.id;
+      loadOrgs('orgadd', function () { showOrg(id, true); }); // reload first: the duplicate may be newer than this page's list
+    });
+
+    $('go-orgs').addEventListener('click', function () { showOrgs(true); });
+    $('orgs-search').addEventListener('input', function () { if (state.orgs) renderOrgs(); });
+    $('orgs-add').addEventListener('click', function () { showOrgAdd(true); });
+    $('orgs-back').addEventListener('click', function () { showWelcome(true); });
+    $('orgadd-back').addEventListener('click', function () { cancelCalls(); renderOrgs(); show('orgs', true); });
+    $('org-back').addEventListener('click', function () { cancelCalls(); renderOrgs(); show('orgs', true); });
 
     $('go-roster').addEventListener('click', function () { showRoster(true); });
     $('roster-add').addEventListener('click', function () { showRosterPerson('', true); });
