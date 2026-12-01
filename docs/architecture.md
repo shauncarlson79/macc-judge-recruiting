@@ -181,6 +181,23 @@ The **Settings** screen (a button on the hub, admins only) lists the settings, t
 (picked with chips), with up and down buttons per item. Each row opens a small form with just the fields that apply;
 the server answers every save with the whole updated screen.
 
+### Template library and your own copies (Phase 2D)
+
+`libraryData` and `librarySave` (`src/server/admin-library.js`, Tier 2; rules in `src/shared/library.js`) are admins
+only, checked on the server and again under the lock. Admins add, edit, move, and retire the Guide's scripts (kind,
+title, email subject, formatted text) and links (title, https link, category, members or public). Until a tab has
+rows, the Guide shows the club's starter rows (`src/shared/guide-library.js`); the first save to a tab copies every
+starter row into it, so nothing disappears. A change to a script's words bumps its `version`. Each save writes an
+AuditLog row naming only the row changed.
+
+`myScriptSave` (`src/server/content.js`) saves the signed-in person's own version of a script (Owner's choice: the
+person signed in, whoever they recruit for), or with `null` goes back to the club's version (the row is blanked).
+`memberContent` returns that person's versions as `mine`, each flagged `outdated` when the club's version is newer than
+the one it was saved from. Nobody can read or write another person's versions.
+
+Formatting is kept to p, br, b, i, u, ul, ol, li, h4, and https links: `Library.cleanHtml` strips everything else on
+the server before anything is saved, and the browser still rebuilds only those tags when it shows the text.
+
 ## 5. Speed
 
 Apps Script calls take about half a second to a second, so the app:

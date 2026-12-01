@@ -36,13 +36,12 @@ var Content = (function () {
 
   function scripts(rows) {
     return (rows || []).filter(isActive).map(function (r) {
-      var kind = text(r.kind).toLowerCase();
-      kind = OLD_KINDS[kind] || kind;
+      var kind = kindOf(r.kind);
       var html = String(r.html == null ? '' : r.html);
       if (KINDS.indexOf(kind) < 0 || !text(r.title) || !html.trim() || html.length > MAX.html) return null;
       return {
         id: text(r.id), kind: kind, title: text(r.title).slice(0, MAX.title), subject: text(r.subject).slice(0, MAX.subject),
-        html: html, sort: r.sort
+        html: html, sort: r.sort, version: text(r.version) || '1'
       };
     }).filter(Boolean).sort(bySort);
   }
@@ -65,8 +64,16 @@ var Content = (function () {
     return { scripts: s.length ? s : scripts(library().scripts), resources: r.length ? r : resources(library().resources) };
   }
 
+  /** A kind as the Guide reads it: lowercased, with the older names mapped. */
+  function kindOf(v) {
+    var k = text(v).toLowerCase();
+    return Object.prototype.hasOwnProperty.call(OLD_KINDS, k) ? OLD_KINDS[k] : k; // never a built-in like "constructor"
+  }
+
   return {
     KINDS: KINDS,
+    kindOf: kindOf,
+    isActive: isActive,
     CATEGORIES: CATEGORIES,
     library: library,
     guide: guide
