@@ -9,22 +9,24 @@
 var Board = (function () {
   'use strict';
 
-  var A = typeof Access !== 'undefined' ? Access : require('./access.js');
-  var G = typeof Goals !== 'undefined' ? Goals : require('./goals.js');
+  // Looked up when used, not when this file loads: Apps Script loads files alphabetically, so shared/board.js runs
+  // before shared/goals.js (scripts/deploy.mjs; the test loader uses the same order).
+  function acc() { return typeof Access !== 'undefined' ? Access : require('./access.js'); }
+  function goals() { return typeof Goals !== 'undefined' ? Goals : require('./goals.js'); }
   var STAGES = ['asked', 'interested', 'said_yes', 'registered', 'declined'];
   var YES = ['said_yes', 'registered'];
   var MAX_WEEKS = 60;
 
   function trimmed(v) { return String(v == null ? '' : v).trim(); }
 
-  function isStudent(r) { return A.isValidMember(r) && trimmed(r.is_student).toUpperCase() === 'TRUE'; }
+  function isStudent(r) { return acc().isValidMember(r) && trimmed(r.is_student).toUpperCase() === 'TRUE'; }
 
   /** A stored date or ISO timestamp as YYYY-MM-DD in the tournament time zone, or ''. */
   function dayOf(value, timeZone) {
     var s = trimmed(value);
     if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
     var t = Date.parse(s);
-    return isNaN(t) ? '' : G.todayIn(timeZone || G.DEFAULT_TZ, new Date(t));
+    return isNaN(t) ? '' : goals().todayIn(timeZone || goals().DEFAULT_TZ, new Date(t));
   }
 
   /** The Monday on or before a YYYY-MM-DD date. */
@@ -67,7 +69,11 @@ var Board = (function () {
    */
   function build(opts) {
     var stageOf = Object.create(null);
-    (opts.statuses || []).forEach(function (s) { if (s && s.id) stageOf[trimmed(s.id)] = s.stage; });
+    // Only known stages; a mistyped one falls back to Asked, so every counted invite lands in the funnel.
+    (opts.statuses || []).forEach(function (s) {
+      var st = trimmed(s && s.stage);
+      if (s && s.id && STAGES.indexOf(st) >= 0) stageOf[trimmed(s.id)] = st;
+    });
     var students = (opts.roster || []).filter(isStudent);
     var byId = Object.create(null);
     students.forEach(function (r) {
@@ -90,7 +96,7 @@ var Board = (function () {
     });
     var people = Object.keys(byId).map(function (k) { return byId[k]; });
     var famName = Object.create(null);
-    (opts.families || []).forEach(function (f) { if (f && f.id && A.isActive(f)) famName[trimmed(f.id)] = trimmed(f.name); });
+    (opts.families || []).forEach(function (f) { if (f && f.id && acc().isActive(f)) famName[trimmed(f.id)] = trimmed(f.name); });
     var fams = Object.create(null);
     people.forEach(function (p) {
       if (!famName[p.family]) return;

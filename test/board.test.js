@@ -87,3 +87,29 @@ test('clubBoard: members only, cached club-wide, and admins see just the top lis
   assert.ok(env.cache.has('club-board:v1'));
   assert.deepEqual(plain(env.context.clubBoard(env.signIn('admin@example.com'))).students.by_asks.you, []);
 });
+
+// PR #20 review fixes.
+test('Board.build: a mistyped stage counts as Asked, so the funnel always adds up', () => {
+  const statuses = [{ id: 'st-asked', stage: 'asked' }, { id: 'st-typo', stage: 'said_yes ' }, { id: 'st-bad', stage: 'maybe' }];
+  const invites = [inv('a', 'r-s1', 'st-typo', '2026-11-10'), inv('b', 'r-s1', 'st-bad', '2026-11-10')];
+  const b = plain(Board.build({ invites, statuses, judgeTypes: TYPES, roster: ROSTER, families: FAMS, recruitingStart: '2026-11-01', today: '2026-11-30' }));
+  assert.equal(b.funnel.reduce((n, f) => n + f.count, 0), b.total_asks);
+  assert.equal(b.funnel.find((f) => f.stage === 'said_yes').count, 1); // trimmed, still known
+});
+
+test('clubBoard: your place matches trimmed ids, and an admin who is also a parent just sees the top', () => {
+  const env = setupEnv();
+  env.context.Db.update('Roster', 'id', 'r-admin', { family_id: 'fam-a' });
+  const many = [];
+  for (let i = 0; i < 12; i++) many.push(student('k' + i, 'Kid' + String.fromCharCode(65 + i), 'K', 'fam-b'));
+  many.forEach((r) => env.context.Db.append('Roster', r));
+  const families = [];
+  for (let i = 0; i < 6; i++) { families.push({ id: 'fx' + i, name: 'Fam' + i, active: 'TRUE' }); env.context.Db.append('Families', families[i]); }
+  const admin = plain(env.context.clubBoard(env.signIn('admin@example.com')));
+  assert.deepEqual(admin.families.by_asks.you, []);
+  assert.deepEqual(admin.students.by_asks.you, []);
+  env.context.CacheService.getScriptCache().remove('club-board:v1');
+  env.context.Db.update('Roster', 'id', 'r-s3', { id: ' r-s3 ' }); // a stray space typed into the sheet
+  const robin = plain(env.context.clubBoard(env.signIn('robin@example.com')));
+  assert.equal(robin.students.by_asks.you.length + robin.students.by_asks.top.filter((r) => r.id === 'r-s3').length, 1);
+});
