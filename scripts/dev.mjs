@@ -13,7 +13,7 @@ const port = Number(process.env.PORT) || 8080;
 const escape = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const vars = { version: 'dev' };
 
-const SHARED = ['src/shared/goals.js', 'src/shared/stats.js', 'src/shared/access.js', 'src/shared/invites.js', 'src/shared/content.js', 'src/shared/guide-library.js', 'src/shared/roster.js', 'src/shared/orgs.js', 'src/shared/board.js', 'src/shared/schema.js', 'src/shared/settings.js'].map((f) => readFileSync(f, 'utf8')).join('\n');
+const SHARED = ['src/shared/goals.js', 'src/shared/stats.js', 'src/shared/access.js', 'src/shared/invites.js', 'src/shared/content.js', 'src/shared/guide-library.js', 'src/shared/roster.js', 'src/shared/orgs.js', 'src/shared/board.js', 'src/shared/schema.js', 'src/shared/settings.js', 'src/shared/library.js'].map((f) => readFileSync(f, 'utf8')).join('\n');
 
 const FAKE_SERVER = `
 <script>
@@ -164,6 +164,22 @@ const FAKE_SERVER = `
     if (it.isNew) rows.push(target);
     Object.keys(it.value).forEach(function (k) { target[k] = it.value[k]; });
     return { ok: true, id: it.id };
+  }
+  var lib = { ScriptLibrary: [], Resources: [] };
+  function libRows(table) { return lib[table].length ? lib[table] : (table === 'ScriptLibrary' ? GuideLibrary.scripts : GuideLibrary.resources); }
+  function libSeed(table) { if (!lib[table].length) lib[table] = libRows(table).map(function (r) { return Object.assign({}, r); }); }
+  function libraryView() {
+    var bySort = function (a, b) { return (Number(a.sort) || 0) - (Number(b.sort) || 0); };
+    return {
+      ok: true, kinds: Content.KINDS, categories: Content.CATEGORIES,
+      starters: { scripts: !lib.ScriptLibrary.length, resources: !lib.Resources.length },
+      scripts: libRows('ScriptLibrary').map(function (r) {
+        return { id: r.id, kind: Content.kindOf(r.kind), title: r.title, subject: r.subject || '', html: r.html, version: r.version || '1', sort: r.sort, active: Boolean(Content.isActive(r)) };
+      }).sort(bySort),
+      resources: libRows('Resources').map(function (r) {
+        return { id: r.id, title: r.title, url: r.url, category: r.category, audience: r.audience, sort: r.sort, active: Boolean(Content.isActive(r)) };
+      }).sort(bySort)
+    };
   }
   function mayAct(token, actorId) {
     return token === TOKEN && signedInAs && signedInAs.some(function (p) { return p.id === actorId; });
@@ -318,8 +334,42 @@ const FAKE_SERVER = `
       return out;
     },
     // The Guide: the club's real rows from src/shared/guide-library.js, plus one email to show the subject and Copy buttons.
+    // Template library: the real rules from src/shared/library.js. Until a tab has rows the starters show, and the
+    // first save copies them in, as on the server (src/server/admin-library.js).
+    libraryData: function () {
+      if (!signedInAs) return { ok: false, signedIn: false };
+      if (signedInAs[0].role !== 'admin') return { ok: false, message: 'Only an admin can change the library.' };
+      return libraryView();
+    },
+    librarySave: function (token, change) {
+      if (!signedInAs) return { ok: false, signedIn: false };
+      if (signedInAs[0].role !== 'admin') return { ok: false, message: 'Only an admin can change the library.' };
+      var c = change || {};
+      if (['script', 'resource', 'move'].indexOf(c.kind) < 0) return { ok: false, message: 'Something went wrong. Please try again.' };
+      var table = c.kind === 'script' ? 'ScriptLibrary' : c.kind === 'resource' ? 'Resources' : c.table;
+      if (!lib[table]) return { ok: false, message: 'Something went wrong. Please try again.' };
+      var rows = libRows(table), saved = c.id;
+      if (c.kind === 'move') {
+        var order = Library.moveRow(rows, c.id, c.dir);
+        if (!order.length) return { ok: false, message: 'That can\u2019t move that way.' };
+        libSeed(table);
+        order.forEach(function (o) { lib[table].filter(function (r) { return r.id === o.id; })[0].sort = o.sort; });
+      } else {
+        var item = Object.assign({}, c);
+        if (c.kind === 'script') item.kind = c.kind_of;
+        var v = c.kind === 'script' ? Library.checkScript(item, rows) : Library.checkResource(item, rows);
+        if (!v.ok) return v;
+        libSeed(table);
+        if (v.isNew) { saved = (c.kind === 'script' ? 'sl-new-' : 'res-new-') + (lib[table].length + 1); v.value.id = saved; lib[table].push(v.value); }
+        else Object.assign(lib[table].filter(function (r) { return r.id === c.id; })[0], v.value);
+      }
+      var out = libraryView();
+      out.saved = saved;
+      return out;
+    },
     memberContent: function () {
       if (!signedInAs) return { ok: false, signedIn: false };
+      if (lib.ScriptLibrary.length || lib.Resources.length) return { ok: true, guide: Content.guide(lib.ScriptLibrary, lib.Resources), mine: {} };
       return { ok: true, guide: Content.guide(GuideLibrary.scripts.concat([{ id: 'sl-email', kind: 'email', title: 'Sample email', subject: 'Will you judge?', html: '<p>Hello <b>friend</b>,</p><ul><li>One round</li><li>About 3 hours</li></ul><p>Thanks!</p>' +
         // Unsafe markup a sheet cell could hold: the Guide must drop it (checked by scripts/ui-check.mjs).
         '<img src=x onerror="window.__guideXss=1"><script>window.__guideXss=2<\\/script><a href="javascript:window.__guideXss=3">unsafe link</a><svg><style>SVG-STYLE-TEXT</style></svg>' +
