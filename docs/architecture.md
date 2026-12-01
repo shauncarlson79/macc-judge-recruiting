@@ -204,6 +204,12 @@ for a script (an editable box filled with the same rebuilt nodes the Guide shows
 the browser writes its parsed contents out as flat paragraphs, lists and headings, and drops blank spacer lines), or
 title, link, category and who can see it for a link, plus In use / Retired. The server cleans the text on save.
 
+Both editor boxes (the library's and "My copy") have a small toolbar: bold, italic, underline, bulleted and numbered
+lists, and a link (it must start with https://). In the members' Guide, each script has **Make it my own** (or **Edit
+my version**): the person's own version then shows and copies in place of the club's, marked "Your version", and
+flagged when the club changed its version since. The edit screen shows the club's version for comparison, and "Use the
+club's version again" (two taps) deletes the person's version.
+
 ## 5. Speed
 
 Apps Script calls take about half a second to a second, so the app:

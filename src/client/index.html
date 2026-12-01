@@ -134,6 +134,10 @@
     .mv:disabled { opacity: .4; cursor: default; }
     .editor { min-height: 160px; padding: 10px 12px; border: 2px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--fg); overflow-wrap: anywhere; }
     .editor:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }
+    .toolbar { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+    .tb { min-width: 44px; min-height: 44px; padding: 0 10px; border: 2px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--fg); font: 600 16px var(--body); cursor: pointer; }
+    .tb:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+    .note.warn { color: var(--error); font-weight: 600; }
     .label { font-weight: 600; }
     .board li.sep { border: 0; padding: 4px 0 0; color: var(--muted); }
     .board small { color: var(--muted); white-space: nowrap; }
@@ -541,8 +545,10 @@
           <div class="field"><label for="le-title">Title</label><input id="le-title" type="text" autocomplete="off" maxlength="200"></div>
           <div class="field" id="le-subject-wrap"><label for="le-subject">Email subject (for emails)</label><input id="le-subject" type="text" autocomplete="off" maxlength="300"></div>
           <div class="field" id="le-text-wrap"><span class="label" id="le-text-l">Script</span>
+            <div class="toolbar" role="toolbar" aria-label="Formatting" data-for="le-text">
+              <button type="button" class="tb" data-cmd="bold" aria-label="Bold"><b>B</b></button><button type="button" class="tb" data-cmd="italic" aria-label="Italic"><i>I</i></button><button type="button" class="tb" data-cmd="underline" aria-label="Underline"><u>U</u></button><button type="button" class="tb" data-cmd="insertUnorderedList" aria-label="Bulleted list">&bull;</button><button type="button" class="tb" data-cmd="insertOrderedList" aria-label="Numbered list">1.</button><button type="button" class="tb" data-cmd="link" aria-label="Add a link">Link</button></div>
             <div class="editor rich" id="le-text" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="le-text-l"></div>
-            <p class="note">Bold, italic and underline: Ctrl+B, Ctrl+I, Ctrl+U (⌘ on a Mac). Other formatting is removed when you save.</p></div>
+            <p class="note">Use the buttons, or Ctrl+B, Ctrl+I, Ctrl+U (⌘ on a Mac). Other formatting is removed when you save.</p></div>
           <div class="field" id="le-url-wrap"><label for="le-url">Link (starts with https://)</label><input id="le-url" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="500"></div>
           <fieldset class="chips" id="le-cat"><legend>Category</legend></fieldset>
           <fieldset class="chips" id="le-aud"><legend>Who can see it</legend></fieldset>
@@ -552,10 +558,29 @@
         </form>
       </section>
 
+      <!-- My version of a Guide script: only the signed-in person sees it; the club's version stays as it is -->
+      <section class="card" id="view-myscript" aria-labelledby="h-myscript" hidden>
+        <h2 id="h-myscript" tabindex="-1">Make it your own</h2>
+        <p class="note">Only you see your version. The club’s version stays as it is.</p>
+        <p class="note warn" id="my-outdated" hidden>The club changed this script after you saved your version. Compare it with the club’s version below.</p>
+        <form id="form-myscript" novalidate class="stack">
+          <div class="field"><span class="label" id="my-text-l">Your version</span>
+            <div class="toolbar" role="toolbar" aria-label="Formatting" data-for="my-text">
+              <button type="button" class="tb" data-cmd="bold" aria-label="Bold"><b>B</b></button><button type="button" class="tb" data-cmd="italic" aria-label="Italic"><i>I</i></button><button type="button" class="tb" data-cmd="underline" aria-label="Underline"><u>U</u></button><button type="button" class="tb" data-cmd="insertUnorderedList" aria-label="Bulleted list">&bull;</button><button type="button" class="tb" data-cmd="insertOrderedList" aria-label="Numbered list">1.</button><button type="button" class="tb" data-cmd="link" aria-label="Add a link">Link</button></div>
+            <div class="editor rich" id="my-text" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="my-text-l"></div></div>
+          <details id="my-club-wrap"><summary>The club’s version</summary><div id="my-club"></div></details>
+          <p class="msg" id="msg-myscript" role="status" aria-live="polite"></p>
+          <button type="button" class="btn btn-secondary" id="my-reset" hidden>Use the club’s version again</button>
+          <button type="button" class="btn btn-secondary" id="my-reset-confirm" hidden>Yes, delete my version</button>
+          <div class="wiz-nav"><button type="button" class="btn btn-secondary" id="myscript-back">Back</button><button type="submit" class="btn btn-primary">Save my version</button></div>
+        </form>
+      </section>
+
       <!-- Members' Guide: club scripts, email templates, prayer, social media policy, videos, and resources -->
       <section class="card" id="view-guide" aria-labelledby="h-guide" hidden>
         <h2 id="h-guide" tabindex="-1">Scripts, emails &amp; help</h2>
         <p class="note">Copy a script, make it your own, and send it from your phone or email.</p>
+        <p class="msg" id="msg-guide" role="status" aria-live="polite"></p>
         <div class="stack" id="guide-body"></div>
         <button type="button" class="btn btn-secondary" id="guide-back">Back</button>
       </section>
@@ -580,8 +605,8 @@
     var STATS_KEY = 'macc.stats';
     var draft = null; // the invite being logged; kept while moving between steps
     var lastLog = null; // method, date and credit kept for "Log another" after a save
-    var VIEWS = ['public', 'email', 'code', 'picker', 'welcome', 'log1', 'log2', 'log3', 'log4', 'logdone', 'person', 'guide', 'roster', 'rperson', 'orgs', 'orgadd', 'org', 'board', 'settings', 'sedit', 'library', 'ledit'];
-    var state = { email: '', me: null, actors: [], seq: 0, guide: null, roster: null, rperson: null, orgs: null, org: null, board: null, settings: null, sedit: null, library: null, ledit: null };
+    var VIEWS = ['public', 'email', 'code', 'picker', 'welcome', 'log1', 'log2', 'log3', 'log4', 'logdone', 'person', 'guide', 'roster', 'rperson', 'orgs', 'orgadd', 'org', 'board', 'settings', 'sedit', 'library', 'ledit', 'myscript'];
+    var state = { email: '', me: null, actors: [], seq: 0, guide: null, roster: null, rperson: null, orgs: null, org: null, board: null, settings: null, sedit: null, library: null, ledit: null, mine: null, myscript: null };
     var pending = {}; // screen name -> number of the call that disabled its buttons
 
     // Browser storage can be blocked. A copy in memory keeps this tab working; storage only adds "remember me".
@@ -639,7 +664,9 @@
       else if (view === 'welcome') showWelcome(false);
       else if (/^log[1-4]$/.test(view)) showStep(Number(view.slice(3)), false);
       else if (view === 'person') { if (hubIsCurrent() && state.person) showPerson(state.person, false); else showWelcome(false); }
-      else if (view === 'guide') { if (state.me && state.guide) show('guide', false); else if (state.me) showWelcome(false); else show('public', false); }
+      else if (view === 'guide' || view === 'myscript') { // the edit form reopens as the Guide (it may be stale)
+        if (state.me && state.guide) { renderGuide(state.guide); show('guide', false); } else if (state.me) showWelcome(false); else show('public', false);
+      }
       // The roster is for admins with it loaded; a person form is never reopened from history (it may be stale).
       // Organizations need a signed-in member and the loaded list; add and detail forms reopen as the list.
       else if (view === 'board') { if (state.me && state.board) show('board', false); else if (state.me) showWelcome(false); else show('public', false); }
@@ -765,6 +792,12 @@
       state.sedit = null;
       state.library = null;
       state.ledit = null;
+      state.mine = null;
+      state.myscript = null;
+      ['my-text', 'my-club'].forEach(function (id) { var el = $(id); while (el.firstChild) el.removeChild(el.firstChild); });
+      ['msg-myscript', 'msg-guide'].forEach(function (id) { say(id, ''); });
+      $('h-myscript').textContent = 'Make it your own';
+      ['my-outdated', 'my-reset', 'my-reset-confirm'].forEach(function (id) { $(id).hidden = true; });
       ['lib-scripts', 'lib-links', 'le-text'].forEach(function (id) { var el = $(id); while (el.firstChild) el.removeChild(el.firstChild); });
       ['le-kind', 'le-cat', 'le-aud', 'le-active'].forEach(function (id) {
         var box = $(id);
@@ -1316,13 +1349,20 @@
           d.className = 'guide-item';
           d.appendChild(text('summary', x.title));
           if (x.subject) d.appendChild(text('p', 'Subject: ' + x.subject, 'subject'));
-          var box = richText(x.html);
+          // Your own version, if you saved one, is what shows and copies; the club's version is a tap away.
+          var mine = state.mine && Object.prototype.hasOwnProperty.call(state.mine, x.id) ? state.mine[x.id] : null;
+          if (mine) d.appendChild(text('p', mine.outdated ? 'Your version \u00b7 the club changed its version since you saved this' : 'Your version', 'note' + (mine.outdated ? ' warn' : '')));
+          var box = richText(mine ? mine.html : x.html);
           d.appendChild(box);
           var row = document.createElement('div');
           row.className = 'copy-row';
           var help = copyHelp();
           if (x.subject) row.appendChild(copyButton('Copy subject', x.subject, help, true));
           row.appendChild(copyButton(x.subject ? 'Copy email' : 'Copy text', plainText(box), help, false));
+          var own = text('button', mine ? 'Edit my version' : 'Make it my own', 'btn btn-secondary');
+          own.type = 'button';
+          own.addEventListener('click', function () { showMyScript(x.id, true); });
+          row.appendChild(own);
           d.appendChild(row);
           d.appendChild(help);
           body.appendChild(d);
@@ -1358,11 +1398,55 @@
         if (authFailed(r)) return;
         if (!r.ok || !r.guide) { say('msg-welcome', r.message || 'The guide didn\u2019t load. Please try again.', 'error'); return; }
         state.guide = r.guide;
+        state.mine = r.mine || {};
         renderGuide(r.guide);
+        say('msg-guide', '');
         show('guide', push);
       });
     }
     $('go-guide').addEventListener('click', function () { showGuide(true); });
+
+    // ---- My version of a script (myScriptSave; only the signed-in person's own rows, checked on the server). ----
+    function showMyScript(id, push) {
+      var x = (state.guide && state.guide.scripts || []).filter(function (s) { return s.id === id; })[0];
+      if (!x) return;
+      var mine = state.mine && Object.prototype.hasOwnProperty.call(state.mine, id) ? state.mine[id] : null;
+      state.myscript = id;
+      $('h-myscript').textContent = x.title;
+      fillEditor($('my-text'), mine ? mine.html : x.html);
+      var club = $('my-club');
+      while (club.firstChild) club.removeChild(club.firstChild);
+      club.appendChild(richText(x.html));
+      $('my-club-wrap').open = Boolean(mine && mine.outdated);
+      $('my-outdated').hidden = !(mine && mine.outdated);
+      $('my-reset').hidden = !mine;
+      $('my-reset-confirm').hidden = true;
+      say('msg-myscript', '');
+      say('msg-guide', '');
+      show('myscript', push);
+    }
+
+    function saveMyScript(html, done) {
+      say('msg-myscript', '');
+      call('myscript', 'myScriptSave', [store.get(TOKEN_KEY), state.myscript, html], function (r) {
+        if (authFailed(r)) return;
+        if (!r.ok || !r.guide) { say('msg-myscript', r.message || 'That didn\u2019t save. Please try again.', 'error'); return; }
+        state.guide = r.guide;
+        state.mine = r.mine || {};
+        renderGuide(r.guide);
+        show('guide', true);
+        say('msg-guide', done, 'ok');
+      });
+    }
+
+    $('form-myscript').addEventListener('submit', function (e) {
+      e.preventDefault();
+      if (state.myscript) saveMyScript(editorHtml($('my-text')), 'Saved your version.');
+    });
+    // Going back to the club's version deletes your words, so it takes a second tap.
+    $('my-reset').addEventListener('click', function () { $('my-reset').hidden = true; $('my-reset-confirm').hidden = false; $('my-reset-confirm').focus(); });
+    $('my-reset-confirm').addEventListener('click', function () { if (state.myscript) saveMyScript(null, 'You\u2019re using the club\u2019s version again.'); });
+    $('myscript-back').addEventListener('click', function () { cancelCalls(); renderGuide(state.guide); show('guide', true); });
     $('guide-back').addEventListener('click', function () { showWelcome(true); });
 
     // ---- Roster admin (rosterData, rosterSave; admins only, checked on the server; rules in src/shared/roster.js). ----
@@ -1763,11 +1847,39 @@
 
     // Ctrl/Cmd+B, I and U in the box, handled here so they work the same in every browser (Firefox would otherwise open
     // its bookmarks or page info).
-    $('le-text').addEventListener('keydown', function (e) {
-      var cmd = { b: 'bold', i: 'italic', u: 'underline' }[String(e.key || '').toLowerCase()];
-      if (!cmd || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
-      e.preventDefault();
-      document.execCommand(cmd);
+    Array.prototype.forEach.call(document.querySelectorAll('.editor'), function (box) {
+      box.addEventListener('keydown', function (e) {
+        var cmd = { b: 'bold', i: 'italic', u: 'underline' }[String(e.key || '').toLowerCase()];
+        if (!cmd || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
+        e.preventDefault();
+        document.execCommand(cmd);
+      });
+    });
+
+    // Formatting buttons above an editor box. mousedown is cancelled so the selection in the box isn't lost. A link
+    // must start with https:// (the server removes anything else too).
+    Array.prototype.forEach.call(document.querySelectorAll('.toolbar'), function (bar) {
+      var box = $(bar.getAttribute('data-for'));
+      var msgId = box.id === 'my-text' ? 'msg-myscript' : 'msg-ledit';
+      Array.prototype.forEach.call(bar.querySelectorAll('.tb'), function (b) {
+        b.addEventListener('mousedown', function (e) { e.preventDefault(); });
+        b.addEventListener('click', function () {
+          var cmd = b.getAttribute('data-cmd');
+          box.focus();
+          if (cmd !== 'link') { document.execCommand(cmd); return; }
+          var sel = window.getSelection();
+          if (!sel || sel.isCollapsed || !box.contains(sel.anchorNode)) { say(msgId, 'Select the words to link first.', 'error'); return; }
+          var range = sel.getRangeAt(0);
+          var url = String(window.prompt('Link (starts with https://)', 'https://') || '').trim();
+          if (!url || url === 'https://') return;
+          if (!/^https:\/\/[^\s"'<>]+$/i.test(url)) { say(msgId, 'Links must be secure (start with https).', 'error'); return; }
+          box.focus();
+          sel.removeAllRanges();
+          sel.addRange(range);
+          document.execCommand('createLink', false, url);
+          say(msgId, '');
+        });
+      });
     });
 
     function libRow(list, table, i, main, sub, onEdit) {

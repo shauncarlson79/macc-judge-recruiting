@@ -1027,6 +1027,85 @@ async function signIn(page, email) {
   check(errors.length === 0, `library: errors ${JSON.stringify(errors)}`);
   await page.close();
 }
+{
+  // My version of a script and the formatting toolbar (PR 2D-3): make it your own with the toolbar, see it in the Guide,
+  // the club changes the original (flagged), a link added with the toolbar, go back to the club's version, sign-out wipe.
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('dialog', (d) => d.accept('https://ncfca.org/judge'));
+  const signInAs = async (email, nth) => {
+    await signIn(page, email);
+    await page.waitForSelector('#view-picker:not([hidden])');
+    await page.click('.person >> nth=' + nth);
+    await page.waitForSelector('#view-welcome:not([hidden])');
+  };
+  const firstScript = '#guide-body details.guide-item >> nth=0';
+  await page.goto(base);
+  await signInAs('parent@example.com', 0);
+  await page.click('#go-guide');
+  await page.waitForSelector('#view-guide:not([hidden])');
+  await page.click(firstScript + ' >> summary');
+  await page.click(firstScript + ' >> button:has-text("Make it my own")');
+  await page.waitForSelector('#view-myscript:not([hidden])');
+  check(await page.isHidden('#my-reset') && await page.isHidden('#my-outdated'), 'my copy: reset or outdated shown before saving one');
+  await audit(page, 'my copy');
+  await page.click('#my-text');
+  await page.keyboard.press('Control+a');
+  await page.keyboard.type('Hi, this is Pat. ');
+  await page.click('#view-myscript .tb[data-cmd="bold"]');
+  await page.keyboard.type('Please judge!');
+  await page.keyboard.press('Shift+Home');
+  await page.click('#view-myscript .tb[data-cmd="link"]'); // the dialog answers with the NCFCA judge page
+  await page.click('#form-myscript button[type=submit]');
+  await page.waitForSelector('#view-guide:not([hidden])');
+  check(/Saved your version/.test(await page.textContent('#msg-guide')), 'my copy: no saved message');
+  const item = page.locator(firstScript);
+  check(/Your version/.test(await item.textContent()) && /Hi, this is Pat/.test(await item.textContent()), 'my copy: Guide does not show my version');
+  check(await item.locator('.rich b').count() > 0 && await item.locator('.rich a[href="https://ncfca.org/judge"]').count() === 1, 'my copy: toolbar bold or link lost');
+  check(/Edit my version/.test(await item.textContent()), 'my copy: no Edit my version button');
+  // The club changes the original: my version is kept and flagged.
+  await page.click('#guide-back');
+  await page.click('#sign-out');
+  await signInAs('admin@example.com', 0);
+  await page.click('#go-library');
+  await page.waitForSelector('#view-library:not([hidden])');
+  await page.click('#lib-scripts li:nth-child(1) .prow');
+  await page.waitForSelector('#view-ledit:not([hidden])');
+  await page.click('#le-text');
+  await page.keyboard.press('Control+End');
+  await page.keyboard.type(' Updated by the club.');
+  await page.click('#form-ledit button[type=submit]');
+  await page.waitForSelector('#view-library:not([hidden])');
+  await page.click('#library-back');
+  await page.click('#sign-out');
+  await signInAs('parent@example.com', 0);
+  await page.click('#go-guide');
+  await page.waitForSelector('#view-guide:not([hidden])');
+  check(/club changed its version/.test(await page.locator(firstScript).textContent()) && /Hi, this is Pat/.test(await page.locator(firstScript).textContent()),
+    'my copy: not flagged (or replaced) after the club changed the original');
+  // Go back to the club's version (two taps).
+  await page.click(firstScript + ' >> summary');
+  await page.click(firstScript + ' >> button:has-text("Edit my version")');
+  await page.waitForSelector('#view-myscript:not([hidden])');
+  check(await page.isVisible('#my-outdated') && await page.locator('#my-club-wrap[open]').count() === 1, 'my copy: outdated note or club version not shown');
+  await page.click('#my-reset');
+  check(await page.isVisible('#my-reset-confirm'), 'my copy: reset did not ask to confirm');
+  await page.click('#my-reset-confirm');
+  await page.waitForSelector('#view-guide:not([hidden])');
+  check(!/Your version|Hi, this is Pat/.test(await page.locator(firstScript).textContent()) && /Updated by the club/.test(await page.locator(firstScript).textContent()),
+    'my copy: club version not back after reset');
+  await page.click('#guide-back');
+  await page.click('#sign-out');
+  check((await page.textContent('#my-text')) === '' && (await page.textContent('#guide-body')) === '', 'sign-out left my copy or the Guide in the page');
+  for (let i = 0; i < 3; i++) {
+    await page.goBack();
+    await page.waitForTimeout(300);
+    check(await page.locator('#view-myscript').isHidden(), 'my copy: Back after sign-out reopened my version');
+  }
+  check(errors.length === 0, `my copy: errors ${JSON.stringify(errors)}`);
+  await page.close();
+}
 await browser.close();
 
 if (problems.length) {
