@@ -1070,13 +1070,15 @@ async function signIn(page, email) {
   await audit(page, 'my copy link box');
   await page.fill('#my-text-link', 'http://ncfca.org/judge');
   await page.click('#view-myscript .linkrow button:has-text("Add link")');
-  check(/secure/.test(await page.textContent('#msg-myscript')), 'my copy: an http link was accepted');
+  check(/secure/.test(await page.textContent('#my-text-tbmsg')), 'my copy: an http link was accepted (or the message is not under the toolbar)');
+  const box = await page.locator('#my-text-tbmsg').boundingBox(), editor = await page.locator('#my-text').boundingBox();
+  check(box && editor && box.y < editor.y, 'my copy: the link message is not above the editor');
   await page.fill('#my-text-link', 'https://ncfca.org/?q' + '&'.repeat(200)); // fits the box, but each & is saved as &amp;
   await page.click('#view-myscript .linkrow button:has-text("Add link")');
-  check(/too long/.test(await page.textContent('#msg-myscript')), 'my copy: an over-long link was accepted');
+  check(/too long/.test(await page.textContent('#my-text-tbmsg')), 'my copy: an over-long link was accepted');
   await page.fill('#my-text-link', 'https://ncfca.org/judge');
   await page.click('#view-myscript .linkrow button:has-text("Add link")');
-  check(await page.isHidden('#my-text-link'), 'my copy: link box still open after adding');
+  check(await page.isHidden('#my-text-link') && (await page.textContent('#my-text-tbmsg')) === '', 'my copy: link box still open (or a message left) after adding');
   await page.click('#form-myscript button[type=submit]');
   await page.waitForSelector('#view-guide:not([hidden])');
   check(/Saved your version/.test(await page.textContent('#msg-guide')), 'my copy: no saved message');
@@ -1123,7 +1125,7 @@ async function signIn(page, email) {
   await page.waitForSelector('#view-myscript:not([hidden])');
   check(await page.isHidden('#my-text-link') && (await page.inputValue('#my-text-link')) === '', 'my copy: the link box followed to another script');
   await page.click('#view-myscript .tb[data-cmd="link"]');
-  check(/Select the words/.test(await page.textContent('#msg-myscript')) && await page.isHidden('#my-text-link'), 'my copy: Link used a selection from another script');
+  check(/Select the words/.test(await page.textContent('#my-text-tbmsg')) && await page.isHidden('#my-text-link'), 'my copy: Link used a selection from another script');
   await page.click('#myscript-back');
   await page.waitForSelector('#view-guide:not([hidden])');
   // Go back to the club's version (two taps).

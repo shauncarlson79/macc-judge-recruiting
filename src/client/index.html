@@ -803,6 +803,7 @@
       $('h-myscript').textContent = 'Make it your own';
       ['my-outdated', 'my-reset', 'my-reset-box'].forEach(function (id) { $(id).hidden = true; });
       Array.prototype.forEach.call(document.querySelectorAll('.linkrow'), function (row) { row.hidden = true; row.querySelector('input').value = ''; });
+      Object.keys(editorResets).forEach(function (id) { editorResets[id](); });
       editorRanges = {};
       ['lib-scripts', 'lib-links', 'le-text'].forEach(function (id) { var el = $(id); while (el.firstChild) el.removeChild(el.firstChild); });
       ['le-kind', 'le-cat', 'le-aud', 'le-active'].forEach(function (id) {
@@ -1895,7 +1896,13 @@
     }
     Array.prototype.forEach.call(document.querySelectorAll('.toolbar'), function (bar) {
       var box = $(bar.getAttribute('data-for'));
-      var msgId = box.id === 'my-text' ? 'msg-myscript' : 'msg-ledit';
+      // Toolbar and link messages show right under the toolbar, where they stay in view above a phone's keyboard.
+      var note = text('p', '', 'msg');
+      note.id = box.id + '-tbmsg';
+      note.setAttribute('role', 'status');
+      note.setAttribute('aria-live', 'polite');
+      bar.parentNode.insertBefore(note, bar.nextSibling);
+      var msgId = note.id;
       var row = document.createElement('div');
       row.className = 'linkrow stack';
       row.hidden = true;
@@ -1918,10 +1925,10 @@
       row.appendChild(label);
       row.appendChild(input);
       row.appendChild(nav);
-      bar.parentNode.insertBefore(row, bar.nextSibling);
+      bar.parentNode.insertBefore(row, note.nextSibling);
       var linkRange = null;
-      editorResets[box.id] = function () { delete editorRanges[box.id]; linkRange = null; row.hidden = true; input.value = ''; };
-      cancel.addEventListener('click', function () { row.hidden = true; input.value = ''; restoreRange(box); });
+      editorResets[box.id] = function () { delete editorRanges[box.id]; linkRange = null; row.hidden = true; input.value = ''; say(msgId, ''); };
+      cancel.addEventListener('click', function () { row.hidden = true; input.value = ''; say(msgId, ''); restoreRange(box); });
       addBtn.addEventListener('click', function () {
         var url = input.value.trim();
         if (!/^https:\/\/[^\s"'<>]+$/i.test(url)) { say(msgId, 'Links must be secure (start with https).', 'error'); input.focus(); return; }
