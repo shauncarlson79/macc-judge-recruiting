@@ -1314,6 +1314,131 @@ for (const theme of ['light', 'dark']) {
   check(errors.length === 0, `print: errors ${JSON.stringify(errors)}`);
   await page.close();
 }
+for (const theme of ['light', 'dark']) {
+  // Big screen (Phase 2E-3), member view: club leaderboard from Club progress, asks and slots as separate numbers, rank
+  // by slots or asks, no admin controls, the phone layout, and Close and Back return to Club progress.
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, colorScheme: theme });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(base);
+  await signIn(page, 'parent@example.com');
+  await page.waitForSelector('#view-picker:not([hidden])');
+  await page.click('.person >> nth=1');
+  await page.waitForSelector('#view-welcome:not([hidden])');
+  await page.click('#go-board');
+  await page.waitForSelector('#view-board:not([hidden])');
+  await page.click('#go-big');
+  await page.waitForSelector('#view-big:not([hidden])');
+  check(/bringing in judges/.test(await page.textContent('#h-big')) && await page.isVisible('#big-club'), 'big: member did not get the club leaderboard');
+  check(await page.isHidden('#big-show'), 'big: a member sees the admin controls');
+  check(await page.evaluate(() => document.activeElement && document.activeElement.id === 'h-big'), 'big: focus did not start on the title');
+  await page.keyboard.press('Tab');
+  check(await page.evaluate(() => Boolean(document.activeElement && document.activeElement.closest('#big-controls'))), 'big: Tab from the title does not reach the controls');
+  const tiles = await page.textContent('#big-club-tiles');
+  check(/slots filled in all/.test(tiles) && /club asks so far/.test(tiles) && /slots from judges we asked/.test(tiles) && /days to go/.test(tiles), `big: tiles missing ${tiles}`);
+  check(/Ranked by slots filled/.test(await page.textContent('#big-stamp')), 'big: not ranked by slots');
+  check(await page.locator('#big-club .lb li.empty').count() === 0, 'big: an empty "No one yet" table shows next to real rows');
+  const first = await page.locator('#big-club-students .lb li >> nth=0').textContent();
+  check(/^1RobinS\.39$/.test(first.replace(/\s+/g, '')), `big: wrong top student by slots ${first}`);
+  check(await page.locator('#big-club .lb li').evaluateAll((li) => li.every((x) => x.children.length !== 4 || x.children[2].textContent !== '0')), 'big: a student with no asks was named');
+  await page.click('#big-rank label:has-text("Asks")');
+  check(/Ranked by asks/.test(await page.textContent('#big-stamp')), 'big: Asks did not re-rank');
+  await audit(page, `big member ${theme}`);
+  await page.screenshot({ path: join(out, `big-member-390-${theme}.png`), fullPage: true });
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.waitForTimeout(200);
+  const fits = await page.evaluate(() => { const b = document.getElementById('view-big'); return b.scrollHeight <= b.clientHeight + 1 && document.documentElement.scrollWidth <= 1920; });
+  check(fits, `big: the member screen does not fit a 1920x1080 TV (${theme})`);
+  await page.screenshot({ path: join(out, `big-member-tv-${theme}.png`) });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.click('#big-close');
+  await page.waitForSelector('#view-board:not([hidden])');
+  await page.goBack();
+  await page.waitForTimeout(300);
+  check(await page.isVisible('#view-board') && await page.isHidden('#view-big'), 'big: Back reopened the big screen instead of Club progress');
+  check(errors.length === 0, `big member: errors ${JSON.stringify(errors)}`);
+  await page.close();
+}
+{
+  // Before any NCFCA import: slots show "–", the ranking is by asks, and the Slots/Asks switch is hidden.
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  await page.goto(base);
+  await page.evaluate(() => { window.previewNoImport = true; });
+  await signIn(page, 'parent@example.com');
+  await page.waitForSelector('#view-picker:not([hidden])');
+  await page.click('.person >> nth=1');
+  await page.waitForSelector('#view-welcome:not([hidden])');
+  await page.click('#go-board');
+  await page.waitForSelector('#view-board:not([hidden])');
+  await page.click('#go-big');
+  await page.waitForSelector('#view-big:not([hidden])');
+  check(/first NCFCA sign-up import/.test(await page.textContent('#big-stamp')) && await page.isHidden('#big-rank'), 'big: no-import note or hidden switch missing');
+  check(await page.locator('#big-club .lb .s').evaluateAll((s) => s.length > 0 && s.every((x) => x.textContent === '–')), 'big: slots shown before any import');
+  check(/–\s*slots from judges we asked/.test(await page.textContent('#big-club-tiles')), 'big: slots tile not "–" before any import');
+  await page.close();
+}
+{
+  // Admin view: Progress, the full competition leaderboard (more than 10, top 3 gold), Take turns every 30 seconds, a
+  // refresh every 5 minutes, the controls fade, and sign-out wipes it. Timers run on Playwright's clock.
+  const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.clock.install();
+  await page.goto(base);
+  await page.evaluate(() => { window.previewBigClub = true; window.previewDelay = 10; });
+  const tick = async (ms = 50) => { await page.clock.runFor(ms); await page.waitForTimeout(20); };
+  await page.click('#go-signin');
+  await page.fill('#email', 'admin@example.com');
+  await page.click('#form-email button[type=submit]');
+  await tick();
+  await page.fill('#code', '123456');
+  await page.click('#form-code button[type=submit]');
+  await tick();
+  if (await page.isVisible('#view-picker')) { await page.click('.person >> nth=0'); await tick(); }
+  await page.click('#go-board');
+  await tick();
+  await page.click('#go-big');
+  await tick();
+  check(await page.isVisible('#view-big') && /Judge slots filled/.test(await page.textContent('#h-big')), 'big admin: did not open on Progress');
+  check(/of 356 slots/.test(await page.textContent('#big-slots-of')) && await page.locator('#big-chart svg').count() === 1, 'big admin: progress numbers or chart missing');
+  check(await page.locator('#big-ms li').count() >= 1, 'big admin: milestones missing');
+  check(await page.locator('#big-chart .c-dot').count() === 1, 'big admin: no dot at the latest count');
+  await page.screenshot({ path: join(out, 'big-admin-progress.png') });
+  await page.click('#big-show label:has-text("Leaderboard")');
+  const rows = await page.locator('#big-lb .lb li').count();
+  check(rows > 10, `big admin: leaderboard is not the full list (${rows})`);
+  check(await page.locator('#big-lb .lb li.gold').evaluateAll((g) => g.length === 2 && g.every((x) => Number(x.children[0].textContent) <= 3 && x.children[3].textContent !== '0')), 'big admin: top places not highlighted (or a tie at 0 was)');
+  await page.screenshot({ path: join(out, 'big-admin-board.png') });
+  await page.click('#big-show label:has-text("Take turns")');
+  check(/Judge slots filled/.test(await page.textContent('#h-big')), 'big admin: Take turns did not start on Progress');
+  await tick(30000);
+  check(/Leaderboard/.test(await page.textContent('#h-big')), 'big admin: did not switch after 30 seconds');
+  await tick(30000);
+  check(/Judge slots filled/.test(await page.textContent('#h-big')), 'big admin: did not switch back');
+  check(await page.evaluate(() => document.getElementById('big-controls').classList.contains('faded')), 'big admin: controls did not fade');
+  await page.waitForTimeout(800); // the fade itself runs on real time
+  check(await page.evaluate(() => getComputedStyle(document.getElementById('big-controls')).opacity) === '0', 'big admin: controls stay visible after a click on them');
+  await page.mouse.move(400, 400);
+  check(!(await page.evaluate(() => document.getElementById('big-controls').classList.contains('faded'))), 'big admin: controls did not come back');
+  const before = await page.textContent('#big-stamp');
+  await tick(5 * 60000);
+  await tick(100);
+  check((await page.textContent('#big-stamp')) !== before, 'big admin: did not refresh after 5 minutes');
+  check(await page.evaluate(() => getComputedStyle(document.getElementById('big-controls')).pointerEvents) === 'none', 'big admin: faded controls can still be pressed');
+  await page.mouse.move(1500, 600); // the first move or tap wakes the faded controls
+  await page.click('#big-close');
+  await tick();
+  check(await page.isVisible('#view-board'), 'big admin: Close did not return to Club progress');
+  await tick(5 * 60000);
+  check(await page.isHidden('#view-big'), 'big admin: a refresh after leaving reopened the big screen');
+  await page.click('#board-back');
+  await tick();
+  await page.click('#sign-out');
+  await tick();
+  check((await page.textContent('#big-lb')) === '' && (await page.textContent('#big-club-students')) === '', 'sign-out left the big screen in the page');
+  check(errors.length === 0, `big admin: errors ${JSON.stringify(errors)}`);
+  await page.close();
+}
 await browser.close();
 
 if (problems.length) {

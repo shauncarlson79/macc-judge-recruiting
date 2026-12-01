@@ -221,7 +221,7 @@ const FAKE_SERVER = `
     },
     signOut: function () { signedInAs = null; return { ok: true }; },
     // Club progress: the real rules from src/shared/board.js on made-up invites plus any logged in this preview.
-    clubBoard: function () {
+    clubBoard: function (token, opts) {
       if (!signedInAs) return { ok: false, signedIn: false };
       var seed = [['s1', 'st-asked', '2026-11-03'], ['s1', 'st-said-yes', '2026-11-10'], ['s9', 'st-asked', '2026-11-11'],
         ['s9', 'st-registered', '2026-11-18'], ['s9', 'st-asked', '2026-11-19'], ['s2', 'st-declined', '2026-11-24']].map(function (x, i) {
@@ -238,12 +238,16 @@ const FAKE_SERVER = `
           for (var n = 0; n < 5; n++) seed.push({ id: 'rv' + k + '-' + n, credited_to_id: 'rv' + k, status_id: 'st-asked', created_at: '2026-11-12', judge_type_id: '' });
         }
       }
+      // ui-check sets window.previewNoImport to see the big screen before any NCFCA sign-up import (no slots yet).
+      var registered = window.previewNoImport ? [] : [{ id: 'pj1', slots: '6' }, { id: 'pj2', slots: '4' }, { id: 'pj3', slots: '3' }];
+      var matches = [{ registered_judge_id: 'pj1', credited_to_id: 's9' }, { registered_judge_id: 'pj2', credited_to_id: 's1' },
+        { registered_judge_id: 'pj3', credited_to_id: 's9' }];
       var board = Board.build({ invites: invites.concat(seed), statuses: LOOKUPS.statuses, judgeTypes: LOOKUPS.judgeTypes, roster: roster,
-        families: fams, recruitingStart: CONFIG.recruiting_start, today: TODAY, timeZone: 'America/Chicago' });
+        families: fams, registered: registered, matches: matches, recruitingStart: CONFIG.recruiting_start, today: TODAY, timeZone: 'America/Chicago' });
       var me = signedInAs[0];
       var mine = me.role === 'admin' ? [] : signedInAs.map(function (p) { return p.id; });
       var fam = (rosterRows.filter(function (r) { return r.id === me.id; })[0] || {}).family_id || '';
-      var out = Board.forViewer(board, mine, fam);
+      var out = Board.forViewer(board, mine, fam, me.role === 'admin' && Boolean(opts && opts.full === true));
       out.ok = true;
       return out;
     },

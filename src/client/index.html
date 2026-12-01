@@ -175,6 +175,65 @@
     .practice-time { font: 700 44px/1 var(--body); font-variant-numeric: tabular-nums; margin: 0; }
     footer { color: var(--muted); font-size: 13px; text-align: center; padding-bottom: 24px; }
     @media (prefers-reduced-motion: no-preference) { .card { transition: opacity .15s; } }
+    /* Big screen: fills the window (a meeting TV); type scales with the window width. */
+    .big { position: fixed; inset: 0; z-index: 20; background: var(--bg); color: var(--fg); overflow-y: auto; display: flex; flex-direction: column; gap: 1em; padding: 1.6em 2.2em 2.4em; font-size: clamp(15px, 1.25vw + 4px, 44px); }
+    .big-top { display: flex; justify-content: space-between; align-items: flex-end; gap: 1em; flex-wrap: wrap; }
+    .big-top h2 { font-family: var(--display); font-size: 2.1em; line-height: 1.05; margin: 0; }
+    .big-eyebrow { margin: 0 0 .2em; font-size: .7em; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+    .big-stamp { margin: 0; font-size: .7em; color: var(--muted); }
+    .big-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(9em, 1fr)); gap: .7em; }
+    .big-tile { background: var(--soft); border-radius: .6em; padding: .6em .9em; }
+    .big-tile b { display: block; font-size: 2em; line-height: 1.1; font-variant-numeric: tabular-nums; }
+    .big-tile b small { font-size: .5em; color: var(--muted); }
+    .big-tile span { font-size: .8em; color: var(--muted); }
+    .big-cols { display: grid; grid-template-columns: 1.9fr 1fr; gap: 1.2em; min-height: 0; }
+    .big-two { display: grid; grid-template-columns: 1fr 1fr; gap: 1em; }
+    .big-panel { background: var(--soft); border-radius: .6em; padding: .8em 1em; display: flex; flex-direction: column; gap: .5em; min-width: 0; min-height: 0; }
+    .big-panel h3 { margin: 0; font-size: 1em; }
+    .lb { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .3em; }
+    .lb li, .lb-head { display: grid; grid-template-columns: 2.1em minmax(0, 1fr) 3.2em 3.4em; gap: .5em; align-items: center; }
+    .lb li { background: var(--surface); border-radius: .5em; padding: .3em .7em; }
+    .lb .p { font-weight: 700; }
+    .lb li.empty { display: block; font-size: .9em; }
+    .lb .n { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .lb .v { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .lb .s { color: var(--blue); }
+    .lb li.gold { background: var(--gold); color: var(--on-gold); }
+    .lb li.gold .s { color: var(--on-gold); }
+    .lb-head { padding: 0 .7em; font-size: .62em; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+    .lb-head span:nth-child(n+3) { text-align: right; }
+    .big-more { margin: .2em .7em 0; color: var(--muted); font-weight: 600; }
+    .big-hero { margin: 0; display: flex; align-items: baseline; gap: .4em; flex-wrap: wrap; }
+    .big-hero b { font-size: 4.4em; line-height: 1; font-variant-numeric: tabular-nums; }
+    .big-hero span { font-size: 1.2em; color: var(--muted); font-weight: 600; }
+    .big-meter { position: relative; height: .7em; border-radius: 999px; background: var(--soft); }
+    .big-meter i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 999px; background: var(--chart-actual); }
+    .big-meter em { position: absolute; top: -.3em; bottom: -.3em; width: 3px; background: var(--fg); }
+    .big-chart svg { width: 100%; height: auto; display: block; }
+    .big-chart .c-area { fill: var(--chart-actual); opacity: .25; }
+    .big-chart .c-line { fill: none; stroke: var(--chart-actual); stroke-width: 3; }
+    .big-chart .c-pace { fill: none; stroke: var(--chart-pace); stroke-width: 2; stroke-dasharray: 6 5; }
+    .big-chart .c-mdot { fill: var(--fg); }
+    .big-chart .c-dot { fill: var(--chart-actual); }
+    .big-ms { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .3em; font-size: .85em; }
+    .big-ms li { display: flex; justify-content: space-between; gap: .8em; }
+    .big-ms li.met { color: var(--muted); text-decoration: line-through; }
+    .big-scroll { overflow-y: auto; min-height: 0; align-items: start; }
+    #msg-big:empty { display: none; }
+    #big-board { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+    #big-board .big-two { flex: 1; min-height: 0; }
+    .big-bar { position: fixed; left: 0; right: 0; bottom: 0; height: .35em; background: var(--gold); }
+    .big-controls { position: fixed; top: 10px; right: 10px; z-index: 21; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; max-width: calc(100% - 20px); padding: 6px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 4px 18px rgba(0, 0, 0, .15); font-size: 15px; transition: opacity .6s; }
+    .big-controls .btn { width: auto; min-height: 44px; font-size: 15px; }
+    .big-controls .chips legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    /* Faded unless someone is moving through them with the keyboard; the first tap wakes them, never presses one. */
+    .big-controls.faded:not(:has(:focus-visible)) { opacity: 0; pointer-events: none; }
+    @media (max-width: 800px) {
+      .big { padding: 16px 16px 28px; }
+      .big-cols, .big-two { grid-template-columns: 1fr; }
+      .big-controls { position: static; max-width: none; justify-content: flex-start; box-shadow: none; }
+      .big-controls.faded:not(:has(:focus-visible)) { opacity: 1; pointer-events: auto; }
+    }
     .print-title { font-weight: 700; margin: 0 0 6px; }
     .print-item { border-top: 1px solid var(--line); padding-top: 12px; }
     .print-links { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; overflow-wrap: anywhere; }
@@ -424,7 +483,44 @@
         <section class="stack" aria-labelledby="h-board-weeks"><h3 id="h-board-weeks">Club asks each week</h3><div id="board-weeks"></div>
           <details id="board-weeks-more"><summary>Show the numbers</summary><dl class="summary" id="board-weeks-table"></dl></details></section>
         <section class="stack" aria-labelledby="h-board-funnel"><h3 id="h-board-funnel">Where invites stand</h3><div class="funnel" id="board-funnel"></div></section>
+        <button type="button" class="btn btn-secondary" id="go-big">Big screen</button>
         <button type="button" class="btn btn-secondary" id="board-back">Back</button>
+      </section>
+
+      <!-- Big screen for club meetings: names and counts only. Members see the club leaderboard; admins can also show
+           overall progress and the full competition leaderboard. Refreshes every 5 minutes while open. -->
+      <section class="big" id="view-big" aria-labelledby="h-big" hidden>
+        <div class="big-top">
+          <div><p class="big-eyebrow" id="big-eyebrow"></p><h2 id="h-big" tabindex="-1">Club progress</h2></div>
+          <p class="big-stamp" id="big-stamp" aria-live="polite"></p>
+        </div>
+        <!-- After the title, so Tab from the title reaches them; they float top-right on a big screen. -->
+        <div class="big-controls" id="big-controls">
+          <fieldset class="chips" id="big-show" hidden><legend>Show</legend></fieldset>
+          <fieldset class="chips" id="big-rank"><legend>Rank by</legend></fieldset>
+          <button type="button" class="btn btn-secondary" id="big-full">Full screen</button>
+          <button type="button" class="btn btn-secondary" id="big-close">Close</button>
+        </div>
+        <p class="msg" id="msg-big" role="status" aria-live="polite"></p>
+        <div class="stack" id="big-club" hidden>
+          <div class="big-tiles" id="big-club-tiles"></div>
+          <div class="big-cols">
+            <div class="big-panel"><h3>Top 10 students</h3><div class="big-two" id="big-club-students"></div></div>
+            <div class="big-panel"><h3>Top 5 families</h3><div id="big-club-families"></div></div>
+          </div>
+        </div>
+        <div class="stack" id="big-progress" hidden>
+          <p class="big-hero"><b id="big-slots"></b><span id="big-slots-of"></span></p>
+          <div class="big-meter" aria-hidden="true"><i id="big-meter-fill"></i><em id="big-meter-need"></em></div>
+          <div class="big-cols">
+            <div class="big-panel"><h3>Slots filled over time</h3><div class="big-chart" id="big-chart"></div></div>
+            <div class="big-panel"><div class="big-tiles" id="big-progress-tiles"></div><h3>Milestones</h3><ul class="big-ms" id="big-ms"></ul></div>
+          </div>
+        </div>
+        <div id="big-board" hidden>
+          <div class="big-two big-scroll" id="big-lb"></div>
+        </div>
+        <div class="big-bar" aria-hidden="true"></div>
       </section>
 
       <!-- Organization tracker: everyone sees who's contacting which place, so no place is asked twice -->
@@ -665,8 +761,8 @@
     var STATS_KEY = 'macc.stats';
     var draft = null; // the invite being logged; kept while moving between steps
     var lastLog = null; // method, date and credit kept for "Log another" after a save
-    var VIEWS = ['public', 'email', 'code', 'picker', 'welcome', 'log1', 'log2', 'log3', 'log4', 'logdone', 'person', 'guide', 'roster', 'rperson', 'orgs', 'orgadd', 'org', 'board', 'settings', 'sedit', 'library', 'ledit', 'myscript', 'practice', 'print'];
-    var state = { email: '', me: null, actors: [], seq: 0, guide: null, roster: null, rperson: null, orgs: null, org: null, board: null, settings: null, sedit: null, library: null, ledit: null, mine: null, myscript: null, practice: null, print: null };
+    var VIEWS = ['public', 'email', 'code', 'picker', 'welcome', 'log1', 'log2', 'log3', 'log4', 'logdone', 'person', 'guide', 'roster', 'rperson', 'orgs', 'orgadd', 'org', 'board', 'settings', 'sedit', 'library', 'ledit', 'myscript', 'practice', 'print', 'big'];
+    var state = { email: '', me: null, actors: [], seq: 0, guide: null, roster: null, rperson: null, orgs: null, org: null, board: null, settings: null, sedit: null, library: null, ledit: null, mine: null, myscript: null, practice: null, print: null, big: null };
     var pending = {}; // screen name -> number of the call that disabled its buttons
 
     // Browser storage can be blocked. A copy in memory keeps this tab working; storage only adds "remember me".
@@ -701,6 +797,7 @@
       if (heading) heading.focus();
       if (name === 'public' && lastStats) drawChart(lastStats); // it may have been drawn while hidden
       if (name !== 'practice') stopPracticeTimer(); // the timer only runs while you can see it
+      if (name !== 'big') stopBig(); // so do the big screen's refresh, turns, and scrolling
       if (!push) return;
       var replace = push === 'replace';
       if (hasHistoryApi()) google.script.history[replace ? 'replace' : 'push']({ view: name }, null, name);
@@ -730,7 +827,7 @@
       }
       // The roster is for admins with it loaded; a person form is never reopened from history (it may be stale).
       // Organizations need a signed-in member and the loaded list; add and detail forms reopen as the list.
-      else if (view === 'board') { if (state.me && state.board) show('board', false); else if (state.me) showWelcome(false); else show('public', false); }
+      else if (view === 'board' || view === 'big') { if (state.me && state.board) show('board', false); else if (state.me) showWelcome(false); else show('public', false); }
       else if (view === 'orgs' || view === 'orgadd' || view === 'org') {
         if (state.me && state.orgs) { renderOrgs(); show('orgs', false); }
         else if (state.me) showWelcome(false); else show('public', false);
@@ -830,6 +927,10 @@
       state.orgs = null;
       state.org = null;
       state.board = null;
+      state.big = null;
+      ['big-club-tiles', 'big-club-students', 'big-club-families', 'big-progress-tiles', 'big-chart', 'big-ms', 'big-lb'].forEach(function (id) { var el = $(id); while (el.firstChild) el.removeChild(el.firstChild); });
+      ['big-stamp', 'big-eyebrow', 'big-slots', 'big-slots-of'].forEach(function (id) { $(id).textContent = ''; });
+      say('msg-big', '');
       ['board-students', 'board-families', 'board-weeks', 'board-weeks-table', 'board-funnel'].forEach(function (id) { var el = $(id); while (el.firstChild) el.removeChild(el.firstChild); });
       say('msg-board', '');
       ['orgs-list', 'org-info', 'org-contacts', 'org-reassign', 'oa-student'].forEach(function (id) { var el = $(id); while (el.firstChild) el.removeChild(el.firstChild); });
@@ -2674,6 +2775,267 @@
     $('board-mode').addEventListener('change', function () { if (state.board) renderBoard(); });
     $('go-board').addEventListener('click', function () { showBoard(true); });
     $('board-back').addEventListener('click', function () { showWelcome(true); });
+
+    // ---- Big screen (clubBoard and publicStats; names and counts only). Members: the club leaderboard. Admins: overall
+    // progress and the full competition leaderboard, or both taking turns. Slots show "–" until the first NCFCA import.
+    var BIG_REFRESH = 5 * 60000, BIG_TURN = 30000, BIG_IDLE = 4000;
+    var bigTimers = { refresh: null, turn: null, idle: null, scroll: null };
+    var bigSeq = 0;
+
+    function stopBig() {
+      bigSeq++; // answers still on the way are dropped
+      Object.keys(bigTimers).forEach(function (k) { clearInterval(bigTimers[k]); clearTimeout(bigTimers[k]); bigTimers[k] = null; });
+      try { if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(function () {}); } catch (e) { /* not supported */ }
+    }
+
+    function bigAdmin() { return Boolean(state.me && state.me.role === 'admin'); }
+
+    function bigRank() { return state.big.board.slots_ready && chipValue('bigrank') !== 'asks' ? 'slots' : 'asks'; }
+
+    function slotText(b, n) { return b.slots_ready && typeof n === 'number' ? num(n) : '–'; }
+
+    function clearEl(id) { var el = $(id); while (el.firstChild) el.removeChild(el.firstChild); return el; }
+
+    function bigTile(box, value, label, small) {
+      var t = document.createElement('div');
+      t.className = 'big-tile';
+      var b = text('b', value);
+      if (small) b.appendChild(text('small', ' ' + small));
+      t.appendChild(b);
+      t.appendChild(text('span', label));
+      box.appendChild(t);
+    }
+
+    // One leaderboard column: asks and slots side by side (two separate measures). Students with no asks yet are never
+    // named on the screen; they're counted on one line instead.
+    function bigList(rows, b, nameLabel, goldTo) {
+      var wrap = document.createElement('div');
+      var head = document.createElement('div');
+      head.className = 'lb-head';
+      ['#', nameLabel, 'Asks', 'Slots'].forEach(function (s) { head.appendChild(text('span', s)); });
+      wrap.appendChild(head);
+      var ol = document.createElement('ol');
+      ol.className = 'lb';
+      rows.forEach(function (r) {
+        var li = document.createElement('li');
+        if (r.place <= goldTo && r.value > 0) li.className = 'gold'; // a tie at 0 isn't a top place
+        li.appendChild(text('span', String(r.place), 'p'));
+        li.appendChild(text('span', r.name, 'n'));
+        li.appendChild(text('span', num(r.asks || 0), 'v'));
+        li.appendChild(text('span', slotText(b, r.slots), 'v s'));
+        ol.appendChild(li);
+      });
+      if (!rows.length) ol.appendChild(text('li', 'No one yet.', 'empty'));
+      wrap.appendChild(ol);
+      return wrap;
+    }
+
+    // Active: any asks or any slots (a sign-up can be matched before the invite is logged).
+    function isActiveRow(r) { return (r.asks || 0) > 0 || (r.slots || 0) > 0; }
+
+    // The active rows to name, and how many students have no activity yet (club-wide, from the server).
+    function splitAsked(rows, b) {
+      var asked = rows.filter(isActiveRow);
+      return { asked: asked, waiting: typeof b.students_waiting === 'number' ? b.students_waiting : rows.length - asked.length };
+    }
+
+    // One column, or two side by side once there's more than one person to show; the "getting started" line goes last.
+    function bigColumns(box, rows, b, label, goldTo, waiting, panels) {
+      var half = rows.length > 1 ? Math.ceil(rows.length / 2) : rows.length;
+      var cols = [bigList(rows.slice(0, half), b, label, goldTo)];
+      if (rows.length > 1) cols.push(bigList(rows.slice(half), b, label, goldTo));
+      if (panels) cols.forEach(function (c) { c.className = 'big-panel'; });
+      moreLine(cols[cols.length - 1], waiting);
+      cols.forEach(function (c) { box.appendChild(c); });
+    }
+
+    function moreLine(box, n) {
+      if (n > 0) box.appendChild(text('p', '…and ' + num(n) + ' more getting started', 'big-more'));
+    }
+
+    function bigDays(s) {
+      if (!s) return ['–', 'days to go'];
+      if (s.phase === 'before') return [num(s.daysLeft), s.daysLeft === 1 ? 'day to go' : 'days to go'];
+      return [s.phase === 'during' ? 'Now' : 'Done', s.phase === 'during' ? 'the tournament is this week' : 'the tournament is over'];
+    }
+
+    function drawBigClub() {
+      var b = state.big.board, s = state.big.stats, by = 'by_' + bigRank();
+      var tiles = clearEl('big-club-tiles');
+      bigTile(tiles, s ? num(s.slots) : '–', 'slots filled in all', s ? 'of ' + num(s.need) : '');
+      bigTile(tiles, num(b.total_asks || 0), 'club asks so far');
+      bigTile(tiles, slotText(b, b.total_slots), 'slots from judges we asked');
+      var d = bigDays(s);
+      bigTile(tiles, d[0], d[1]);
+      var st = splitAsked(((b.students[by] || {}).top || []).slice(0, 10), b);
+      bigColumns(clearEl('big-club-students'), st.asked, b, 'Name', 1, st.waiting, false);
+      var fams = clearEl('big-club-families');
+      fams.appendChild(bigList(((b.families[by] || {}).top || []).filter(isActiveRow), b, 'Family', 1));
+    }
+
+    function drawBigProgress() {
+      var s = state.big.stats;
+      var chart = clearEl('big-chart'), ms = clearEl('big-ms'), tiles = clearEl('big-progress-tiles');
+      if (!s) { $('big-slots').textContent = '–'; $('big-slots-of').textContent = 'Progress is unavailable right now.'; return; }
+      var max = Math.max(s.target, s.need, s.slots);
+      $('big-slots').textContent = num(s.slots);
+      $('big-slots-of').textContent = 'of ' + num(s.need) + ' slots · ' + Math.floor(100 * s.slots / s.need) + '%';
+      $('big-meter-fill').style.width = (100 * s.slots / max) + '%';
+      $('big-meter-need').style.left = 'calc(' + (100 * s.need / max) + '% - 1px)';
+      var d = bigDays(s);
+      bigTile(tiles, d[0], d[1]);
+      if (!s.updated || s.pace === null) bigTile(tiles, '–', 'pace starts with the first count');
+      else { var diff = s.slots - s.pace; bigTile(tiles, (diff >= 0 ? '+' : '−') + num(Math.abs(diff)), diff >= 0 ? 'ahead of pace' : 'behind pace'); }
+      var c = s.chart, total = dayIndex(c.start, c.end);
+      if (total > 0) {
+        var W = 600, H = 240, peak = Math.max(s.target, s.need, s.slots, c.points.reduce(function (m, p) { return Math.max(m, p.slots); }, 0)) * 1.05;
+        var x = function (dt) { return W * dayIndex(c.start, dt) / total; };
+        var y = function (v) { return H - H * v / peak; };
+        var root = svg('svg', { viewBox: '0 0 ' + W + ' ' + H, role: 'img', 'aria-label': 'Slots filled over time: ' + num(s.slots) + ' of ' + num(s.need) + ', with the pace line.' }, chart);
+        svg('polyline', { points: c.pace.map(function (p) { return x(p.date) + ',' + y(p.slots); }).join(' '), 'class': 'c-pace' }, root);
+        if (c.points.length) {
+          var line = c.points.map(function (p) { return x(p.date) + ',' + y(p.slots); });
+          var first = c.points[0].date, last = c.points[c.points.length - 1].date;
+          svg('path', { d: 'M' + x(first) + ',' + H + ' L' + line.join(' L') + ' L' + x(last) + ',' + H + ' Z', 'class': 'c-area' }, root);
+          svg('polyline', { points: line.join(' '), 'class': 'c-line' }, root);
+          var latest = c.points[c.points.length - 1]; // also the only mark when there's just one count so far
+          svg('circle', { cx: x(latest.date), cy: y(latest.slots), r: 6, 'class': 'c-dot' }, root);
+        }
+        s.milestones.forEach(function (m) { svg('circle', { cx: x(m.date), cy: y(m.slots), r: 5, 'class': 'c-mdot' }, root); });
+      }
+      s.milestones.forEach(function (m) {
+        var li = document.createElement('li');
+        if (m.status === 'met') li.className = 'met';
+        li.appendChild(text('span', m.label || num(m.slots) + ' slots'));
+        li.appendChild(text('span', fmtDate(m.date)));
+        ms.appendChild(li);
+      });
+      if (!s.milestones.length) ms.appendChild(text('li', 'No milestones yet.'));
+    }
+
+    function drawBigBoard() {
+      var b = state.big.board, by = 'by_' + bigRank();
+      var st = splitAsked((b.students[by] || {}).top || [], b);
+      var box = clearEl('big-lb');
+      bigColumns(box, st.asked, b, 'Student', 3, st.waiting, true);
+      box.scrollTop = 0;
+    }
+
+    // A long leaderboard scrolls slowly on its own, pausing at each end (not when the viewer prefers less motion).
+    function startBigScroll() {
+      clearInterval(bigTimers.scroll);
+      bigTimers.scroll = null;
+      var box = $('big-lb');
+      var still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (still || state.big.mode !== 'board' || box.scrollHeight <= box.clientHeight + 2) return;
+      var wait = 60; // ticks at each end (about 3 seconds)
+      bigTimers.scroll = setInterval(function () {
+        if (wait > 0) { wait--; return; }
+        if (box.scrollTop + box.clientHeight >= box.scrollHeight - 1) { box.scrollTop = 0; wait = 60; return; }
+        box.scrollTop += 1;
+        if (box.scrollTop + box.clientHeight >= box.scrollHeight - 1) wait = 60;
+      }, 50);
+    }
+
+    function renderBig() {
+      var big = state.big, b = big.board, mode = big.mode;
+      $('big-club').hidden = mode !== 'club';
+      $('big-progress').hidden = mode !== 'progress';
+      $('big-board').hidden = mode !== 'board';
+      var title = { club: 'Who’s bringing in judges', progress: 'Judge slots filled', board: 'Leaderboard' };
+      var eyebrow = { club: 'Moorhead Qualifier · Club progress', progress: 'Moorhead Qualifier · Overall progress', board: 'Recruiting competition' };
+      $('h-big').textContent = title[mode];
+      $('big-eyebrow').textContent = eyebrow[mode];
+      var bits = [];
+      if (mode !== 'progress') bits.push(b.slots_ready ? 'Ranked by ' + (bigRank() === 'slots' ? 'slots filled' : 'asks') : 'Ranked by asks · slots show after the first NCFCA sign-up import');
+      bits.push('Updated ' + new Date(big.at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }));
+      $('big-stamp').textContent = bits.join(' · ');
+      $('big-rank').hidden = mode === 'progress' || !b.slots_ready;
+      if (mode === 'club') drawBigClub(); else if (mode === 'progress') drawBigProgress(); else drawBigBoard();
+      startBigScroll();
+    }
+
+    // Fetches the board and the public numbers together; the screen draws once both have answered.
+    function loadBig(first) {
+      var mine = ++bigSeq, got = { board: null, stats: undefined };
+      var done = function () {
+        if (mine !== bigSeq || !got.board || got.stats === undefined) return;
+        if (authFailed(got.board)) return;
+        if (!got.board.ok) {
+          if (first) { say('msg-board', got.board.message || 'The big screen didn’t load. Please try again.', 'error'); return; }
+          say('msg-big', 'Couldn’t refresh. Showing the last numbers.', 'error');
+          return;
+        }
+        var stats = got.stats || (state.big && state.big.stats) || null;
+        state.big = { board: got.board, stats: stats, mode: state.big ? state.big.mode : (bigAdmin() ? 'progress' : 'club'),
+          turns: state.big ? state.big.turns : false, at: Date.now() };
+        // The board refreshed but the progress numbers didn't: say so, so a fresh time never sits on stale numbers.
+        say('msg-big', !first && !got.stats ? 'Couldn\u2019t refresh the progress numbers. Showing the last ones.' : '', 'error');
+        if (first) show('big', true); // shown first, so the leaderboard can measure itself for scrolling
+        renderBig();
+        if (first) { bigIdle(); startBigTimers(); }
+      };
+      google.script.run.withSuccessHandler(function (r) { got.board = r || { ok: false }; done(); })
+        .withFailureHandler(function () { got.board = { ok: false, message: 'We could not reach the hub. Check your connection and try again.' }; done(); })
+        .clubBoard(store.get(TOKEN_KEY), { full: bigAdmin() });
+      google.script.run.withSuccessHandler(function (r) { got.stats = r && r.ok && renderStats(r) ? r : null; done(); })
+        .withFailureHandler(function () { got.stats = null; done(); })
+        .publicStats();
+    }
+
+    function startBigTimers() {
+      clearInterval(bigTimers.refresh);
+      bigTimers.refresh = setInterval(function () { loadBig(false); }, BIG_REFRESH);
+      clearInterval(bigTimers.turn);
+      bigTimers.turn = null;
+      if (state.big.turns) {
+        bigTimers.turn = setInterval(function () { state.big.mode = state.big.mode === 'progress' ? 'board' : 'progress'; renderBig(); }, BIG_TURN);
+      }
+    }
+
+    // The controls fade after a few seconds without a touch, click, or key, and come back with the next one.
+    function bigIdle() {
+      $('big-controls').classList.remove('faded');
+      clearTimeout(bigTimers.idle);
+      bigTimers.idle = setTimeout(function () { $('big-controls').classList.add('faded'); }, BIG_IDLE);
+    }
+    ['pointermove', 'pointerdown', 'keydown'].forEach(function (ev) {
+      $('view-big').addEventListener(ev, function () { if (state.big && !$('view-big').hidden) bigIdle(); });
+    });
+
+    function showBig() {
+      say('msg-board', '');
+      var admin = bigAdmin();
+      $('big-show').hidden = !admin;
+      if (admin) fillChips('big-show', [{ id: 'progress', label: 'Progress' }, { id: 'board', label: 'Leaderboard' }, { id: 'turns', label: 'Take turns' }], 'bigshow');
+      fillChips('big-rank', [{ id: 'slots', label: 'Slots' }, { id: 'asks', label: 'Asks' }], 'bigrank');
+      setChip('bigrank', 'slots');
+      if (admin) setChip('bigshow', 'progress');
+      state.big = null;
+      loadBig(true);
+    }
+
+    $('go-big').addEventListener('click', showBig);
+    $('big-show').addEventListener('change', function () {
+      if (!state.big) return;
+      var v = chipValue('bigshow');
+      state.big.turns = v === 'turns';
+      state.big.mode = v === 'turns' ? 'progress' : v;
+      renderBig();
+      startBigTimers();
+    });
+    $('big-rank').addEventListener('change', function () { if (state.big) renderBig(); });
+    $('big-full').addEventListener('click', function () {
+      var page = document.documentElement;
+      var blocked = function () { say('msg-big', 'Full screen is blocked here. Use your browser’s full-screen key (F11, or ⌃⌘F on a Mac).', 'error'); };
+      try {
+        if (document.fullscreenElement) document.exitFullscreen().catch(function () {});
+        else if (page.requestFullscreen) page.requestFullscreen().catch(blocked);
+        else blocked();
+      } catch (e) { blocked(); }
+    });
+    document.addEventListener('fullscreenchange', function () { $('big-full').textContent = document.fullscreenElement ? 'Exit full screen' : 'Full screen'; });
+    $('big-close').addEventListener('click', function () { if (state.board) show('board', true); else showWelcome(true); });
     $('orgs-search').addEventListener('input', function () { if (state.orgs) renderOrgs(); });
     $('orgs-add').addEventListener('click', function () { showOrgAdd(true); });
     $('orgs-back').addEventListener('click', function () { showWelcome(true); });

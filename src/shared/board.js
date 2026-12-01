@@ -3,8 +3,9 @@
  * Pure: works on rows already read from the sheet. Runs in Apps Script (global `Board`) and Node (require).
  *
  * Only active students count, and invites whose judge type doesn't count toward the goal (current parents) are left
- * out, as on the hub. Standings are kept two ways, by asks and by "said yes" (Owner's choice). Names are first name and
- * last initial; nothing about the people invited is returned.
+ * out, as on the hub. Standings are kept by asks, by "said yes" (Owner's choice), and by slots: judge slots filled by
+ * NCFCA sign-ups matched to a student's invites (after an import; `slots_ready` says whether there has been one). Names
+ * are first name and last initial; nothing about the people invited or signed up is returned, only counts.
  */
 var Board = (function () {
   'use strict';
@@ -56,21 +57,24 @@ var Board = (function () {
     return (invites || []).filter(function (r) { return r && trimmed(r.id) && !off[trimmed(r.judge_type_id)]; });
   }
 
-  /** Ranks rows by key (highest first; ties share a place, then by name). */
+  /** Ranks rows by key (highest first; ties share a place, ordered by the other number, slots, asks, then name). */
   function rank(rows, key, other) {
     var sorted = rows.slice().sort(function (a, b) {
-      return (b[key] - a[key]) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+      // Within a tie, the other number decides the order (not the place), so people with no activity never push
+      // active ones out of a top-N cut.
+      return (b[key] - a[key]) || (b[other] - a[other]) || ((b.slots || 0) - (a.slots || 0)) || ((b.asks || 0) - (a.asks || 0)) ||
+        (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
     });
     var place = 0, last = null;
     return sorted.map(function (r, i) {
       if (r[key] !== last) { place = i + 1; last = r[key]; }
-      return { id: r.id, name: r.name, value: r[key], other: r[other], place: place };
+      return { id: r.id, name: r.name, value: r[key], other: r[other], asks: r.asks, slots: r.slots, place: place };
     });
   }
 
   /**
    * Everything the screen shows, for everyone (the viewer's own places are added by `forViewer`).
-   * opts: { invites, statuses, judgeTypes, roster, families, recruitingStart, today, timeZone }
+   * opts: { invites, statuses, judgeTypes, roster, families, registered, matches, recruitingStart, today, timeZone }
    */
   function build(opts) {
     // Blank or space-only ids are skipped everywhere, so stray rows never get lumped together under ''.
@@ -84,7 +88,7 @@ var Board = (function () {
     var byId = Object.create(null);
     students.forEach(function (r) {
       var id = trimmed(r.id);
-      if (id) byId[id] = { id: id, name: trimmed(r.first_name) + ' ' + trimmed(r.last_initial) + '.', family: trimmed(r.family_id), asks: 0, yes: 0 };
+      if (id) byId[id] = { id: id, name: trimmed(r.first_name) + ' ' + trimmed(r.last_initial) + '.', family: trimmed(r.family_id), asks: 0, yes: 0, slots: 0 };
     });
     var funnel = Object.create(null);
     STAGES.forEach(function (s) { funnel[s] = 0; });
@@ -101,6 +105,21 @@ var Board = (function () {
       var day = dayOf(inv.created_at, opts.timeZone);
       if (day) { var wk = mondayOf(day); perWeek[wk] = (perWeek[wk] || 0) + 1; }
     });
+    // Slots: each signed-up judge's slots count once, for the first active student a match credits them to.
+    var slotsOf = Object.create(null), registered = false, totalSlots = 0, done = Object.create(null);
+    (opts.registered || []).forEach(function (r) {
+      var id = trimmed(r && r.id), n = Number(trimmed(r && r.slots));
+      if (!id) return;
+      registered = true;
+      if (isFinite(n) && n > 0) slotsOf[id] = Math.floor(n);
+    });
+    (opts.matches || []).forEach(function (m) {
+      var rid = trimmed(m && m.registered_judge_id), who = byId[trimmed(m && m.credited_to_id)];
+      if (!rid || done[rid] || !who || !slotsOf[rid]) return;
+      done[rid] = true;
+      who.slots += slotsOf[rid];
+      totalSlots += slotsOf[rid];
+    });
     var people = Object.keys(byId).map(function (k) { return byId[k]; });
     var famName = Object.create(null);
     (opts.families || []).forEach(function (f) {
@@ -110,9 +129,10 @@ var Board = (function () {
     var fams = Object.create(null);
     people.forEach(function (p) {
       if (!famName[p.family]) return;
-      var f = fams[p.family] = fams[p.family] || { id: p.family, name: famName[p.family], asks: 0, yes: 0 };
+      var f = fams[p.family] = fams[p.family] || { id: p.family, name: famName[p.family], asks: 0, yes: 0, slots: 0 };
       f.asks += p.asks;
       f.yes += p.yes;
+      f.slots += p.slots;
     });
     var famList = Object.keys(fams).map(function (k) { return fams[k]; });
     var weeks = [];
@@ -123,23 +143,35 @@ var Board = (function () {
     }
     return {
       total_asks: total,
+      total_slots: totalSlots,
+      slots_ready: registered,
+      // Active students with no asks and no slots yet: shown on the big screen as one number, never by name.
+      students_waiting: people.filter(function (p) { return !p.asks && !p.slots; }).length,
       funnel: STAGES.map(function (s) { return { stage: s, count: funnel[s] }; }),
       weeks: weeks,
-      students: { by_asks: rank(people, 'asks', 'yes'), by_yes: rank(people, 'yes', 'asks') },
-      families: { by_asks: rank(famList, 'asks', 'yes'), by_yes: rank(famList, 'yes', 'asks') }
+      students: { by_asks: rank(people, 'asks', 'yes'), by_yes: rank(people, 'yes', 'asks'), by_slots: rank(people, 'slots', 'asks') },
+      families: { by_asks: rank(famList, 'asks', 'yes'), by_yes: rank(famList, 'yes', 'asks'), by_slots: rank(famList, 'slots', 'asks') }
     };
   }
 
-  /** Trims a built board for one viewer: top 10 students and top 5 families, plus their own places below the cut. */
-  function forViewer(board, mine, myFamily) {
+  /**
+   * Trims a built board for one viewer: top 10 students and top 5 families, plus their own places below the cut.
+   * everyone: the whole student list (the admins' competition leaderboard); families stay at the top 5.
+   */
+  function forViewer(board, mine, myFamily, everyone) {
     var cut = function (list, n, ids) {
+      list = list || [];
       return { top: list.slice(0, n), you: list.slice(n).filter(function (r) { return ids.indexOf(r.id) >= 0; }) };
     };
-    var fam = myFamily ? [myFamily] : [];
+    var fam = myFamily ? [myFamily] : [], n = everyone ? Infinity : 10;
+    var lists = function (from, size, ids) {
+      return { by_asks: cut(from.by_asks, size, ids), by_yes: cut(from.by_yes, size, ids), by_slots: cut(from.by_slots, size, ids) };
+    };
     return {
-      total_asks: board.total_asks, funnel: board.funnel, weeks: board.weeks,
-      students: { by_asks: cut(board.students.by_asks, 10, mine), by_yes: cut(board.students.by_yes, 10, mine) },
-      families: { by_asks: cut(board.families.by_asks, 5, fam), by_yes: cut(board.families.by_yes, 5, fam) }
+      total_asks: board.total_asks, total_slots: board.total_slots || 0, slots_ready: Boolean(board.slots_ready),
+      students_waiting: board.students_waiting || 0,
+      funnel: board.funnel, weeks: board.weeks,
+      students: lists(board.students, n, mine), families: lists(board.families, 5, fam)
     };
   }
 
