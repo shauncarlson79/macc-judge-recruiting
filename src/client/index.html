@@ -571,7 +571,11 @@
           <details id="my-club-wrap"><summary>The club’s version</summary><div id="my-club"></div></details>
           <p class="msg" id="msg-myscript" role="status" aria-live="polite"></p>
           <button type="button" class="btn btn-secondary" id="my-reset" hidden>Use the club’s version again</button>
-          <button type="button" class="btn btn-secondary" id="my-reset-confirm" hidden>Yes, delete my version</button>
+          <div class="warn-box" id="my-reset-box" hidden>
+            <p>This deletes your version. Use the club’s version again?</p>
+            <button type="button" class="btn btn-secondary" id="my-reset-keep">No, keep my version</button>
+            <button type="button" class="btn btn-primary" id="my-reset-confirm">Yes, delete my version</button>
+          </div>
           <div class="wiz-nav"><button type="button" class="btn btn-secondary" id="myscript-back">Back</button><button type="submit" class="btn btn-primary">Save my version</button></div>
         </form>
       </section>
@@ -665,7 +669,7 @@
       else if (/^log[1-4]$/.test(view)) showStep(Number(view.slice(3)), false);
       else if (view === 'person') { if (hubIsCurrent() && state.person) showPerson(state.person, false); else showWelcome(false); }
       else if (view === 'guide' || view === 'myscript') { // the edit form reopens as the Guide (it may be stale)
-        if (state.me && state.guide) { renderGuide(state.guide); show('guide', false); } else if (state.me) showWelcome(false); else show('public', false);
+        if (state.me && state.guide) { renderGuide(state.guide); say('msg-guide', ''); show('guide', false); } else if (state.me) showWelcome(false); else show('public', false);
       }
       // The roster is for admins with it loaded; a person form is never reopened from history (it may be stale).
       // Organizations need a signed-in member and the loaded list; add and detail forms reopen as the list.
@@ -797,7 +801,9 @@
       ['my-text', 'my-club'].forEach(function (id) { var el = $(id); while (el.firstChild) el.removeChild(el.firstChild); });
       ['msg-myscript', 'msg-guide'].forEach(function (id) { say(id, ''); });
       $('h-myscript').textContent = 'Make it your own';
-      ['my-outdated', 'my-reset', 'my-reset-confirm'].forEach(function (id) { $(id).hidden = true; });
+      ['my-outdated', 'my-reset', 'my-reset-box'].forEach(function (id) { $(id).hidden = true; });
+      Array.prototype.forEach.call(document.querySelectorAll('.linkrow'), function (row) { row.hidden = true; row.querySelector('input').value = ''; });
+      editorRanges = {};
       ['lib-scripts', 'lib-links', 'le-text'].forEach(function (id) { var el = $(id); while (el.firstChild) el.removeChild(el.firstChild); });
       ['le-kind', 'le-cat', 'le-aud', 'le-active'].forEach(function (id) {
         var box = $(id);
@@ -1393,7 +1399,7 @@
     }
 
     function showGuide(push) {
-      if (state.guide) { show('guide', push); return; }
+      if (state.guide) { say('msg-guide', ''); show('guide', push); return; }
       call('welcome', 'memberContent', [store.get(TOKEN_KEY)], function (r) {
         if (authFailed(r)) return;
         if (!r.ok || !r.guide) { say('msg-welcome', r.message || 'The guide didn\u2019t load. Please try again.', 'error'); return; }
@@ -1420,7 +1426,7 @@
       $('my-club-wrap').open = Boolean(mine && mine.outdated);
       $('my-outdated').hidden = !(mine && mine.outdated);
       $('my-reset').hidden = !mine;
-      $('my-reset-confirm').hidden = true;
+      $('my-reset-box').hidden = true;
       say('msg-myscript', '');
       say('msg-guide', '');
       show('myscript', push);
@@ -1443,8 +1449,9 @@
       e.preventDefault();
       if (state.myscript) saveMyScript(editorHtml($('my-text')), 'Saved your version.');
     });
-    // Going back to the club's version deletes your words, so it takes a second tap.
-    $('my-reset').addEventListener('click', function () { $('my-reset').hidden = true; $('my-reset-confirm').hidden = false; $('my-reset-confirm').focus(); });
+    // Going back to the club's version deletes your words, so it asks first, with "keep" focused (a double tap keeps).
+    $('my-reset').addEventListener('click', function () { $('my-reset-box').hidden = false; $('my-reset-keep').focus(); });
+    $('my-reset-keep').addEventListener('click', function () { $('my-reset-box').hidden = true; $('my-reset').focus(); });
     $('my-reset-confirm').addEventListener('click', function () { if (state.myscript) saveMyScript(null, 'You\u2019re using the club\u2019s version again.'); });
     $('myscript-back').addEventListener('click', function () { cancelCalls(); renderGuide(state.guide); show('guide', true); });
     $('guide-back').addEventListener('click', function () { showWelcome(true); });
@@ -1856,28 +1863,85 @@
       });
     });
 
-    // Formatting buttons above an editor box. mousedown is cancelled so the selection in the box isn't lost. A link
-    // must start with https:// (the server removes anything else too).
+    // Formatting buttons above an editor box. The last selection inside each box is remembered (selectionchange), so
+    // a button still knows what was selected when tapping it on a phone or tabbing to it moved the focus away first.
+    // Links are typed into a small box under the toolbar (no browser pop-up, which some in-app browsers block); they
+    // must start with https:// and fit the 500-character limit the server keeps.
+    var editorRanges = {};
+    function rangeIn(box) {
+      var sel = window.getSelection();
+      if (!sel || !sel.rangeCount) return null;
+      var r = sel.getRangeAt(0);
+      return box.contains(r.commonAncestorContainer) ? r.cloneRange() : null; // the whole selection, not just one end
+    }
+    document.addEventListener('selectionchange', function () {
+      Array.prototype.forEach.call(document.querySelectorAll('.editor'), function (box) {
+        var r = rangeIn(box);
+        if (r) editorRanges[box.id] = r;
+      });
+    });
+    function restoreRange(box) {
+      var r = editorRanges[box.id];
+      box.focus();
+      if (!r) return null;
+      var sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(r.cloneRange());
+      return r;
+    }
     Array.prototype.forEach.call(document.querySelectorAll('.toolbar'), function (bar) {
       var box = $(bar.getAttribute('data-for'));
       var msgId = box.id === 'my-text' ? 'msg-myscript' : 'msg-ledit';
+      var row = document.createElement('div');
+      row.className = 'linkrow stack';
+      row.hidden = true;
+      var label = text('label', 'Link (starts with https://)');
+      var input = document.createElement('input');
+      input.type = 'url';
+      input.inputMode = 'url';
+      input.maxLength = 500;
+      input.autocomplete = 'off';
+      input.spellcheck = false;
+      input.id = box.id + '-link';
+      label.htmlFor = input.id;
+      var nav = document.createElement('div');
+      nav.className = 'wiz-nav';
+      var cancel = text('button', 'Cancel', 'btn btn-secondary');
+      var addBtn = text('button', 'Add link', 'btn btn-primary');
+      cancel.type = addBtn.type = 'button';
+      nav.appendChild(cancel);
+      nav.appendChild(addBtn);
+      row.appendChild(label);
+      row.appendChild(input);
+      row.appendChild(nav);
+      bar.parentNode.insertBefore(row, bar.nextSibling);
+      var linkRange = null;
+      cancel.addEventListener('click', function () { row.hidden = true; input.value = ''; restoreRange(box); });
+      addBtn.addEventListener('click', function () {
+        var url = input.value.trim();
+        if (!/^https:\/\/[^\s"'<>]+$/i.test(url)) { say(msgId, 'Links must be secure (start with https).', 'error'); input.focus(); return; }
+        if (url.replace(/&/g, '&amp;').length > 500) { say(msgId, 'That link is too long (500 characters at most).', 'error'); input.focus(); return; }
+        box.focus();
+        var sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(linkRange.cloneRange());
+        document.execCommand('createLink', false, url);
+        row.hidden = true;
+        input.value = '';
+        say(msgId, '');
+      });
+      input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); addBtn.click(); } });
       Array.prototype.forEach.call(bar.querySelectorAll('.tb'), function (b) {
         b.addEventListener('mousedown', function (e) { e.preventDefault(); });
         b.addEventListener('click', function () {
           var cmd = b.getAttribute('data-cmd');
-          box.focus();
+          var r = restoreRange(box);
           if (cmd !== 'link') { document.execCommand(cmd); return; }
-          var sel = window.getSelection();
-          if (!sel || sel.isCollapsed || !box.contains(sel.anchorNode)) { say(msgId, 'Select the words to link first.', 'error'); return; }
-          var range = sel.getRangeAt(0);
-          var url = String(window.prompt('Link (starts with https://)', 'https://') || '').trim();
-          if (!url || url === 'https://') return;
-          if (!/^https:\/\/[^\s"'<>]+$/i.test(url)) { say(msgId, 'Links must be secure (start with https).', 'error'); return; }
-          box.focus();
-          sel.removeAllRanges();
-          sel.addRange(range);
-          document.execCommand('createLink', false, url);
+          if (!r || r.collapsed) { say(msgId, 'Select the words to link first.', 'error'); return; }
+          linkRange = r.cloneRange();
           say(msgId, '');
+          row.hidden = false;
+          input.focus();
         });
       });
     });

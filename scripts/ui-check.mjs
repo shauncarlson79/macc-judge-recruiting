@@ -1033,7 +1033,6 @@ async function signIn(page, email) {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  page.on('dialog', (d) => d.accept('https://ncfca.org/judge'));
   const signInAs = async (email, nth) => {
     await signIn(page, email);
     await page.waitForSelector('#view-picker:not([hidden])');
@@ -1055,14 +1054,36 @@ async function signIn(page, email) {
   await page.keyboard.type('Hi, this is Pat. ');
   await page.click('#view-myscript .tb[data-cmd="bold"]');
   await page.keyboard.type('Please judge!');
+  // Keyboard only: select a word, move to the Italic button without the mouse, press Enter (no mousedown fires).
+  await page.keyboard.press('Control+Home');
+  await page.keyboard.press('Shift+ArrowRight');
+  await page.keyboard.press('Shift+ArrowRight');
+  await page.waitForTimeout(100); // the browser reports the new selection (selectionchange) a moment later
+  await page.focus('#view-myscript .tb[data-cmd="italic"]');
+  await page.evaluate(() => window.getSelection().removeAllRanges()); // as on a phone, where the tap clears the selection first
+  await page.keyboard.press('Enter');
+  await page.click('#my-text');
+  await page.keyboard.press('Control+End');
   await page.keyboard.press('Shift+Home');
-  await page.click('#view-myscript .tb[data-cmd="link"]'); // the dialog answers with the NCFCA judge page
+  await page.click('#view-myscript .tb[data-cmd="link"]');
+  await page.waitForSelector('#my-text-link:visible');
+  await audit(page, 'my copy link box');
+  await page.fill('#my-text-link', 'http://ncfca.org/judge');
+  await page.click('#view-myscript .linkrow button:has-text("Add link")');
+  check(/secure/.test(await page.textContent('#msg-myscript')), 'my copy: an http link was accepted');
+  await page.fill('#my-text-link', 'https://ncfca.org/?q' + '&'.repeat(200)); // fits the box, but each & is saved as &amp;
+  await page.click('#view-myscript .linkrow button:has-text("Add link")');
+  check(/too long/.test(await page.textContent('#msg-myscript')), 'my copy: an over-long link was accepted');
+  await page.fill('#my-text-link', 'https://ncfca.org/judge');
+  await page.click('#view-myscript .linkrow button:has-text("Add link")');
+  check(await page.isHidden('#my-text-link'), 'my copy: link box still open after adding');
   await page.click('#form-myscript button[type=submit]');
   await page.waitForSelector('#view-guide:not([hidden])');
   check(/Saved your version/.test(await page.textContent('#msg-guide')), 'my copy: no saved message');
   const item = page.locator(firstScript);
   check(/Your version/.test(await item.textContent()) && /Hi, this is Pat/.test(await item.textContent()), 'my copy: Guide does not show my version');
   check(await item.locator('.rich b').count() > 0 && await item.locator('.rich a[href="https://ncfca.org/judge"]').count() === 1, 'my copy: toolbar bold or link lost');
+  check(await item.locator('.rich i:has-text("Hi")').count() === 1, 'my copy: Italic by keyboard did not apply to the selected word');
   check(/Edit my version/.test(await item.textContent()), 'my copy: no Edit my version button');
   // The club changes the original: my version is kept and flagged.
   await page.click('#guide-back');
@@ -1090,11 +1111,19 @@ async function signIn(page, email) {
   await page.waitForSelector('#view-myscript:not([hidden])');
   check(await page.isVisible('#my-outdated') && await page.locator('#my-club-wrap[open]').count() === 1, 'my copy: outdated note or club version not shown');
   await page.click('#my-reset');
-  check(await page.isVisible('#my-reset-confirm'), 'my copy: reset did not ask to confirm');
+  check(await page.isVisible('#my-reset-box') && await page.evaluate(() => document.activeElement.id) === 'my-reset-keep', 'my copy: reset did not ask with "keep" focused');
+  await page.keyboard.press('Enter'); // a second tap or Enter lands on "keep"
+  check(await page.isHidden('#my-reset-box') && await page.isVisible('#view-myscript'), 'my copy: keep did not keep');
+  await page.click('#my-reset');
   await page.click('#my-reset-confirm');
   await page.waitForSelector('#view-guide:not([hidden])');
   check(!/Your version|Hi, this is Pat/.test(await page.locator(firstScript).textContent()) && /Updated by the club/.test(await page.locator(firstScript).textContent()),
     'my copy: club version not back after reset');
+  // A Saved message doesn't come back on a later visit.
+  await page.click('#guide-back');
+  await page.click('#go-guide');
+  await page.waitForSelector('#view-guide:not([hidden])');
+  check((await page.textContent('#msg-guide')) === '', 'my copy: a stale message showed on a later Guide visit');
   await page.click('#guide-back');
   await page.click('#sign-out');
   check((await page.textContent('#my-text')) === '' && (await page.textContent('#guide-body')) === '', 'sign-out left my copy or the Guide in the page');
