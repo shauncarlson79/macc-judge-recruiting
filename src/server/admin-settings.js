@@ -27,9 +27,10 @@ var SettingsApi = (function () {
   }
 
   function data() {
-    var cfg = Db.config();
+    var configRows = Db.readTable('Config'); // fresh, not the 5-minute cached copy
+    var cfg = Schema.parseConfig(configRows);
     var notes = {};
-    Db.readTable('Config').forEach(function (r) { notes[trimmed(r.key)] = r.note; });
+    configRows.forEach(function (r) { notes[trimmed(r.key)] = r.note; });
     var lists = {};
     Object.keys(Settings.LISTS).forEach(function (name) {
       lists[name] = Settings.sorted(Db.readTable(name)).map(function (r) {
@@ -62,11 +63,13 @@ var SettingsApi = (function () {
       var key = trimmed(change.key);
       var c = Settings.checkSetting(key, change.value, Schema.parseConfig(Db.readTable('Config')).values); // fresh, not cached
       if (!c.ok) return c;
-      if (!Db.update('Config', 'key', key, { value: c.value })) Db.append('Config', { key: key, value: c.value, note: '' });
+      // Every copy of the key: the app reads the last one, so a duplicate row in the sheet can't hide the change.
+      if (!Db.update('Config', 'key', key, { value: c.value }, { all: true })) Db.append('Config', { key: key, value: c.value, note: '' });
       return { ok: true, table: 'Config', rowId: key, summary: 'Changed ' + key };
     }
     if (kind === 'milestone') {
-      var m = Settings.checkMilestone(change);
+      var cfgNow = Schema.parseConfig(Db.readTable('Config')).values;
+      var m = Settings.checkMilestone(change, { rows: Db.readTable('Milestones'), recruiting_start: cfgNow.recruiting_start, tournament_start: cfgNow.tournament_start });
       if (!m.ok) return m;
       var mid = typeof change.id === 'string' ? change.id.trim() : '';
       if (mid) {

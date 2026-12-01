@@ -172,8 +172,9 @@ recruiting starts before it). Milestones take a real date, a whole percent (stor
 The five pick lists (judge types, relationships, contact methods, statuses, org categories) take add, rename, move up or
 down, and retire or restore. A new item's id comes from its name and never changes. Judge types have "counts toward the
 goal"; a new status picks its funnel stage, and a status's stage never changes. Every list keeps one item in use, and
-every funnel stage keeps one status in use. Nothing is deleted, so old invites keep their labels; retired items leave
-the invite form. Each save writes an AuditLog row naming only the setting or item, and clears the cached settings,
+every funnel stage keeps one status in use. Nothing is deleted, so old invites keep their data; retired items leave
+the invite form. (For now an old invite shows a retired item as a dash, or a retired status as its stage name; 2C-2
+shows the retired label instead.) Each save writes an AuditLog row naming only the setting or item, and clears the cached settings,
 public numbers and club board.
 
 ## 5. Speed

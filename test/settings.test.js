@@ -30,13 +30,42 @@ test('checkSetting: uses the same rules the app reads settings with', () => {
   assert.equal(Settings.checkSetting('slot_need', '400', { tournament_end: '2027-01-01', tournament_start: '2027-01-28' }).ok, true); // dates only checked when a date changes
 });
 
+const MS = { recruiting_start: '2026-11-01', tournament_start: '2027-01-28', rows: [] };
 test('checkMilestone: a real date, a whole percent stored as a fraction, and a short label', () => {
-  assert.deepEqual(Settings.checkMilestone({ date: '2026-12-25', pct: '30', label: ' 30% by Christmas ' }).value,
+  assert.deepEqual(Settings.checkMilestone({ date: '2026-12-25', pct: '30', label: ' 30% by Christmas ' }, MS).value,
     { date: '2026-12-25', pct: '0.3', label: '30% by Christmas', active: 'TRUE' });
-  assert.equal(Settings.checkMilestone({ date: '2026-12-25', pct: 30, label: 'x', active: false }).value.active, 'FALSE');
-  ['0', '101', '2.5', 'abc'].forEach((pct) => assert.match(msg(Settings.checkMilestone({ date: '2026-12-25', pct, label: 'x' })), /whole percent/));
-  assert.match(msg(Settings.checkMilestone({ date: '2026-11-31', pct: '30', label: 'x' })), /real date/);
-  assert.match(msg(Settings.checkMilestone({ date: '2026-12-25', pct: '30', label: '' })), /short label/);
+  assert.equal(Settings.checkMilestone({ date: '2026-12-25', pct: 30, label: 'x', active: false }, MS).value.active, 'FALSE');
+  ['0', '101', '2.5', 'abc'].forEach((pct) => assert.match(msg(Settings.checkMilestone({ date: '2026-12-25', pct, label: 'x' }, MS)), /whole percent/));
+  assert.match(msg(Settings.checkMilestone({ date: '2026-11-31', pct: '30', label: 'x' }, MS)), /real date/);
+  assert.match(msg(Settings.checkMilestone({ date: '2026-12-25', pct: '30', label: '' }, MS)), /short label/);
+});
+
+// PR #22 review fixes.
+test('checkMilestone: one in use must be drawable on the public chart; any can be retired', () => {
+  const rows = [{ id: 'ms-30', date: '2026-12-25', pct: '0.3', label: 'a', active: 'TRUE' }, { id: 'ms-90', date: '2027-01-25', pct: '0.9', label: 'b', active: 'TRUE' },
+    { id: 'ms-old', date: '2026-12-01', pct: '0.5', label: 'c', active: 'FALSE' }];
+  const ctx = { ...MS, rows };
+  assert.match(msg(Settings.checkMilestone({ date: '2026-11-01', pct: '10', label: 'x' }, ctx)), /after recruiting starts/);
+  assert.match(msg(Settings.checkMilestone({ date: '2027-01-28', pct: '95', label: 'x' }, ctx)), /before the tournament/);
+  assert.match(msg(Settings.checkMilestone({ date: '2026-12-25', pct: '40', label: 'x' }, ctx)), /already on that date/);
+  assert.match(msg(Settings.checkMilestone({ date: '2027-01-10', pct: '95', label: 'x' }, ctx)), /rise over time/); // would knock out the 90%
+  assert.match(msg(Settings.checkMilestone({ date: '2027-01-10', pct: '30', label: 'x' }, ctx)), /rise over time/);
+  assert.equal(Settings.checkMilestone({ date: '2027-01-10', pct: '60', label: 'x' }, ctx).ok, true);
+  assert.equal(Settings.checkMilestone({ date: '2026-12-02', pct: '20', label: 'x' }, ctx).ok, true); // the retired 50% doesn't count
+  assert.equal(Settings.checkMilestone({ id: 'ms-90', date: '2027-01-25', pct: '90', label: 'b', active: false }, { ...ctx, tournament_start: '2027-01-01' }).ok, true);
+  assert.equal(Settings.checkMilestone({ id: 'ms-90', date: '2027-01-25', pct: '95', label: 'b' }, ctx).ok, true); // its own old value doesn't block it
+  assert.equal(Settings.checkMilestone({ id: 'ms-old', date: '2026-12-01', pct: '50', label: 'c' }, ctx).value.active, 'FALSE'); // left out: stays retired
+});
+
+test('checkItem: a field left out keeps its stored value, and "in use" matches the invite form', () => {
+  const jt = [{ id: 'jt-community', label: 'Community', counts_toward_goal: 'TRUE', sort: '1', active: 'TRUE' },
+    { id: 'jt-current-parent', label: 'Current parent', counts_toward_goal: 'FALSE', sort: '2', active: 'FALSE' }];
+  const renamed = Settings.checkItem('JudgeTypes', { id: 'jt-current-parent', label: 'Parent' }, jt).value;
+  assert.deepEqual([renamed.counts_toward_goal, renamed.active], ['FALSE', 'FALSE']); // old invites still don't count; still retired
+  assert.equal(Settings.checkItem('JudgeTypes', { id: 'jt-current-parent', label: 'Parent', active: true, counts_toward_goal: true }, jt).value.counts_toward_goal, 'TRUE');
+  // ' TRUE ' with spaces isn't "in use" on the invite form (Access.isActive), so it can't stand in for the last real item.
+  const rel = [{ id: 'rel-a', label: 'A', sort: '1', active: 'TRUE' }, { id: 'rel-b', label: 'B', sort: '2', active: ' TRUE ' }];
+  assert.match(msg(Settings.checkItem('Relationships', { id: 'rel-a', label: 'A', active: false }, rel)), /at least one item/);
 });
 
 const STATUSES = [
@@ -160,6 +189,20 @@ test('settingsSave: milestones are added, changed, and retired; the public page 
   env.context.settingsSave(t, { kind: 'milestone', id: add.saved, date: '2027-01-10', pct: '60', label: '60% by Jan 10', active: false });
   assert.ok(!env.context.publicStats().milestones.some((m) => m.label === '60% by Jan 10'));
   assert.match(env.context.settingsSave(t, { kind: 'milestone', id: 'ms-nope', date: '2027-01-10', pct: '60', label: 'x' }).message, /wasn’t found/);
+});
+
+test('settingsSave: a duplicate settings row in the sheet still takes the change, and settings are read fresh', () => {
+  const env = setupEnv();
+  const t = env.signIn('admin@example.com');
+  env.context.Db.append('Config', { key: 'slot_need', value: '300', note: 'pasted twice' });
+  assert.equal(plain(env.context.settingsData(t)).settings.find((s) => s.key === 'slot_need').value, '300'); // the last copy wins
+  env.context.settingsSave(t, { kind: 'setting', key: 'slot_need', value: '410' });
+  assert.equal(env.context.Db.config().values.slot_need, 410);
+  env.context.Db.config(); // cached again
+  env.context.Db.update('Config', 'key', 'venue', { value: 'Fixed in the sheet' }, { all: true });
+  assert.equal(plain(env.context.settingsData(t)).settings.find((s) => s.key === 'venue').value, 'Fixed in the sheet');
+  // A milestone the chart couldn't draw is refused on the server too.
+  assert.match(env.context.settingsSave(t, { kind: 'milestone', date: '2027-01-10', pct: '95', label: 'x' }).message, /rise over time/);
 });
 
 test('settingsSave: an admin demoted or signed out before the save runs is refused under the lock', () => {
