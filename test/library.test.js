@@ -86,6 +86,20 @@ test('cleanHtml reads tag names exactly and stays quick on any input up to the s
   assert.ok(Date.now() - start < 300, `took ${Date.now() - start} ms`);
 });
 
+test('cleanHtml reads text like a browser: bare <, comments, raw-text blocks, self-closing svg (PR #24 follow-up 3)', () => {
+  assert.equal(Library.cleanHtml('<p>Takes < 3 hours</p><p>Next</p>'), '<p>Takes &lt; 3 hours</p><p>Next</p>');
+  assert.equal(Library.cleanHtml('<script>if (a < b) {}</script><p>Keep me</p>'), '<p>Keep me</p>');
+  assert.equal(Library.cleanHtml('< <script>alert(1)</script>'), '&lt; ');
+  assert.equal(Library.cleanHtml('<svg><svg/></svg><p>After</p>'), '<p>After</p>');
+  assert.equal(Library.cleanHtml('<script>var s = "<script>";</script><p>After</p>'), '<p>After</p>');
+  assert.equal(Library.cleanHtml('<style>/* <style> */</style><p>After</p>'), '<p>After</p>');
+  assert.equal(Library.cleanHtml('<!-- <p>old draft</p> --><p>Real</p>'), '<p>Real</p>');
+  assert.equal(Library.cleanHtml('<!--[if gte mso 9]><xml><w:View>Normal</w:View></xml><![endif]--><p>Real</p>'), '<p>Real</p>');
+  const start = Date.now();
+  ['<script>' + '</scriptx>'.repeat(7000), '<!--'.repeat(20000), '<svg>'.repeat(16000), '<p' + '/'.repeat(79997) + '>'].forEach((h) => Library.cleanHtml(h));
+  assert.ok(Date.now() - start < 300, `took ${Date.now() - start} ms`);
+});
+
 test('checkResource and moveRow: https links, known categories and audiences, and moves within the list', () => {
   const ok = Library.checkResource({ title: 'Flyer', url: 'https://docs.example.com/f', category: 'printable', audience: 'members' }, []);
   assert.deepEqual([ok.isNew, ok.value.sort, ok.value.audience], [true, '1', 'members']);

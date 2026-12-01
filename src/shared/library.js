@@ -17,6 +17,9 @@ var Library = (function () {
   var RENAME = { strong: 'b', em: 'i' };
   // Dropped with everything inside them (same list as the browser's DROP_TAGS).
   var DROP = ['script', 'style', 'template', 'iframe', 'object', 'noscript', 'svg', 'math', 'form'];
+  // Of those, the ones a browser reads as raw text up to their own closing tag (they can't nest, and a '<' inside
+  // them is just text).
+  var RAW = ['script', 'style', 'iframe', 'noscript'];
   var MAX = { title: 200, subject: 300, html: 20000, url: 500 };
   var MAX_RAW = MAX.html * 4; // anything longer is refused before cleaning, so cleaning stays quick
   var AUDIENCES = ['members', 'public'];
@@ -83,30 +86,81 @@ var Library = (function () {
     return /^https:\/\/[^\s"'<>]+$/i.test(href) && href.length <= MAX.url ? '<a href="' + href + '">' : '<a>';
   }
 
+  function isLetter(c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'); }
+
+  /** A self-closing <svg/> or <math/>, which a browser treats as already closed. */
+  function selfClosed(tag) { return (tag.name === 'svg' || tag.name === 'math') && trimmed(tag.attrs).slice(-1) === '/'; }
+
+  /** Where the real closing tag </name ...> starts at or after `from` (not </namex>), or -1. Each search moves forward. */
+  function closeAt(lower, name, from) {
+    var pat = '</' + name, k = from;
+    while ((k = lower.indexOf(pat, k)) >= 0) {
+      var c = lower.charAt(k + pat.length);
+      if (c === '' || c === '>' || c === '/' || isSpace(c)) return k;
+      k += pat.length;
+    }
+    return -1;
+  }
+
   /**
-   * Keeps only the allowed tags, with no attributes except an https href on links. Blocked elements (DROP) go with
-   * everything inside them; one left open drops the rest, as the browser would treat it. A '<' with no '>' after it
-   * drops the rest too.
+   * Keeps only the allowed tags, with no attributes except an https href on links. It reads the text like a browser
+   * does, in one forward pass:
+   * - a '<' that doesn't start a tag (as in "Takes < 3 hours") is kept as text (&lt;);
+   * - comments (<!-- ... -->, which Word adds on paste) and other <! or <? markup are dropped whole;
+   * - blocked elements (DROP) go with everything inside them: script, style, iframe and noscript skip straight to
+   *   their real closing tag; the others nest, and a self-closing <svg/> or <math/> counts as closed;
+   * - something left open (a blocked element, a comment, a tag with no '>') drops the rest, as the browser would.
    */
   function cleanHtml(html) {
-    var s = String(html == null ? '' : html), out = '', i = 0, inside = null, depth = 0;
+    var s = String(html == null ? '' : html);
+    var lower = s.replace(/[A-Z]+/g, function (c) { return c.toLowerCase(); }); // same length as s, unlike toLowerCase()
+    var out = '', i = 0, inside = null, depth = 0;
     while (i < s.length) {
       var lt = s.indexOf('<', i);
       if (lt < 0) { if (!inside) out += s.slice(i); break; }
       if (!inside) out += s.slice(i, lt);
+      var next = s.charAt(lt + 1), end;
+      if (s.substr(lt, 4) === '<!--') {
+        end = s.indexOf('-->', lt + 4);
+        if (end < 0) break;
+        i = end + 3;
+        continue;
+      }
+      if (next === '!' || next === '?') {
+        end = s.indexOf('>', lt + 2);
+        if (end < 0) break;
+        i = end + 1;
+        continue;
+      }
+      if (!isLetter(next) && !(next === '/' && isLetter(s.charAt(lt + 2)))) {
+        if (!inside) out += '&lt;';
+        i = lt + 1;
+        continue;
+      }
       var gt = s.indexOf('>', lt + 1);
       if (gt < 0) break;
       i = gt + 1;
       var tag = readTag(s, lt, gt);
+      if (!tag) continue;
       if (inside) {
-        if (tag && tag.name === inside) depth += tag.close ? -1 : 1;
-        if (depth === 0) inside = null;
+        if (tag.name === inside) {
+          if (tag.close) depth--;
+          else if (!selfClosed(tag)) depth++;
+          if (depth === 0) inside = null;
+        }
         continue;
       }
-      if (!tag) continue;
       if (DROP.indexOf(tag.name) >= 0) {
-        var selfClosed = /\/\s*$/.test(tag.attrs) && (tag.name === 'svg' || tag.name === 'math');
-        if (!tag.close && !selfClosed) { inside = tag.name; depth = 1; }
+        if (tag.close || selfClosed(tag)) continue;
+        if (RAW.indexOf(tag.name) >= 0) {
+          end = closeAt(lower, tag.name, i);
+          var endGt = end < 0 ? -1 : s.indexOf('>', end);
+          if (endGt < 0) break;
+          i = endGt + 1;
+          continue;
+        }
+        inside = tag.name;
+        depth = 1;
         continue;
       }
       out += keep(tag);
