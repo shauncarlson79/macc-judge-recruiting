@@ -1331,6 +1331,9 @@ for (const theme of ['light', 'dark']) {
   await page.waitForSelector('#view-big:not([hidden])');
   check(/bringing in judges/.test(await page.textContent('#h-big')) && await page.isVisible('#big-club'), 'big: member did not get the club leaderboard');
   check(await page.isHidden('#big-show'), 'big: a member sees the admin controls');
+  check(await page.evaluate(() => document.activeElement && document.activeElement.id === 'h-big'), 'big: focus did not start on the title');
+  await page.keyboard.press('Tab');
+  check(await page.evaluate(() => Boolean(document.activeElement && document.activeElement.closest('#big-controls'))), 'big: Tab from the title does not reach the controls');
   const tiles = await page.textContent('#big-club-tiles');
   check(/slots filled in all/.test(tiles) && /club asks so far/.test(tiles) && /slots from judges we asked/.test(tiles) && /days to go/.test(tiles), `big: tiles missing ${tiles}`);
   check(/Ranked by slots filled/.test(await page.textContent('#big-stamp')), 'big: not ranked by slots');

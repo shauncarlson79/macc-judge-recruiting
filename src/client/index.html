@@ -490,15 +490,16 @@
       <!-- Big screen for club meetings: names and counts only. Members see the club leaderboard; admins can also show
            overall progress and the full competition leaderboard. Refreshes every 5 minutes while open. -->
       <section class="big" id="view-big" aria-labelledby="h-big" hidden>
+        <div class="big-top">
+          <div><p class="big-eyebrow" id="big-eyebrow"></p><h2 id="h-big" tabindex="-1">Club progress</h2></div>
+          <p class="big-stamp" id="big-stamp" aria-live="polite"></p>
+        </div>
+        <!-- After the title, so Tab from the title reaches them; they float top-right on a big screen. -->
         <div class="big-controls" id="big-controls">
           <fieldset class="chips" id="big-show" hidden><legend>Show</legend></fieldset>
           <fieldset class="chips" id="big-rank"><legend>Rank by</legend></fieldset>
           <button type="button" class="btn btn-secondary" id="big-full">Full screen</button>
           <button type="button" class="btn btn-secondary" id="big-close">Close</button>
-        </div>
-        <div class="big-top">
-          <div><p class="big-eyebrow" id="big-eyebrow"></p><h2 id="h-big" tabindex="-1">Club progress</h2></div>
-          <p class="big-stamp" id="big-stamp" aria-live="polite"></p>
         </div>
         <p class="msg" id="msg-big" role="status" aria-live="polite"></p>
         <div class="stack" id="big-club" hidden>
