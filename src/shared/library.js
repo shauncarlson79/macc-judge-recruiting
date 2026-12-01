@@ -103,12 +103,44 @@ var Library = (function () {
   }
 
   /**
+   * Where a tag that starts before `from` ends: the first '>' that isn't inside a quoted attribute value (a quote
+   * only opens a value right after '=' and optional spaces, as in HTML), or -1. One forward scan.
+   */
+  function tagEnd(s, from) {
+    var i = from, afterEq = false;
+    while (i < s.length) {
+      var c = s.charAt(i);
+      if (c === '>') return i;
+      if (c === '=') { afterEq = true; i++; continue; }
+      if (afterEq && isSpace(c)) { i++; continue; }
+      if (afterEq && (c === '"' || c === "'")) {
+        var q = s.indexOf(c, i + 1);
+        if (q < 0) return -1;
+        i = q + 1;
+      } else {
+        i++;
+      }
+      afterEq = false;
+    }
+    return -1;
+  }
+
+  /** Just past the real closing tag of a raw-text element (script, style, ...) that opened before `from`, or -1. */
+  function skipRaw(s, lower, name, from) {
+    var end = closeAt(lower, name, from);
+    var gt = end < 0 ? -1 : tagEnd(s, end + 1);
+    return gt < 0 ? -1 : gt + 1;
+  }
+
+  /**
    * Keeps only the allowed tags, with no attributes except an https href on links. It reads the text like a browser
    * does, in one forward pass:
    * - a '<' that doesn't start a tag (as in "Takes < 3 hours") is kept as text (&lt;);
    * - comments (<!-- ... -->, which Word adds on paste) and other <! or <? markup are dropped whole;
+   * - a tag ends at the first '>' outside its quoted attribute values (so title="a > b" doesn't end it);
    * - blocked elements (DROP) go with everything inside them: script, style, iframe and noscript skip straight to
-   *   their real closing tag; the others nest, and a self-closing <svg/> or <math/> counts as closed;
+   *   their real closing tag, also inside another blocked element (except svg and math, where a browser doesn't
+   *   read them as raw text); the others nest, and a self-closing <svg/> or <math/> counts as closed;
    * - something left open (a blocked element, a comment, a tag with no '>') drops the rest, as the browser would.
    */
   function cleanHtml(html) {
@@ -137,12 +169,17 @@ var Library = (function () {
         i = lt + 1;
         continue;
       }
-      var gt = s.indexOf('>', lt + 1);
+      var gt = tagEnd(s, lt + 1);
       if (gt < 0) break;
       i = gt + 1;
       var tag = readTag(s, lt, gt);
       if (!tag) continue;
       if (inside) {
+        if (!tag.close && RAW.indexOf(tag.name) >= 0 && inside !== 'svg' && inside !== 'math') {
+          i = skipRaw(s, lower, tag.name, i); // a "</form>" written inside a script doesn't end the form
+          if (i < 0) break;
+          continue;
+        }
         if (tag.name === inside) {
           if (tag.close) depth--;
           else if (!selfClosed(tag)) depth++;
@@ -153,10 +190,8 @@ var Library = (function () {
       if (DROP.indexOf(tag.name) >= 0) {
         if (tag.close || selfClosed(tag)) continue;
         if (RAW.indexOf(tag.name) >= 0) {
-          end = closeAt(lower, tag.name, i);
-          var endGt = end < 0 ? -1 : s.indexOf('>', end);
-          if (endGt < 0) break;
-          i = endGt + 1;
+          i = skipRaw(s, lower, tag.name, i);
+          if (i < 0) break;
           continue;
         }
         inside = tag.name;

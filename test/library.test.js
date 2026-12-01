@@ -100,6 +100,19 @@ test('cleanHtml reads text like a browser: bare <, comments, raw-text blocks, se
   assert.ok(Date.now() - start < 300, `took ${Date.now() - start} ms`);
 });
 
+test('cleanHtml: quoted attribute values never end a tag; raw-text blocks inside blocked ones are skipped (PR #24 extra review)', () => {
+  assert.equal(Library.cleanHtml('<a title="Step 1 > Step 2" href="https://ncfca.org/judge">Sign up</a>'), '<a href="https://ncfca.org/judge">Sign up</a>');
+  assert.equal(Library.cleanHtml('<svg title="/>"><p>Hidden</p></svg><p>Real</p>'), '<p>Real</p>');
+  assert.equal(Library.cleanHtml('<script data-x="> </script>"><p>Leak</p></script><p>Real</p>'), '<p>Real</p>');
+  assert.equal(Library.cleanHtml('<iframe srcdoc="<p>a</p><iframe></iframe>">fallback</iframe><p>Real</p>'), '<p>Real</p>');
+  assert.equal(Library.cleanHtml('<form><script>var h = "</form><p>Hidden</p>";</script><p>Form body</p></form><p>Real</p>'), '<p>Real</p>');
+  assert.equal(Library.cleanHtml('<template><style>/* </template> */ .x{}</style><p>Hidden</p></template><p>Real</p>'), '<p>Real</p>');
+  assert.equal(Library.cleanHtml('<p>5 > 3</p>'), '<p>5 > 3</p>');
+  const start = Date.now();
+  ['<a' + ' x="'.repeat(20000) + '>', '<a' + ' ='.repeat(40000) + '>', '<form>' + '<script>'.repeat(10000)].forEach((h) => Library.cleanHtml(h));
+  assert.ok(Date.now() - start < 300, `took ${Date.now() - start} ms`);
+});
+
 test('checkResource and moveRow: https links, known categories and audiences, and moves within the list', () => {
   const ok = Library.checkResource({ title: 'Flyer', url: 'https://docs.example.com/f', category: 'printable', audience: 'members' }, []);
   assert.deepEqual([ok.isNew, ok.value.sort, ok.value.audience], [true, '1', 'members']);
