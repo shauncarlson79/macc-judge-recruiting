@@ -660,12 +660,19 @@ async function signIn(page, email) {
   check(!(await page.isHidden('#form-org')), 'orgs: claimed org not editable');
   await page.fill('#org-outcome', 'Talked to the front desk');
   await page.click('#form-org button[type=submit]');
-  check(/how you contacted/.test(await page.textContent('#msg-org')), 'orgs: a note without a method was accepted');
+  check(/how you contacted/.test(await page.textContent('#msg-orgform')), 'orgs: a note without a method was accepted (or shown away from Save)');
   await page.click('#org-method label.chip:has-text("Email")');
   await audit(page, 'org');
   await page.click('#form-org button[type=submit]');
   await page.waitForFunction(() => /Saved/.test(document.getElementById('msg-org').textContent));
   check(/Contacted/.test(await page.textContent('#org-info')) && /front desk/.test(await page.textContent('#org-contacts')), 'orgs: contact not logged');
+  // A contact that saved before a later change failed is cleared, so a retry can't log it twice (PR #19 review).
+  await page.evaluate(() => { window.previewOrgFail = 'status'; });
+  await page.click('#org-method label.chip:has-text("Text")');
+  await page.click('#org-status label.chip:has-text("Will share")');
+  await page.click('#form-org button[type=submit]');
+  await page.waitForFunction(() => /contact was saved/.test(document.getElementById('msg-orgform').textContent));
+  check(await page.isChecked('#org-method input[value=""]') && (await page.locator('#org-contacts li').count()) === 2, 'orgs: a saved contact was left in the form after a later failure');
   await page.click('#org-back');
   // A duplicate name is caught; a new one is added and claimed, then released.
   await page.fill('#orgs-search', 'the grace bible');
@@ -681,7 +688,17 @@ async function signIn(page, email) {
   await page.click('#form-orgadd button[type=submit]');
   await page.waitForSelector('#view-org:not([hidden])');
   check(/Added and claimed for Sam E\./.test(await page.textContent('#msg-org')), 'orgs: add not confirmed');
+  await page.click('#org-method label.chip:has-text("Phone call")');
+  await page.fill('#org-outcome', 'Left a voicemail');
+  await page.click('#form-org button[type=submit]');
+  await page.waitForFunction(() => /Saved/.test(document.getElementById('msg-org').textContent));
+  // Releasing asks first, since it clears the family's notes.
   await page.click('#org-release');
+  check(!(await page.isHidden('#org-release-confirm')), 'orgs: release did not ask first');
+  await page.click('#org-release-no');
+  check(await page.isHidden('#org-release-confirm') && !(await page.isHidden('#view-org')), 'orgs: Keep it did not cancel the release');
+  await page.click('#org-release');
+  await page.click('#org-release-yes');
   await page.waitForSelector('#view-orgs:not([hidden])');
   check(/Released/.test(await page.textContent('#msg-orgs')), 'orgs: release not confirmed');
   // Sign-out wipes the tracker; Back afterwards doesn't reopen it.
@@ -702,10 +719,25 @@ async function signIn(page, email) {
   await page.click('#orgs-list .prow:has-text("Hope Lutheran")');
   await page.waitForSelector('#view-org:not([hidden])');
   check(await page.isHidden('#form-org') && !(await page.isHidden('#org-reassign-wrap')), 'orgs: admin controls wrong on an open org');
+  check(await page.isHidden('#org-claim'), 'orgs: admin recruiting as Me offered a claim for some student');
+  check(/voicemail/.test(await page.textContent('#org-contacts')) && !(await page.isHidden('#org-contacts-wrap')), 'orgs: admin cannot see history on an open org');
   await page.selectOption('#org-reassign', 's9');
   await page.click('#org-reassign-go');
   await page.waitForFunction(() => /Assigned/.test(document.getElementById('msg-org').textContent));
   check(/Robin S\./.test(await page.textContent('#org-info')) && !(await page.isHidden('#form-org')), 'orgs: admin assign did not take');
+  // An admin recruiting as Me picks the student when adding.
+  await page.click('#org-back');
+  await page.click('#orgs-add');
+  await page.waitForSelector('#view-orgadd:not([hidden])');
+  check(!(await page.isHidden('#oa-student-wrap')), 'orgs: admin was not asked which student');
+  await page.fill('#oa-name', 'Admin Added Center');
+  await page.click('#oa-cat label.chip:has-text("Business")');
+  await page.click('#form-orgadd button[type=submit]');
+  check(/Pick the student/.test(await page.textContent('#msg-orgadd')), 'orgs: admin added without picking a student');
+  await page.selectOption('#oa-student', 's9');
+  await page.click('#form-orgadd button[type=submit]');
+  await page.waitForSelector('#view-org:not([hidden])');
+  check(/Added and claimed for Robin S\./.test(await page.textContent('#msg-org')), 'orgs: admin add not for the picked student');
   const sw = await page.evaluate(() => document.documentElement.scrollWidth);
   check(sw <= 390, `orgs: page scrolls sideways (${sw})`);
   check(errors.length === 0, `orgs: errors ${JSON.stringify(errors)}`);

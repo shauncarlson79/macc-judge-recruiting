@@ -150,6 +150,8 @@ const FAKE_SERVER = `
       if (!signedInAs) return { ok: false, signedIn: false };
       var me = orgMe();
       c = c || {};
+      // ui-check sets window.previewOrgFail to an action name to see how the page handles one failed change.
+      if (window.previewOrgFail && c.action === window.previewOrgFail) { window.previewOrgFail = ''; return { ok: false, message: 'Simulated failure.' }; }
       var claims = c.action === 'add' || c.action === 'claim';
       if (claims && !Orgs.canClaimFor(me, rosterRows, actorId)) return { ok: false, message: 'Organizations are claimed for a student.' };
       if (c.action === 'add') {
@@ -170,6 +172,7 @@ const FAKE_SERVER = `
       } else if (c.action === 'reassign') {
         if (me.role !== 'admin') return { ok: false, message: 'Only an admin can reassign an organization.' };
         if (!Orgs.isStudentRow(Orgs.rowById(rosterRows, c.to_id))) return { ok: false, message: 'Pick a student to reassign it to.' };
+        if (!Orgs.sameFamily(Orgs.rowById(rosterRows, c.to_id), Orgs.rowById(rosterRows, org.claimed_by_id))) org.notes = '';
         org.claimed_by_id = c.to_id;
         if (Orgs.statusOf(org) === 'open') org.status_id = 'claimed';
       } else {
@@ -183,10 +186,7 @@ const FAKE_SERVER = `
           orgContacts.push({ org_id: org.id, method_id: f.value.method_id, contact_date: f.value.contact_date, outcome: f.value.outcome, entered_by_id: me.id, created_at: new Date().toISOString() });
           if (org.status_id === 'claimed') org.status_id = 'contacted';
         } else if (c.action === 'release') { org.claimed_by_id = ''; org.status_id = 'open'; org.notes = ''; }
-        else if (c.action === 'reassign') {
-          if (me.role !== 'admin') return { ok: false, message: 'Only an admin can reassign an organization.' };
-          org.claimed_by_id = c.to_id;
-        } else return { ok: false, message: 'Nothing to save.' };
+        else return { ok: false, message: 'Nothing to save.' };
       }
       var o2 = orgView(); o2.saved = org.id; return o2;
     },
