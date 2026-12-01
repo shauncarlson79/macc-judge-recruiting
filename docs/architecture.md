@@ -219,6 +219,15 @@ check, then **Next line**; the last line offers **Start over**. A read-aloud tim
 and says how long the reading took, next to a rough target at 150 words a minute. It all runs in the browser: no server
 call, nothing saved, and the timer stops whenever the screen is left. Back from the browser reopens the Guide.
 
+### Printable Guide (Phase 2E-2)
+
+**Print scripts and links** at the top of the members' Guide opens a print screen built from the Guide already loaded
+(no server call). Every script in use prints, with the person's own version in place of the club's (marked "your
+version"), then the links with their addresses written out so they can be typed in from paper. Tick boxes (all ticked
+to start) leave sections out. On paper (`@media print`) only the scripts and links show, black on white in either
+theme, and links inside a script print their address after the words. **Print** opens the browser's print dialog; if
+the page blocks it, a note points to the browser's Print or Share menu. Back from the browser reopens the Guide.
+
 ## 5. Speed
 
 Apps Script calls take about half a second to a second, so the app:

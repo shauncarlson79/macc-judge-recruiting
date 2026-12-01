@@ -171,10 +171,24 @@
     .glist li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; overflow-wrap: anywhere; }
     .practice-line { background: var(--soft); border-radius: 12px; padding: 16px; font-size: 21px; line-height: 1.45; overflow-wrap: anywhere; min-height: 4em; }
     .practice-blank { background: var(--soft); border-radius: 12px; padding: 16px; margin: 0; color: var(--muted); font-weight: 600; min-height: 4em; }
-    #practice-prev:disabled { cursor: default; }
+    #practice-prev:disabled, #print-go:disabled { cursor: default; }
     .practice-time { font: 700 44px/1 var(--body); font-variant-numeric: tabular-nums; margin: 0; }
     footer { color: var(--muted); font-size: 13px; text-align: center; padding-bottom: 24px; }
     @media (prefers-reduced-motion: no-preference) { .card { transition: opacity .15s; } }
+    .print-title { font-weight: 700; margin: 0 0 6px; }
+    .print-item { border-top: 1px solid var(--line); padding-top: 12px; }
+    .print-links { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; overflow-wrap: anywhere; }
+    .print-links a { color: var(--blue); }
+    /* On paper: only the scripts and links, black on white, links written out, no buttons or menus. */
+    @media print {
+      :root { --bg: #fff; --surface: #fff; --fg: #000; --muted: #333; --line: #bbb; --blue: #000; --soft: #fff; color-scheme: light; }
+      body { font-size: 11pt; }
+      header.band, footer, .noprint { display: none !important; }
+      main, .card { padding: 0; border: 0; max-width: none; margin: 0; }
+      .print-item, .print-links li { break-inside: avoid; }
+      #print-body h3 { break-after: avoid; }
+      #print-body .rich a[href]::after { content: " (" attr(href) ")"; }
+    }
   </style>
 </head>
 <body>
@@ -604,11 +618,25 @@
         <button type="button" class="btn btn-secondary" id="practice-back">Back</button>
       </section>
 
+      <!-- Printable Guide: the scripts in use (your own versions where you have them) and the links written out -->
+      <section class="card" id="view-print" aria-labelledby="h-print" hidden>
+        <h2 id="h-print" tabindex="-1">Scripts and links</h2>
+        <div class="stack noprint">
+          <p class="note">Untick anything you don’t want on paper, then tap Print.</p>
+          <fieldset class="chips" id="print-pick"><legend>Include</legend></fieldset>
+          <p class="msg" id="msg-print" role="status" aria-live="polite"></p>
+          <div class="wiz-nav"><button type="button" class="btn btn-secondary" id="print-back">Back</button><button type="button" class="btn btn-primary" id="print-go">Print</button></div>
+          <p class="note">Nothing happens? Use your browser’s Print or Share menu.</p>
+        </div>
+        <div class="stack" id="print-body"></div>
+      </section>
+
       <!-- Members' Guide: club scripts, email templates, prayer, social media policy, videos, and resources -->
       <section class="card" id="view-guide" aria-labelledby="h-guide" hidden>
         <h2 id="h-guide" tabindex="-1">Scripts, emails &amp; help</h2>
         <p class="note">Copy a script, make it your own, and send it from your phone or email.</p>
         <p class="msg" id="msg-guide" role="status" aria-live="polite"></p>
+        <button type="button" class="btn btn-secondary" id="go-print">Print scripts and links</button>
         <div class="stack" id="guide-body"></div>
         <button type="button" class="btn btn-secondary" id="guide-back">Back</button>
       </section>
@@ -633,8 +661,8 @@
     var STATS_KEY = 'macc.stats';
     var draft = null; // the invite being logged; kept while moving between steps
     var lastLog = null; // method, date and credit kept for "Log another" after a save
-    var VIEWS = ['public', 'email', 'code', 'picker', 'welcome', 'log1', 'log2', 'log3', 'log4', 'logdone', 'person', 'guide', 'roster', 'rperson', 'orgs', 'orgadd', 'org', 'board', 'settings', 'sedit', 'library', 'ledit', 'myscript', 'practice'];
-    var state = { email: '', me: null, actors: [], seq: 0, guide: null, roster: null, rperson: null, orgs: null, org: null, board: null, settings: null, sedit: null, library: null, ledit: null, mine: null, myscript: null, practice: null };
+    var VIEWS = ['public', 'email', 'code', 'picker', 'welcome', 'log1', 'log2', 'log3', 'log4', 'logdone', 'person', 'guide', 'roster', 'rperson', 'orgs', 'orgadd', 'org', 'board', 'settings', 'sedit', 'library', 'ledit', 'myscript', 'practice', 'print'];
+    var state = { email: '', me: null, actors: [], seq: 0, guide: null, roster: null, rperson: null, orgs: null, org: null, board: null, settings: null, sedit: null, library: null, ledit: null, mine: null, myscript: null, practice: null, print: null };
     var pending = {}; // screen name -> number of the call that disabled its buttons
 
     // Browser storage can be blocked. A copy in memory keeps this tab working; storage only adds "remember me".
@@ -693,7 +721,7 @@
       else if (view === 'welcome') showWelcome(false);
       else if (/^log[1-4]$/.test(view)) showStep(Number(view.slice(3)), false);
       else if (view === 'person') { if (hubIsCurrent() && state.person) showPerson(state.person, false); else showWelcome(false); }
-      else if (view === 'guide' || view === 'myscript' || view === 'practice') { // the edit form reopens as the Guide (it may be stale)
+      else if (view === 'guide' || view === 'myscript' || view === 'practice' || view === 'print') { // the edit form reopens as the Guide (it may be stale)
         if (state.me && state.guide) { renderGuide(state.guide); say('msg-guide', ''); show('guide', false); } else if (state.me) showWelcome(false); else show('public', false);
       }
       // The roster is for admins with it loaded; a person form is never reopened from history (it may be stale).
@@ -824,6 +852,10 @@
       state.mine = null;
       state.myscript = null;
       state.practice = null;
+      state.print = null;
+      ['print-body'].forEach(function (id) { var el = $(id); while (el.firstChild) el.removeChild(el.firstChild); });
+      (function (box) { while (box.lastChild && box.lastChild.tagName !== 'LEGEND') box.removeChild(box.lastChild); })($('print-pick'));
+      say('msg-print', '');
       ['practice-line', 'practice-all'].forEach(function (id) { var el = $(id); while (el.firstChild) el.removeChild(el.firstChild); });
       ['practice-step', 'practice-target'].forEach(function (id) { $(id).textContent = ''; });
       say('msg-practice', '');
@@ -1591,6 +1623,89 @@
       practiceTick = setInterval(function () { if (p.started) $('practice-time').textContent = clock(Date.now() - p.started); }, 250);
     });
     $('practice-back').addEventListener('click', function () { renderGuide(state.guide); show('guide', true); });
+
+    // ---- Printable Guide (no server call: the Guide already loaded). Your own versions print in place of the club's. ----
+    function printSections(g) {
+      var out = [];
+      GUIDE_SECTIONS.forEach(function (sec) {
+        var items = g.scripts.filter(function (x) { return x.kind === sec[0]; });
+        if (items.length) out.push({ key: 's-' + sec[0], label: sec[1], scripts: items });
+      });
+      RESOURCE_SECTIONS.forEach(function (sec) {
+        var items = g.resources.filter(function (x) { return x.category === sec[0]; });
+        if (items.length) out.push({ key: 'r-' + sec[0], label: sec[1], links: items });
+      });
+      return out;
+    }
+
+    function renderPrint() {
+      var body = $('print-body');
+      while (body.firstChild) body.removeChild(body.firstChild);
+      var shown = 0;
+      printSections(state.guide).forEach(function (sec) {
+        if (!state.print[sec.key]) return;
+        shown++;
+        var part = document.createElement('section');
+        part.className = 'stack';
+        part.appendChild(text('h3', sec.label));
+        (sec.scripts || []).forEach(function (x) {
+          var mine = state.mine && Object.prototype.hasOwnProperty.call(state.mine, x.id) ? state.mine[x.id] : null;
+          var item = document.createElement('div');
+          item.className = 'print-item';
+          item.appendChild(text('p', x.title + (mine ? ' (your version)' : ''), 'print-title'));
+          if (x.subject) item.appendChild(text('p', 'Subject: ' + x.subject, 'subject'));
+          item.appendChild(richText(mine ? mine.html : x.html));
+          part.appendChild(item);
+        });
+        if (sec.links) {
+          var list = document.createElement('ul');
+          list.className = 'print-links';
+          sec.links.forEach(function (x) {
+            var li = text('li', x.title + ': ');
+            var a = text('a', x.url); // the address itself, so it can be typed in from paper
+            a.href = x.url;
+            a.target = '_blank';
+            a.rel = 'noopener noreferrer';
+            li.appendChild(a);
+            list.appendChild(li);
+          });
+          part.appendChild(list);
+        }
+        body.appendChild(part);
+      });
+      if (!shown) body.appendChild(text('p', 'Nothing is ticked yet.', 'empty'));
+      $('print-go').disabled = !shown;
+    }
+
+    function showPrint(push) {
+      if (!state.guide) return;
+      var sections = printSections(state.guide);
+      state.print = {};
+      var pick = $('print-pick');
+      while (pick.lastChild && pick.lastChild.tagName !== 'LEGEND') pick.removeChild(pick.lastChild);
+      sections.forEach(function (sec) {
+        state.print[sec.key] = true; // everything starts ticked
+        var label = document.createElement('label');
+        label.className = 'chip';
+        var input = document.createElement('input');
+        input.type = 'checkbox';
+        input.checked = true;
+        input.addEventListener('change', function () { state.print[sec.key] = input.checked; renderPrint(); });
+        label.appendChild(input);
+        label.appendChild(text('span', sec.label));
+        pick.appendChild(label);
+      });
+      say('msg-print', '');
+      say('msg-guide', '');
+      renderPrint();
+      show('print', push);
+    }
+
+    $('go-print').addEventListener('click', function () { showPrint(true); });
+    $('print-back').addEventListener('click', function () { renderGuide(state.guide); show('guide', true); });
+    $('print-go').addEventListener('click', function () {
+      try { window.print(); } catch (err) { say('msg-print', 'Printing is blocked here. Use your browser\u2019s Print or Share menu.', 'error'); }
+    });
 
     // ---- Roster admin (rosterData, rosterSave; admins only, checked on the server; rules in src/shared/roster.js). ----
     var ROLE_LABEL = { admin: 'Admin', parent: 'Parent', student: 'Student' };
