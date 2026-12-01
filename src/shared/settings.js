@@ -80,7 +80,12 @@ var Settings = (function () {
       if (!(date > trimmed(ctx.recruiting_start) && date < trimmed(ctx.tournament_start))) {
         return refuse('Please pick a date after recruiting starts (' + ctx.recruiting_start + ') and before the tournament (' + ctx.tournament_start + ').');
       }
-      var others = (ctx.rows || []).filter(function (r) { return trimmed(r && r.id) !== id && isActive(r); });
+      // Only rows the public chart draws (Stats.cleanMilestones): a mistyped date or one from an earlier season
+      // is skipped there, so it mustn't block a new milestone here.
+      var others = (ctx.rows || []).filter(function (r) {
+        var d = trimmed(r && r.date);
+        return trimmed(r && r.id) !== id && isActive(r) && realDate(d) && d > trimmed(ctx.recruiting_start) && d < trimmed(ctx.tournament_start);
+      });
       if (others.some(function (r) { return trimmed(r.date) === date; })) return refuse('Another milestone in use is already on that date.');
       var bad = others.some(function (r) {
         var p = Math.round(Number(r.pct) * 100), d = trimmed(r.date);
@@ -134,6 +139,15 @@ var Settings = (function () {
     return { ok: true, id: newId, isNew: true, value: value };
   }
 
+  /** Labels of retired items, by id, so old invites and organizations still show their names (forms offer active only). */
+  function retiredLabels(lists) {
+    var out = {};
+    (lists || []).forEach(function (rows) {
+      (rows || []).forEach(function (r) { var id = trimmed(r && r.id); if (id && !isActive(r)) out[id] = trimmed(r.label); });
+    });
+    return out;
+  }
+
   /** New sort numbers (1, 2, 3, ...) for the whole list after moving one item up or down; [] if it can't move. */
   function moveItem(rows, id, dir) {
     var list = sorted(rows || []);
@@ -144,7 +158,7 @@ var Settings = (function () {
     return list.map(function (r, k) { return { id: trimmed(r.id), sort: String(k + 1) }; });
   }
 
-  return { KEYS: KEYS, LISTS: LISTS, STAGES: STAGES, checkSetting: checkSetting, checkMilestone: checkMilestone, checkItem: checkItem, moveItem: moveItem, sorted: sorted };
+  return { KEYS: KEYS, LISTS: LISTS, STAGES: STAGES, checkSetting: checkSetting, checkMilestone: checkMilestone, checkItem: checkItem, moveItem: moveItem, sorted: sorted, retiredLabels: retiredLabels };
 })();
 
 if (typeof module !== 'undefined' && module.exports) {

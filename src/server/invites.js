@@ -77,6 +77,7 @@ var InvitesApi = (function () {
       today: todayFor(cfg),
       recruiting_start: cfg.recruiting_start,
       lookups: { judgeTypes: active(lk.judgeTypes), relationships: active(lk.relationships), methods: active(lk.methods), statuses: active(lk.statuses) },
+      retired_labels: Settings.retiredLabels([lk.judgeTypes, lk.relationships, lk.methods, lk.statuses]), // for old invites
       hub: Invites.hub(mine, contacts, lk.statuses, studentGoals(cfg, s.roster), todayFor(cfg), lk.judgeTypes, cfg.timezone),
       club: { slots: club.slots, need: club.need, target: club.target }
     };

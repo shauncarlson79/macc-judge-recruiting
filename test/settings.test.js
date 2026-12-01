@@ -205,6 +205,27 @@ test('settingsSave: a duplicate settings row in the sheet still takes the change
   assert.match(env.context.settingsSave(t, { kind: 'milestone', date: '2027-01-10', pct: '95', label: 'x' }).message, /rise over time/);
 });
 
+// Carried over from the PR #22 review into 2C-2.
+test('checkMilestone: rows the public chart skips (mistyped or from an earlier season) never block a new one', () => {
+  const rows = [{ id: 'ms-typo', date: '12/25/2026', pct: '0.9', label: 'a', active: 'TRUE' },
+    { id: 'ms-last-year', date: '2026-01-20', pct: '0.95', label: 'b', active: 'TRUE' }];
+  assert.equal(Settings.checkMilestone({ date: '2026-12-25', pct: '30', label: 'x' }, { ...MS, rows }).ok, true);
+});
+
+test('hubData and orgData: retired items leave the forms but keep their names for old invites and organizations', () => {
+  const env = setupEnv();
+  const t = env.signIn('admin@example.com');
+  env.context.settingsSave(t, { kind: 'item', list: 'Relationships', id: 'rel-church', label: 'Church', active: false });
+  env.context.settingsSave(t, { kind: 'item', list: 'ContactMethods', id: 'cm-email', label: 'Email', active: false });
+  const h = plain(env.context.hubData(t, 'r-s1'));
+  assert.ok(!h.lookups.relationships.some((r) => r.id === 'rel-church'));
+  assert.equal(h.retired_labels['rel-church'], 'Church');
+  assert.equal(h.retired_labels['rel-family'], undefined); // only retired ones
+  const o = plain(env.context.orgData(t));
+  assert.ok(!o.methods.some((m) => m.id === 'cm-email'));
+  assert.equal(o.retired_labels['cm-email'], 'Email');
+});
+
 test('settingsSave: an admin demoted or signed out before the save runs is refused under the lock', () => {
   const env = setupEnv();
   const t = env.signIn('admin@example.com');

@@ -125,6 +125,11 @@
     .board { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
     .board li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 12px; border: 2px solid var(--line); border-radius: 12px; overflow-wrap: anywhere; }
     .board li.you { border-color: var(--blue); }
+    .srow { display: flex; gap: 6px; align-items: stretch; }
+    .srow .prow { flex: 1; min-width: 0; }
+    #set-tour .prow span { flex: none; max-width: 50%; }
+    .mv { min-width: 44px; min-height: 44px; border: 2px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--fg); font: 600 18px var(--body); cursor: pointer; }
+    .mv:disabled { opacity: .4; cursor: default; }
     .board li.sep { border: 0; padding: 4px 0 0; color: var(--muted); }
     .board small { color: var(--muted); white-space: nowrap; }
     .funnel { display: flex; flex-direction: column; gap: 8px; }
@@ -288,6 +293,7 @@
         <button type="button" class="btn btn-secondary" id="go-orgs">Churches &amp; organizations</button>
         <button type="button" class="btn btn-secondary" id="go-board">Club progress</button>
         <button type="button" class="btn btn-secondary" id="go-roster" hidden>Club roster</button>
+        <button type="button" class="btn btn-secondary" id="go-settings" hidden>Settings</button>
         <form id="form-snapshot" class="admin" novalidate hidden>
           <h3>Today's slot count</h3>
           <p class="note">Copy the numbers from the NCFCA judge sign-up page. Saving a date again replaces it.</p>
@@ -479,6 +485,36 @@
         </form>
       </section>
 
+      <!-- Settings (admins only): tournament settings, milestones, and pick lists; nothing is deleted, only retired -->
+      <section class="card" id="view-settings" aria-labelledby="h-settings" hidden>
+        <h2 id="h-settings" tabindex="-1">Settings</h2>
+        <p class="note">Changes show for everyone right away. Milestones and list items are retired, never deleted, so old invites keep their labels.</p>
+        <p class="msg" id="msg-settings" role="status" aria-live="polite"></p>
+        <section class="stack" aria-labelledby="h-set-tour"><h3 id="h-set-tour">Tournament</h3><ul class="plist" id="set-tour"></ul></section>
+        <section class="stack" aria-labelledby="h-set-ms"><h3 id="h-set-ms">Milestones</h3><ul class="plist" id="set-ms"></ul>
+          <button type="button" class="btn btn-secondary" id="set-ms-add">Add a milestone</button></section>
+        <section class="stack" aria-labelledby="h-set-lists"><h3 id="h-set-lists">Lists</h3>
+          <fieldset class="chips" id="set-list"><legend>Which list</legend></fieldset>
+          <ul class="plist" id="set-items"></ul>
+          <button type="button" class="btn btn-secondary" id="set-item-add">Add an item</button></section>
+        <button type="button" class="btn btn-secondary" id="settings-back">Back</button>
+      </section>
+
+      <section class="card" id="view-sedit" aria-labelledby="h-sedit" hidden>
+        <h2 id="h-sedit" tabindex="-1">Change a setting</h2>
+        <form id="form-sedit" novalidate class="stack">
+          <div class="field" id="se-value-wrap"><label for="se-value" id="se-value-l">Value</label><input id="se-value" type="text" autocomplete="off" maxlength="200"><p class="note" id="se-note"></p></div>
+          <div class="field" id="se-date-wrap"><label for="se-date">Date</label><input id="se-date" type="date"></div>
+          <div class="field" id="se-pct-wrap"><label for="se-pct">Percent of slots needed (1 to 100)</label><input id="se-pct" type="text" inputmode="numeric" autocomplete="off" maxlength="3"></div>
+          <div class="field" id="se-label-wrap"><label for="se-label" id="se-label-l">Name</label><input id="se-label" type="text" autocomplete="off" maxlength="60"></div>
+          <fieldset class="chips" id="se-counts"><legend>Counts toward the judge goal?</legend></fieldset>
+          <fieldset class="chips" id="se-stage"><legend>Where it stands in the funnel</legend></fieldset>
+          <fieldset class="chips" id="se-active"><legend>In use?</legend></fieldset>
+          <p class="msg" id="msg-sedit" role="status" aria-live="polite"></p>
+          <div class="wiz-nav"><button type="button" class="btn btn-secondary" id="sedit-back">Back</button><button type="submit" class="btn btn-primary">Save</button></div>
+        </form>
+      </section>
+
       <!-- Members' Guide: club scripts, email templates, prayer, social media policy, videos, and resources -->
       <section class="card" id="view-guide" aria-labelledby="h-guide" hidden>
         <h2 id="h-guide" tabindex="-1">Scripts, emails &amp; help</h2>
@@ -507,8 +543,8 @@
     var STATS_KEY = 'macc.stats';
     var draft = null; // the invite being logged; kept while moving between steps
     var lastLog = null; // method, date and credit kept for "Log another" after a save
-    var VIEWS = ['public', 'email', 'code', 'picker', 'welcome', 'log1', 'log2', 'log3', 'log4', 'logdone', 'person', 'guide', 'roster', 'rperson', 'orgs', 'orgadd', 'org', 'board'];
-    var state = { email: '', me: null, actors: [], seq: 0, guide: null, roster: null, rperson: null, orgs: null, org: null, board: null };
+    var VIEWS = ['public', 'email', 'code', 'picker', 'welcome', 'log1', 'log2', 'log3', 'log4', 'logdone', 'person', 'guide', 'roster', 'rperson', 'orgs', 'orgadd', 'org', 'board', 'settings', 'sedit'];
+    var state = { email: '', me: null, actors: [], seq: 0, guide: null, roster: null, rperson: null, orgs: null, org: null, board: null, settings: null, sedit: null };
     var pending = {}; // screen name -> number of the call that disabled its buttons
 
     // Browser storage can be blocked. A copy in memory keeps this tab working; storage only adds "remember me".
@@ -572,6 +608,11 @@
       else if (view === 'board') { if (state.me && state.board) show('board', false); else if (state.me) showWelcome(false); else show('public', false); }
       else if (view === 'orgs' || view === 'orgadd' || view === 'org') {
         if (state.me && state.orgs) { renderOrgs(); show('orgs', false); }
+        else if (state.me) showWelcome(false); else show('public', false);
+      }
+      // Settings reopen as the list (an edit form may be stale), for an admin with them loaded.
+      else if (view === 'settings' || view === 'sedit') {
+        if (state.me && state.me.role === 'admin' && state.settings) { renderSettings(); show('settings', false); }
         else if (state.me) showWelcome(false); else show('public', false);
       }
       else if (view === 'roster' || view === 'rperson') {
@@ -677,7 +718,17 @@
       while (famSelect.firstChild) famSelect.removeChild(famSelect.firstChild);
       ['msg-roster', 'msg-rperson'].forEach(function (id) { say(id, ''); });
       $('h-rperson').textContent = 'Add a person';
-      ['rp-new-wrap', 'rp-status', 'go-roster'].forEach(function (id) { $(id).hidden = true; });
+      ['rp-new-wrap', 'rp-status', 'go-roster', 'go-settings'].forEach(function (id) { $(id).hidden = true; });
+      state.settings = null;
+      state.sedit = null;
+      ['set-tour', 'set-ms', 'set-items'].forEach(function (id) { var el = $(id); while (el.firstChild) el.removeChild(el.firstChild); });
+      ['set-list', 'se-counts', 'se-stage', 'se-active'].forEach(function (id) {
+        var box = $(id);
+        while (box.lastChild && box.lastChild.tagName !== 'LEGEND') box.removeChild(box.lastChild);
+      });
+      ['se-value', 'se-date', 'se-pct', 'se-label'].forEach(function (id) { $(id).value = ''; });
+      ['se-note', 'h-sedit'].forEach(function (id) { $(id).textContent = ''; });
+      ['msg-settings', 'msg-sedit'].forEach(function (id) { say(id, ''); });
       var guideBody = $('guide-body');
       while (guideBody.firstChild) guideBody.removeChild(guideBody.firstChild);
       ['list-yes', 'list-wait', 'list-declined'].forEach(function (id) { var l = $(id); while (l.firstChild) l.removeChild(l.firstChild); });
@@ -765,6 +816,7 @@
       var admin = state.me.role === 'admin';
       $('form-snapshot').hidden = !admin;
       $('go-roster').hidden = !admin;
+      $('go-settings').hidden = !admin;
       if (admin && !$('snap-date').value) $('snap-date').value = todayCentral();
       if (admin) $('snap-date').max = todayCentral();
       if (admin && lastStats) $('snap-date').min = lastStats.chart.start;
@@ -813,6 +865,9 @@
 
     function labelFor(list, id) {
       for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i].label;
+      // A retired item isn't offered any more, but old invites and organizations still show its name.
+      var old = [state.hub && state.hub.retired_labels, state.orgs && state.orgs.retired_labels];
+      for (var j = 0; j < old.length; j++) if (old[j] && Object.prototype.hasOwnProperty.call(old[j], id)) return old[j][id];
       return '';
     }
 
@@ -1391,6 +1446,151 @@
         say('msg-roster', 'Saved. ' + person.first_name + ' is on the roster' + (person.active ? '.' : ' as inactive.'), 'ok');
       });
     });
+
+    // ---- Admin settings (settingsData, settingsSave; admins only, checked on the server; rules in src/shared/settings.js). ----
+    var SETTING_LABEL = { tournament_name: 'Tournament name', tournament_start: 'First day', tournament_end: 'Last day', venue: 'Venue',
+      slot_need: 'Judge slots needed', slot_target: 'Club target (slots)', avg_slots_per_judge: 'Average slots per judge',
+      ask_multiplier: 'Asks per judge goal', judges_per_student_override: 'Judges per student', asks_per_student_override: 'Asks per student',
+      recruiting_start: 'Recruiting starts', judge_signup_url: 'Judge sign-up link', contact_email: 'Contact email' };
+    var SETTING_DATES = ['tournament_start', 'tournament_end', 'recruiting_start'];
+    var LIST_LABEL = { JudgeTypes: 'Judge types', Relationships: 'How they know us', ContactMethods: 'Contact methods',
+      Statuses: 'Where invites stand', OrgCategories: 'Organization types' };
+
+    function settingRow(main, sub, onClick) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'prow';
+      b.appendChild(text('span', main));
+      b.appendChild(text('small', sub));
+      b.addEventListener('click', onClick);
+      return b;
+    }
+
+    function renderSettings() {
+      var d = state.settings;
+      ['set-tour', 'set-ms', 'set-items'].forEach(function (id) { var el = $(id); while (el.firstChild) el.removeChild(el.firstChild); });
+      d.settings.forEach(function (st) {
+        var shown = st.value === '' ? 'Calculated' : SETTING_DATES.indexOf(st.key) >= 0 ? fmtDate(st.value) : st.value;
+        if (d.problems.indexOf(st.key) >= 0) shown += ' (the sheet had a value that isn\u2019t valid)';
+        var li = document.createElement('li');
+        li.appendChild(settingRow(SETTING_LABEL[st.key] || st.key, shown, function () { showSettingEdit({ kind: 'setting', key: st.key }, true); }));
+        $('set-tour').appendChild(li);
+      });
+      d.milestones.forEach(function (m) {
+        var li = document.createElement('li');
+        li.appendChild(settingRow(m.label, fmtDate(m.date) + ' \u00b7 ' + m.pct + '%' + (m.active ? '' : ' \u00b7 retired'), function () { showSettingEdit({ kind: 'milestone', id: m.id }, true); }));
+        $('set-ms').appendChild(li);
+      });
+      if (!$('set-ms').firstChild) $('set-ms').appendChild(text('li', 'No milestones yet.', 'empty'));
+      if (!document.querySelector('input[name="setlist"]')) {
+        fillChips('set-list', Object.keys(LIST_LABEL).map(function (k) { return { id: k, label: LIST_LABEL[k] }; }), 'setlist');
+        setChip('setlist', 'JudgeTypes');
+      }
+      var list = chipValue('setlist') || 'JudgeTypes', items = d.lists[list] || [];
+      items.forEach(function (it, i) {
+        var li = document.createElement('li');
+        li.className = 'srow';
+        var sub = [];
+        if (list === 'Statuses' && STAGE_NAME[it.stage] !== it.label) sub.push(STAGE_NAME[it.stage] || it.stage); // its funnel stage, when the name differs
+        if (list === 'JudgeTypes' && !it.counts_toward_goal) sub.push('doesn\u2019t count');
+        if (!it.active) sub.push('retired');
+        li.appendChild(settingRow(it.label, sub.join(' \u00b7 '), function () { showSettingEdit({ kind: 'item', list: list, id: it.id }, true); }));
+        [['up', '\u2191', i === 0], ['down', '\u2193', i === items.length - 1]].forEach(function (m) {
+          var mv = text('button', m[1], 'mv');
+          mv.type = 'button';
+          mv.setAttribute('aria-label', 'Move ' + it.label + ' ' + m[0]);
+          mv.disabled = m[2];
+          mv.addEventListener('click', function () { saveSettings('settings', { kind: 'move', list: list, id: it.id, dir: m[0] }, 'msg-settings', 'Moved.'); });
+          li.appendChild(mv);
+        });
+        $('set-items').appendChild(li);
+      });
+    }
+
+    function showSettings(push) {
+      call('welcome', 'settingsData', [store.get(TOKEN_KEY)], function (r) {
+        if (authFailed(r)) return;
+        if (!r.ok) { say('msg-welcome', r.message || 'Settings didn\u2019t load. Please try again.', 'error'); return; }
+        state.settings = r;
+        renderSettings();
+        say('msg-settings', '');
+        show('settings', push);
+      });
+    }
+
+    // Saves one change; the server checks it again and answers with every setting, so the list is redrawn from that.
+    function saveSettings(section, change, msgId, done) {
+      say(msgId, '');
+      call(section, 'settingsSave', [store.get(TOKEN_KEY), change], function (r) {
+        if (authFailed(r)) return;
+        if (!r.ok) { say(msgId, r.message || 'That didn\u2019t save. Please try again.', 'error'); return; }
+        state.settings = r;
+        renderSettings();
+        if (section !== 'settings') show('settings', true);
+        say('msg-settings', done, 'ok');
+      });
+    }
+
+    // edit: { kind: 'setting', key } | { kind: 'milestone', id? } | { kind: 'item', list, id? }
+    function showSettingEdit(edit, push) {
+      var d = state.settings, row = null;
+      if (edit.kind === 'setting') row = d.settings.filter(function (x) { return x.key === edit.key; })[0];
+      if (edit.kind === 'milestone' && edit.id) row = d.milestones.filter(function (x) { return x.id === edit.id; })[0];
+      if (edit.kind === 'item' && edit.id) row = (d.lists[edit.list] || []).filter(function (x) { return x.id === edit.id; })[0];
+      if ((edit.kind === 'setting' || edit.id) && !row) return;
+      state.sedit = edit;
+      var isDate = edit.kind === 'setting' && SETTING_DATES.indexOf(edit.key) >= 0;
+      $('h-sedit').textContent = edit.kind === 'setting' ? SETTING_LABEL[edit.key] || edit.key :
+        edit.kind === 'milestone' ? (row ? row.label : 'Add a milestone') : (row ? row.label : 'Add to ' + LIST_LABEL[edit.list].toLowerCase());
+      $('se-value-wrap').hidden = edit.kind !== 'setting';
+      $('se-value-l').textContent = edit.kind === 'setting' ? SETTING_LABEL[edit.key] || edit.key : 'Value';
+      $('se-value').type = isDate ? 'date' : 'text';
+      $('se-value').value = row && edit.kind === 'setting' ? row.value : '';
+      $('se-note').textContent = row && row.note ? row.note : /override|avg_/.test(edit.key || '') ? 'Leave blank to use the calculated number.' : '';
+      $('se-date-wrap').hidden = $('se-pct-wrap').hidden = edit.kind !== 'milestone';
+      $('se-date').value = edit.kind === 'milestone' && row ? row.date : '';
+      $('se-pct').value = edit.kind === 'milestone' && row ? String(row.pct) : '';
+      $('se-label-wrap').hidden = edit.kind === 'setting';
+      $('se-label-l').textContent = edit.kind === 'milestone' ? 'Label (shown on the public chart)' : 'Name';
+      $('se-label').value = edit.kind !== 'setting' && row ? row.label : '';
+      $('se-counts').hidden = !(edit.kind === 'item' && edit.list === 'JudgeTypes');
+      fillChips('se-counts', [{ id: 'TRUE', label: 'Yes' }, { id: 'FALSE', label: 'No' }], 'secounts');
+      setChip('secounts', row && row.counts_toward_goal === false ? 'FALSE' : 'TRUE');
+      // A status's funnel stage is picked once, when it's added, and never changes.
+      $('se-stage').hidden = !(edit.kind === 'item' && edit.list === 'Statuses' && !row);
+      fillChips('se-stage', d.stages.map(function (st) { return { id: st, label: STAGE_NAME[st] || st }; }), 'sestage');
+      $('se-active').hidden = edit.kind === 'setting' || !row;
+      fillChips('se-active', [{ id: 'TRUE', label: 'In use' }, { id: 'FALSE', label: 'Retired' }], 'seactive');
+      setChip('seactive', row && row.active === false ? 'FALSE' : 'TRUE');
+      say('msg-sedit', '');
+      say('msg-settings', ''); // so cancelling this form never leaves an earlier "Saved." showing
+      show('sedit', push);
+    }
+
+    $('form-sedit').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var ed = state.sedit, change;
+      if (!ed) return;
+      var active = chipValue('seactive') !== 'FALSE';
+      if (ed.kind === 'setting') change = { kind: 'setting', key: ed.key, value: $('se-value').value.trim() };
+      else if (ed.kind === 'milestone') change = { kind: 'milestone', id: ed.id || '', date: $('se-date').value, pct: $('se-pct').value.trim(), label: $('se-label').value.trim(), active: active };
+      else {
+        change = { kind: 'item', list: ed.list, id: ed.id || '', label: $('se-label').value.trim(), active: active };
+        if (ed.list === 'JudgeTypes') change.counts_toward_goal = chipValue('secounts') !== 'FALSE';
+        if (ed.list === 'Statuses' && !ed.id) {
+          change.stage = chipValue('sestage');
+          if (!change.stage) { say('msg-sedit', 'Pick where it stands in the funnel.', 'error'); return; }
+        }
+      }
+      saveSettings('sedit', change, 'msg-sedit', 'Saved.');
+    });
+
+    $('go-settings').addEventListener('click', function () { showSettings(true); });
+    $('settings-back').addEventListener('click', function () { showWelcome(true); });
+    $('sedit-back').addEventListener('click', function () { cancelCalls(); show('settings', true); });
+    $('set-ms-add').addEventListener('click', function () { showSettingEdit({ kind: 'milestone' }, true); });
+    $('set-item-add').addEventListener('click', function () { showSettingEdit({ kind: 'item', list: chipValue('setlist') || 'JudgeTypes' }, true); });
+    $('set-list').addEventListener('change', function () { if (state.settings) renderSettings(); });
 
     // ---- Organization tracker (orgData, orgSave; rules in src/shared/orgs.js; the server checks every change). ----
     // Organizations are claimed for a student: the one being recruited for. A parent recruiting as "Me" uses their
