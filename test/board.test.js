@@ -97,19 +97,49 @@ test('Board.build: a mistyped stage counts as Asked, so the funnel always adds u
   assert.equal(b.funnel.find((f) => f.stage === 'said_yes').count, 1); // trimmed, still known
 });
 
-test('clubBoard: your place matches trimmed ids, and an admin who is also a parent just sees the top', () => {
+// Six families of two students with 4 asks each: 12 students ahead of Robin (3 asks), 6 families ahead of the Evans (2).
+function addRivals(env) {
+  for (let f = 0; f < 6; f++) {
+    env.context.Db.append('Families', { id: 'fx' + f, name: 'Fam' + f, active: 'TRUE' });
+    for (let k = 0; k < 2; k++) {
+      const id = 'x' + f + k;
+      env.context.Db.append('Roster', student(id, 'Kid' + f + k, 'K', 'fx' + f));
+      for (let n = 0; n < 4; n++) env.context.Db.append('Invites', inv(id + '-' + n, id, 'st-asked', '2026-11-10'));
+    }
+  }
+}
+
+test('clubBoard: an admin who is also a parent just sees the top, not their family or every student', () => {
   const env = setupEnv();
   env.context.Db.update('Roster', 'id', 'r-admin', { family_id: 'fam-a' });
-  const many = [];
-  for (let i = 0; i < 12; i++) many.push(student('k' + i, 'Kid' + String.fromCharCode(65 + i), 'K', 'fam-b'));
-  many.forEach((r) => env.context.Db.append('Roster', r));
-  const families = [];
-  for (let i = 0; i < 6; i++) { families.push({ id: 'fx' + i, name: 'Fam' + i, active: 'TRUE' }); env.context.Db.append('Families', families[i]); }
+  addRivals(env);
   const admin = plain(env.context.clubBoard(env.signIn('admin@example.com')));
+  assert.equal(admin.families.by_asks.top.some((r) => r.id === 'fam-a'), false); // the Evans are below the cut
   assert.deepEqual(admin.families.by_asks.you, []);
   assert.deepEqual(admin.students.by_asks.you, []);
-  env.context.CacheService.getScriptCache().remove('club-board:v1');
-  env.context.Db.update('Roster', 'id', 'r-s3', { id: ' r-s3 ' }); // a stray space typed into the sheet
+  const pat = plain(env.context.clubBoard(env.signIn('parent@example.com'))); // a parent does see their family's place
+  assert.deepEqual(pat.families.by_asks.you.map((r) => r.id), ['fam-a']);
+});
+
+test('clubBoard: your place matches when the sheet has a stray space in your id', () => {
+  const env = setupEnv();
+  addRivals(env);
+  const sheet = env.spreadsheet.getSheetByName('Roster');
+  const col = sheet.rows[0].indexOf('id');
+  const row = sheet.rows.find((r) => r[col] === 'r-s3');
+  row[col] = ' r-s3 '; // typed into the sheet by hand (Db.update never changes the id column)
   const robin = plain(env.context.clubBoard(env.signIn('robin@example.com')));
-  assert.equal(robin.students.by_asks.you.length + robin.students.by_asks.top.filter((r) => r.id === 'r-s3').length, 1);
+  assert.equal(robin.students.by_asks.top.some((r) => r.id === 'r-s3'), false); // below the cut
+  assert.deepEqual(robin.students.by_asks.you.map((r) => r.id), ['r-s3']);
+});
+
+test('Board.build: rows with a blank or space-only id are skipped, not lumped together', () => {
+  const roster = [...ROSTER, student(' ', 'Blank', 'B', 'fam-a'), student('', 'Empty', 'E', 'fam-b')];
+  const invites = [...INVITES, inv('i8', ' ', 'st-asked', '2026-11-10'), inv(' ', 'r-s1', 'st-asked', '2026-11-10')];
+  const families = [...FAMS, { id: ' ', name: 'Nobody', active: 'TRUE' }];
+  const b = plain(Board.build({ invites, statuses: [...STATUSES, { id: ' ', stage: 'declined' }], judgeTypes: TYPES, roster, families,
+    recruitingStart: '2026-11-01', today: '2026-11-30' }));
+  assert.equal(b.total_asks, 5); // same as without the blank rows
+  assert.deepEqual(b.students.by_asks.map((r) => r.name), ['Robin S.', 'Sam E.', 'Sky E.']);
+  assert.deepEqual(b.families.by_asks.map((r) => r.name), ['Smith', 'Evans']);
 });
