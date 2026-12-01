@@ -143,3 +143,11 @@ test('Board.build: rows with a blank or space-only id are skipped, not lumped to
   assert.deepEqual(b.students.by_asks.map((r) => r.name), ['Robin S.', 'Sam E.', 'Sky E.']);
   assert.deepEqual(b.families.by_asks.map((r) => r.name), ['Smith', 'Evans']);
 });
+
+test('Board.build: a date that does not exist is left off the weekly chart, but the ask still counts', () => {
+  const invites = [inv('a', 'r-s1', 'st-asked', '2026-11-31'), inv('b', 'r-s1', 'st-asked', '2026-02-30')];
+  const b = plain(Board.build({ invites, statuses: STATUSES, judgeTypes: TYPES, roster: ROSTER, families: FAMS,
+    recruitingStart: '2026-11-01', today: '2026-12-02' }));
+  assert.equal(b.total_asks, 2);
+  assert.equal(b.weeks.reduce((n, w) => n + w.asks, 0), 0);
+});
