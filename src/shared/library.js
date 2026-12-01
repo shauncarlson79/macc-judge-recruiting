@@ -87,6 +87,43 @@ var Library = (function () {
     return /^https:\/\/[^\s"'<>]+$/i.test(href) && href.length <= MAX.url ? '<a href="' + href + '">' : '<a>';
   }
 
+  /**
+   * Writes the cleaned text with clean paragraphs: a div or p starts a paragraph that's only written once it has
+   * something in it (so wrapper boxes and blank spacer lines add nothing), paragraphs never nest, and lists and
+   * headings close any open paragraph. When the text uses paragraphs at all, loose top-level text (like the first line
+   * typed in a box, before the box's own divs) gets one too, so every line is spaced the same.
+   */
+  function paragraphs(wrapTop) {
+    var out = '', open = false, pending = false, depth = 0;
+    var needP = function () { return !open && (pending || (wrapTop && depth === 0)); };
+    var openP = function () { out += '<p>'; open = true; pending = false; };
+    var closeP = function () { if (open) { out += '</p>'; open = false; } };
+    return {
+      text: function (t) {
+        if (!t) return;
+        if (/\S/.test(t)) { if (needP()) openP(); out += t; }
+        else if (!needP()) out += t; // spaces between blocks are dropped
+      },
+      tag: function (tag) {
+        var name = RENAME[tag.name] || tag.name;
+        if (name === 'p') { closeP(); pending = !tag.close; return; }
+        if (name === 'ul' || name === 'ol' || name === 'li' || name === 'h4') {
+          closeP();
+          pending = false;
+          out += '<' + tag.close + name + '>';
+          depth = Math.max(0, depth + (tag.close ? -1 : 1));
+          return;
+        }
+        var k = keep(tag);
+        if (!k) return;
+        if (name === 'br' && needP()) return; // a line break with nothing before it is just a spacer
+        if (!tag.close && needP()) openP();
+        out += k;
+      },
+      done: function () { closeP(); return out; }
+    };
+  }
+
   function isLetter(c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'); }
 
   /** A self-closing <svg/> or <math/>, which a browser treats as already closed. */
@@ -147,11 +184,11 @@ var Library = (function () {
   function cleanHtml(html) {
     var s = String(html == null ? '' : html);
     var lower = s.replace(/[A-Z]+/g, function (c) { return c.toLowerCase(); }); // same length as s, unlike toLowerCase()
-    var out = '', i = 0, inside = null, depth = 0;
+    var para = paragraphs(/<(div|p)[\s>\/]/i.test(s)), i = 0, inside = null, depth = 0;
     while (i < s.length) {
       var lt = s.indexOf('<', i);
-      if (lt < 0) { if (!inside) out += s.slice(i); break; }
-      if (!inside) out += s.slice(i, lt);
+      if (lt < 0) { if (!inside) para.text(s.slice(i)); break; }
+      if (!inside) para.text(s.slice(i, lt));
       var next = s.charAt(lt + 1), end;
       if (s.substr(lt, 4) === '<!--') {
         end = s.indexOf('-->', lt + 4);
@@ -166,7 +203,7 @@ var Library = (function () {
         continue;
       }
       if (!isLetter(next) && !(next === '/' && isLetter(s.charAt(lt + 2)))) {
-        if (!inside) out += '&lt;';
+        if (!inside) para.text('&lt;');
         i = lt + 1;
         continue;
       }
@@ -199,9 +236,9 @@ var Library = (function () {
         depth = 1;
         continue;
       }
-      out += keep(tag);
+      para.tag(tag);
     }
-    return out;
+    return para.done();
   }
 
   /** True when the cleaned text has something besides tags and spaces. */
