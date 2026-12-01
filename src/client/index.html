@@ -125,6 +125,7 @@
     .board { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
     .board li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 12px; border: 2px solid var(--line); border-radius: 12px; overflow-wrap: anywhere; }
     .board li.you { border-color: var(--blue); }
+    .board li.sep { border: 0; padding: 4px 0 0; color: var(--muted); }
     .board small { color: var(--muted); white-space: nowrap; }
     .funnel { display: flex; flex-direction: column; gap: 8px; }
     .funnel .row { display: grid; grid-template-columns: 7.5em 1fr 2.5em; align-items: center; gap: 8px; }
@@ -383,7 +384,7 @@
         <section class="stack" aria-labelledby="h-board-students"><h3 id="h-board-students">Students</h3><ol class="board" id="board-students"></ol></section>
         <section class="stack" aria-labelledby="h-board-families"><h3 id="h-board-families">Families</h3><ol class="board" id="board-families"></ol></section>
         <section class="stack" aria-labelledby="h-board-weeks"><h3 id="h-board-weeks">Club asks each week</h3><div id="board-weeks"></div>
-          <details><summary>Show the numbers</summary><table class="summary" id="board-weeks-table"></table></details></section>
+          <details id="board-weeks-more"><summary>Show the numbers</summary><dl class="summary" id="board-weeks-table"></dl></details></section>
         <section class="stack" aria-labelledby="h-board-funnel"><h3 id="h-board-funnel">Where invites stand</h3><div class="funnel" id="board-funnel"></div></section>
         <button type="button" class="btn btn-secondary" id="board-back">Back</button>
       </section>
@@ -1657,6 +1658,7 @@
         list.appendChild(li);
       };
       cut.top.forEach(function (r) { row(r, false); });
+      if (cut.you.length) list.appendChild(text('li', 'Your place', 'sep')); // below the top of the list
       cut.you.forEach(function (r) { row(r, true); });
     }
 
@@ -1664,6 +1666,7 @@
       var box = $('board-weeks'), table = $('board-weeks-table');
       while (box.firstChild) box.removeChild(box.firstChild);
       while (table.firstChild) table.removeChild(table.firstChild);
+      $('board-weeks-more').hidden = !weeks.length;
       if (!weeks.length) { box.appendChild(text('p', 'No weeks yet.', 'empty')); return; }
       var max = Math.max(1, Math.max.apply(null, weeks.map(function (w) { return w.asks; })));
       var W = 320, H = 140, pad = 18, bw = (W - 8) / weeks.length;
@@ -1673,7 +1676,10 @@
         var h = Math.round((H - pad - 4) * w.asks / max);
         svg.appendChild(svgEl('rect', { x: 4 + i * bw + 1, y: H - pad - h, width: Math.max(1, bw - 2), height: h, rx: 2 }));
         if (weeks.length <= 8 || i % Math.ceil(weeks.length / 6) === 0) {
-          var t = svgEl('text', { x: 4 + i * bw + bw / 2, y: H - 4, 'text-anchor': 'middle' });
+          // Labels near an edge line up with it instead of being cut off (a date label is about 36 wide).
+          var cx = 4 + i * bw + bw / 2;
+          var at = cx < 20 ? { x: Math.max(0, cx - bw / 2), a: 'start' } : cx > W - 20 ? { x: Math.min(W, cx + bw / 2), a: 'end' } : { x: cx, a: 'middle' };
+          var t = svgEl('text', { x: at.x, y: H - 4, 'text-anchor': at.a });
           t.textContent = fmtDate(w.start);
           svg.appendChild(t);
         }

@@ -152,8 +152,19 @@ const FAKE_SERVER = `
         ['s9', 'st-registered', '2026-11-18'], ['s9', 'st-asked', '2026-11-19'], ['s2', 'st-declined', '2026-11-24']].map(function (x, i) {
         return { id: 'b' + i, credited_to_id: x[0], status_id: x[1], created_at: x[2], judge_type_id: '' };
       });
-      var board = Board.build({ invites: invites.concat(seed), statuses: LOOKUPS.statuses, judgeTypes: LOOKUPS.judgeTypes, roster: rosterRows,
-        families: rosterFamilies, recruitingStart: CONFIG.recruiting_start, today: TODAY, timeZone: 'America/Chicago' });
+      // ui-check sets window.previewBigClub to add 12 made-up rival families (one student, 5 asks each), so the viewer's
+      // own places fall below the top 10 students and top 5 families.
+      var roster = rosterRows, fams = rosterFamilies;
+      if (window.previewBigClub) {
+        roster = roster.slice(); fams = fams.slice();
+        for (var k = 0; k < 12; k++) {
+          roster.push({ id: 'rv' + k, first_name: 'Rival' + String.fromCharCode(65 + k), last_initial: 'R', role: 'student', family_id: 'fam-rv' + k, is_student: 'TRUE', active: 'TRUE' });
+          fams.push({ id: 'fam-rv' + k, name: 'Rival' + String.fromCharCode(65 + k), active: 'TRUE' });
+          for (var n = 0; n < 5; n++) seed.push({ id: 'rv' + k + '-' + n, credited_to_id: 'rv' + k, status_id: 'st-asked', created_at: '2026-11-12', judge_type_id: '' });
+        }
+      }
+      var board = Board.build({ invites: invites.concat(seed), statuses: LOOKUPS.statuses, judgeTypes: LOOKUPS.judgeTypes, roster: roster,
+        families: fams, recruitingStart: CONFIG.recruiting_start, today: TODAY, timeZone: 'America/Chicago' });
       var me = signedInAs[0];
       var mine = me.role === 'admin' ? [] : signedInAs.map(function (p) { return p.id; });
       var fam = (rosterRows.filter(function (r) { return r.id === me.id; })[0] || {}).family_id || '';
