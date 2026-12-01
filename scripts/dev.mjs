@@ -280,6 +280,8 @@ const FAKE_SERVER = `
     settingsSave: function (token, change) {
       if (!signedInAs) return { ok: false, signedIn: false };
       if (signedInAs[0].role !== 'admin') return { ok: false, message: 'Only an admin can change settings.' };
+      // ui-check sets window.previewSettingsFail to see how the page handles one failed save.
+      if (window.previewSettingsFail) { window.previewSettingsFail = false; return { ok: false, message: 'Simulated failure.' }; }
       var r = settingsApply(change || {});
       if (!r.ok) return r;
       var out = settingsView();

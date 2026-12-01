@@ -83,8 +83,9 @@ var Settings = (function () {
       // Only rows the public chart draws (Stats.cleanMilestones): a mistyped date or one from an earlier season
       // is skipped there, so it mustn't block a new milestone here.
       var others = (ctx.rows || []).filter(function (r) {
-        var d = trimmed(r && r.date);
-        return trimmed(r && r.id) !== id && isActive(r) && realDate(d) && d > trimmed(ctx.recruiting_start) && d < trimmed(ctx.tournament_start);
+        var d = trimmed(r && r.date), p = Number(r && r.pct);
+        return trimmed(r && r.id) !== id && isActive(r) && realDate(d) && d > trimmed(ctx.recruiting_start) && d < trimmed(ctx.tournament_start) &&
+          p > 0 && p <= 1;
       });
       if (others.some(function (r) { return trimmed(r.date) === date; })) return refuse('Another milestone in use is already on that date.');
       var bad = others.some(function (r) {

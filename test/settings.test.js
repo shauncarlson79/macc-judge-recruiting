@@ -208,7 +208,9 @@ test('settingsSave: a duplicate settings row in the sheet still takes the change
 // Carried over from the PR #22 review into 2C-2.
 test('checkMilestone: rows the public chart skips (mistyped or from an earlier season) never block a new one', () => {
   const rows = [{ id: 'ms-typo', date: '12/25/2026', pct: '0.9', label: 'a', active: 'TRUE' },
-    { id: 'ms-last-year', date: '2026-01-20', pct: '0.95', label: 'b', active: 'TRUE' }];
+    { id: 'ms-last-year', date: '2026-01-20', pct: '0.95', label: 'b', active: 'TRUE' },
+    { id: 'ms-pct-typo', date: '2026-12-10', pct: '30', label: 'c', active: 'TRUE' }, // 30 instead of 0.3 (PR #23 review)
+    { id: 'ms-pct-zero', date: '2027-01-20', pct: '0', label: 'd', active: 'TRUE' }];
   assert.equal(Settings.checkMilestone({ date: '2026-12-25', pct: '30', label: 'x' }, { ...MS, rows }).ok, true);
 });
 

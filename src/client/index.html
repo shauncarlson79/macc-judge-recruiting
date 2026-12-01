@@ -1478,7 +1478,10 @@
       });
       d.milestones.forEach(function (m) {
         var li = document.createElement('li');
-        li.appendChild(settingRow(m.label, fmtDate(m.date) + ' \u00b7 ' + m.pct + '%' + (m.active ? '' : ' \u00b7 retired'), function () { showSettingEdit({ kind: 'milestone', id: m.id }, true); }));
+        // Rows typed into the sheet by hand may hold a date or percent that isn't valid: show what's there.
+        var when = /^\d{4}-\d{2}-\d{2}$/.test(m.date) ? fmtDate(m.date) : (m.date || '\u2014');
+        var pct = typeof m.pct === 'number' && isFinite(m.pct) ? m.pct + '%' : 'no valid percent';
+        li.appendChild(settingRow(m.label, when + ' \u00b7 ' + pct + (m.active ? '' : ' \u00b7 retired'), function () { showSettingEdit({ kind: 'milestone', id: m.id }, true); }));
         $('set-ms').appendChild(li);
       });
       if (!$('set-ms').firstChild) $('set-ms').appendChild(text('li', 'No milestones yet.', 'empty'));
@@ -1505,6 +1508,7 @@
         });
         $('set-items').appendChild(li);
       });
+      if (pending.settings) setBusy('settings', true); // redrawn rows stay off while a save is running (e.g. a list switch mid-move)
     }
 
     function showSettings(push) {
@@ -1523,11 +1527,17 @@
       say(msgId, '');
       call(section, 'settingsSave', [store.get(TOKEN_KEY), change], function (r) {
         if (authFailed(r)) return;
-        if (!r.ok) { say(msgId, r.message || 'That didn\u2019t save. Please try again.', 'error'); return; }
+        if (!r.ok) {
+          if (section === 'settings') renderSettings(); // so Move buttons that should be off (ends of the list) are off again
+          say(msgId, r.message || 'That didn\u2019t save. Please try again.', 'error');
+          return;
+        }
         state.settings = r;
         renderSettings();
         if (section !== 'settings') show('settings', true);
         say('msg-settings', done, 'ok');
+        // The public numbers, sign-up link and dates this tab already shows may have changed.
+        if (change.kind === 'setting' || change.kind === 'milestone') { store.del(STATS_KEY); loadStats(); }
       });
     }
 
@@ -1549,7 +1559,7 @@
       $('se-note').textContent = row && row.note ? row.note : /override|avg_/.test(edit.key || '') ? 'Leave blank to use the calculated number.' : '';
       $('se-date-wrap').hidden = $('se-pct-wrap').hidden = edit.kind !== 'milestone';
       $('se-date').value = edit.kind === 'milestone' && row ? row.date : '';
-      $('se-pct').value = edit.kind === 'milestone' && row ? String(row.pct) : '';
+      $('se-pct').value = edit.kind === 'milestone' && row && typeof row.pct === 'number' && isFinite(row.pct) ? String(row.pct) : '';
       $('se-label-wrap').hidden = edit.kind === 'setting';
       $('se-label-l').textContent = edit.kind === 'milestone' ? 'Label (shown on the public chart)' : 'Name';
       $('se-label').value = edit.kind !== 'setting' && row ? row.label : '';

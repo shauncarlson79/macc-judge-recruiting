@@ -842,6 +842,8 @@ async function signIn(page, email) {
   await page.click('#form-sedit button[type=submit]');
   await page.waitForSelector('#view-settings:not([hidden])');
   check(/Saved/.test(await page.textContent('#msg-settings')) && /400/.test(await page.textContent('#set-tour')), 'settings: saved value not shown');
+  await page.waitForFunction(() => document.querySelector('#slots-need').textContent === '400').catch(() => {});
+  check((await page.textContent('#slots-need')) === '400', 'settings: the public numbers in this tab kept the old slot need');
   // Lists: add "Co-op" to How they know us, move it up, then retire it.
   await page.click('#set-list label.chip:has-text("How they know us")');
   await page.waitForFunction(() => /Family/.test(document.querySelector('#set-items').textContent));
@@ -854,6 +856,11 @@ async function signIn(page, email) {
   await page.waitForSelector('#view-settings:not([hidden])');
   const items = async () => (await page.locator('#set-items li .prow span').allTextContents());
   check((await items()).slice(-1)[0] === 'Co-op', 'settings: new item not last');
+  // A failed move leaves the ends of the list unmovable (Up on the first item stays off).
+  await page.evaluate(() => { window.previewSettingsFail = true; });
+  await page.click('#set-items button[aria-label="Move Co-op up"]');
+  await page.waitForFunction(() => /Simulated failure/.test(document.querySelector('#msg-settings').textContent));
+  check(await page.isDisabled('#set-items li:first-child button.mv >> nth=0'), 'settings: Up on the first item turned on after a failed move');
   await page.click('#set-items button[aria-label="Move Co-op up"]');
   await page.waitForFunction(() => /Moved/.test(document.querySelector('#msg-settings').textContent));
   check((await items()).slice(-2).join() === 'Co-op,Other', 'settings: move up did not reorder');
