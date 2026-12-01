@@ -6,7 +6,7 @@
 // no console errors, wrong-code message, back button, and that a one-person account skips the picker.
 // Then at 390 px: blocked browser storage, leaving a screen mid-request, Back after a reload, and that sign-out
 // clears the last person's details. Also the public progress numbers, chart readout, table, empty state, and the
-// admin's daily slot count, the "log an invite" wizard, the hub, the members' Guide, roster admin, and the organization tracker.
+// admin's daily slot count, the "log an invite" wizard, the hub, the members' Guide, roster admin, the organization tracker, and club progress.
 import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -758,6 +758,57 @@ async function signIn(page, email) {
   const sw = await page.evaluate(() => document.documentElement.scrollWidth);
   check(sw <= 390, `orgs: page scrolls sideways (${sw})`);
   check(errors.length === 0, `orgs: errors ${JSON.stringify(errors)}`);
+  await page.close();
+}
+{
+  // Club progress (PR 2B-2): standings by asks and by said yes, weekly chart with a table, funnel, sign-out wipe.
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(base);
+  await signIn(page, 'parent@example.com');
+  await page.waitForSelector('#view-picker:not([hidden])');
+  await page.click('.person >> nth=1');
+  await page.waitForSelector('#view-welcome:not([hidden])');
+  await page.click('#go-board');
+  await page.waitForSelector('#view-board:not([hidden])');
+  const byAsks = await page.textContent('#board-students');
+  check(/^1\. Robin S\./.test(byAsks.trim()) && /3 asks/.test(byAsks), `board: wrong order by asks ${byAsks}`);
+  check(/Evans/.test(await page.textContent('#board-families')) && /Smith/.test(await page.textContent('#board-families')), 'board: families missing');
+  await page.click('#board-mode label.chip:has-text("Said yes")');
+  check(/said yes \u00b7/.test(await page.textContent('#board-students')), 'board: Said yes ranking not shown');
+  check(await page.locator('#board-weeks svg rect').count() > 0 && /Week of/.test(await page.textContent('#board-weeks-table')), 'board: weekly chart or table missing');
+  check(/Registered/.test(await page.textContent('#board-funnel')), 'board: funnel missing');
+  check(!/Grace|Hopper/.test(await page.textContent('#view-board')), 'board: an invitee name was shown');
+  await audit(page, 'board');
+  check(await page.locator('#board-students li.sep').count() === 0, 'board: "Your place" shown with everyone in the top 10');
+  // A bigger club: the Evans and their students fall below the cut, under a "Your place" line.
+  await page.evaluate(() => { window.previewBigClub = true; });
+  await page.click('#board-back');
+  await page.waitForSelector('#view-welcome:not([hidden])');
+  await page.click('#go-board');
+  await page.waitForFunction(() => document.querySelector('#board-families li.sep'));
+  const below = await page.textContent('#board-students');
+  check(/Your place/.test(below) && /\(you\)/.test(below.split('Your place')[1] || ''), `board: your place below the cut not shown ${below}`);
+  check(/Your place.*Evans/.test(await page.textContent('#board-families')), 'board: your family below the cut not shown');
+  check(await page.locator('#board-weeks-table dt').count() > 0 && await page.locator('#board-weeks-table tr').count() === 0, 'board: numbers are not a list');
+  await page.evaluate(() => { window.previewBigClub = false; });
+  await page.click('#board-back');
+  await page.waitForSelector('#view-welcome:not([hidden])');
+  await page.click('#go-board');
+  await page.waitForSelector('#view-board:not([hidden])');
+  await page.click('#board-back');
+  await page.waitForSelector('#view-welcome:not([hidden])');
+  await page.click('#sign-out');
+  check((await page.textContent('#board-students')) === '' && await page.locator('#board-weeks svg').count() === 0, 'sign-out left club progress in the page');
+  for (let i = 0; i < 3; i++) { // Back through the history entries for club progress
+    await page.goBack();
+    await page.waitForTimeout(300);
+    check(await page.locator('#view-board').isHidden(), 'board: Back after sign-out reopened club progress');
+  }
+  const sw = await page.evaluate(() => document.documentElement.scrollWidth);
+  check(sw <= 390, `board: page scrolls sideways (${sw})`);
+  check(errors.length === 0, `board: errors ${JSON.stringify(errors)}`);
   await page.close();
 }
 await browser.close();

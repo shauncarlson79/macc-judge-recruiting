@@ -156,6 +156,10 @@ Families tab; nothing about the people invited is returned. The club-wide part i
 the top 10 students and top 5 families, plus their own students' and family's places below the cut (admins, who can act
 for every student, just see the top).
 
+The **Club progress** screen (a button on the hub) shows the standings with a "Rank by" choice (asks or said yes), the
+viewer's own places under a "Your place" line, a bar chart of club asks per week with the numbers in a list, and the
+funnel. The chart is drawn as SVG from text and numbers only (no HTML from data).
+
 ## 5. Speed
 
 Apps Script calls take about half a second to a second, so the app:

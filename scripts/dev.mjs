@@ -13,7 +13,7 @@ const port = Number(process.env.PORT) || 8080;
 const escape = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const vars = { version: 'dev' };
 
-const SHARED = ['src/shared/goals.js', 'src/shared/stats.js', 'src/shared/access.js', 'src/shared/invites.js', 'src/shared/content.js', 'src/shared/guide-library.js', 'src/shared/roster.js', 'src/shared/orgs.js'].map((f) => readFileSync(f, 'utf8')).join('\n');
+const SHARED = ['src/shared/goals.js', 'src/shared/stats.js', 'src/shared/access.js', 'src/shared/invites.js', 'src/shared/content.js', 'src/shared/guide-library.js', 'src/shared/roster.js', 'src/shared/orgs.js', 'src/shared/board.js'].map((f) => readFileSync(f, 'utf8')).join('\n');
 
 const FAKE_SERVER = `
 <script>
@@ -145,6 +145,33 @@ const FAKE_SERVER = `
       return { ok: true, me: people[0], actors: people };
     },
     signOut: function () { signedInAs = null; return { ok: true }; },
+    // Club progress: the real rules from src/shared/board.js on made-up invites plus any logged in this preview.
+    clubBoard: function () {
+      if (!signedInAs) return { ok: false, signedIn: false };
+      var seed = [['s1', 'st-asked', '2026-11-03'], ['s1', 'st-said-yes', '2026-11-10'], ['s9', 'st-asked', '2026-11-11'],
+        ['s9', 'st-registered', '2026-11-18'], ['s9', 'st-asked', '2026-11-19'], ['s2', 'st-declined', '2026-11-24']].map(function (x, i) {
+        return { id: 'b' + i, credited_to_id: x[0], status_id: x[1], created_at: x[2], judge_type_id: '' };
+      });
+      // ui-check sets window.previewBigClub to add 12 made-up rival families (one student, 5 asks each), so the viewer's
+      // own places fall below the top 10 students and top 5 families.
+      var roster = rosterRows, fams = rosterFamilies;
+      if (window.previewBigClub) {
+        roster = roster.slice(); fams = fams.slice();
+        for (var k = 0; k < 12; k++) {
+          roster.push({ id: 'rv' + k, first_name: 'Rival' + String.fromCharCode(65 + k), last_initial: 'R', role: 'student', family_id: 'fam-rv' + k, is_student: 'TRUE', active: 'TRUE' });
+          fams.push({ id: 'fam-rv' + k, name: 'Rival' + String.fromCharCode(65 + k), active: 'TRUE' });
+          for (var n = 0; n < 5; n++) seed.push({ id: 'rv' + k + '-' + n, credited_to_id: 'rv' + k, status_id: 'st-asked', created_at: '2026-11-12', judge_type_id: '' });
+        }
+      }
+      var board = Board.build({ invites: invites.concat(seed), statuses: LOOKUPS.statuses, judgeTypes: LOOKUPS.judgeTypes, roster: roster,
+        families: fams, recruitingStart: CONFIG.recruiting_start, today: TODAY, timeZone: 'America/Chicago' });
+      var me = signedInAs[0];
+      var mine = me.role === 'admin' ? [] : signedInAs.map(function (p) { return p.id; });
+      var fam = (rosterRows.filter(function (r) { return r.id === me.id; })[0] || {}).family_id || '';
+      var out = Board.forViewer(board, mine, fam);
+      out.ok = true;
+      return out;
+    },
     orgData: function () { return signedInAs ? orgView() : { ok: false, signedIn: false }; },
     orgSave: function (token, actorId, c) {
       if (!signedInAs) return { ok: false, signedIn: false };
