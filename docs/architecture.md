@@ -176,6 +176,10 @@ every funnel stage keeps one status in use. Nothing is deleted, so old invites k
 the invite form. Each save writes an AuditLog row naming only the setting or item, and clears the cached settings,
 public numbers and club board.
 
+The **Settings** screen (a button on the hub, admins only) lists the settings, the milestones and one list at a time
+(picked with chips), with up and down buttons per item. Each row opens a small form with just the fields that apply;
+the server answers every save with the whole updated screen.
+
 ## 5. Speed
 
 Apps Script calls take about half a second to a second, so the app:

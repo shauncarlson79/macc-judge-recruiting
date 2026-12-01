@@ -13,7 +13,7 @@ const port = Number(process.env.PORT) || 8080;
 const escape = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const vars = { version: 'dev' };
 
-const SHARED = ['src/shared/goals.js', 'src/shared/stats.js', 'src/shared/access.js', 'src/shared/invites.js', 'src/shared/content.js', 'src/shared/guide-library.js', 'src/shared/roster.js', 'src/shared/orgs.js', 'src/shared/board.js'].map((f) => readFileSync(f, 'utf8')).join('\n');
+const SHARED = ['src/shared/goals.js', 'src/shared/stats.js', 'src/shared/access.js', 'src/shared/invites.js', 'src/shared/content.js', 'src/shared/guide-library.js', 'src/shared/roster.js', 'src/shared/orgs.js', 'src/shared/board.js', 'src/shared/schema.js', 'src/shared/settings.js'].map((f) => readFileSync(f, 'utf8')).join('\n');
 
 const FAKE_SERVER = `
 <script>
@@ -72,7 +72,7 @@ const FAKE_SERVER = `
   }
   var CONFIG = {
     tournament_name: 'Moorhead, MN Qualifier', tournament_start: '2027-01-28', tournament_end: '2027-01-30',
-    venue: 'Salem Church', slot_need: 356, slot_target: 380, recruiting_start: '2026-11-01',
+    venue: 'Salem Church', slot_need: 356, slot_target: 380, ask_multiplier: 1.25, recruiting_start: '2026-11-01',
     judge_signup_url: 'https://myplace.ncfca.org/set-judge-tournament/8a24785a-bcc8-46d5-bbc3-20280e5df119',
     contact_email: 'MoorheadJudges@ncfca.org'
   };
@@ -111,7 +111,60 @@ const FAKE_SERVER = `
   var invites = [{ id: 'inv-0', first_name: 'Grace', last_name: 'Hopper', email: '', phone: '', status_id: 'st-asked',
     credited_to_id: 'other', created_at: '2026-11-20T12:00:00Z' }];
   var contacts = [{ invite_id: 'inv-0', contact_date: '2026-11-20' }];
-  function slim(rows) { return rows.map(function (r) { var o = { id: r.id, label: r.label }; if (r.stage) o.stage = r.stage; return o; }); }
+  function slim(rows) {
+    return Settings.sorted(rows).filter(function (r) { return r.active === 'TRUE'; }).map(function (r) { var o = { id: r.id, label: r.label }; if (r.stage) o.stage = r.stage; return o; });
+  }
+  // Admin settings: the real rules from src/shared/settings.js on the preview's settings, milestones and lists.
+  var MS_IDS = ['ms-30', 'ms-90'];
+  MILESTONES.forEach(function (m, i) { m.id = MS_IDS[i]; });
+  var SET_LISTS = { JudgeTypes: LOOKUPS.judgeTypes, Relationships: LOOKUPS.relationships, ContactMethods: LOOKUPS.methods, Statuses: LOOKUPS.statuses, OrgCategories: orgCats };
+  function settingsView() {
+    var lists = {};
+    Object.keys(SET_LISTS).forEach(function (name) {
+      lists[name] = Settings.sorted(SET_LISTS[name]).map(function (r) {
+        var o = { id: r.id, label: r.label, active: r.active === 'TRUE' };
+        if (name === 'JudgeTypes') o.counts_toward_goal = r.counts_toward_goal !== 'FALSE';
+        if (name === 'Statuses') o.stage = r.stage;
+        return o;
+      });
+    });
+    return {
+      ok: true, problems: [], stages: Settings.STAGES, lists: lists,
+      settings: Settings.KEYS.map(function (k) { return { key: k, value: CONFIG[k] == null ? '' : String(CONFIG[k]), note: '' }; }),
+      milestones: MILESTONES.map(function (m) { return { id: m.id, date: m.date, pct: Math.round(Number(m.pct) * 100), label: m.label, active: m.active === 'TRUE' }; })
+    };
+  }
+  function settingsApply(c) {
+    if (c.kind === 'setting') {
+      var v = Settings.checkSetting(c.key, c.value, CONFIG);
+      if (!v.ok) return v;
+      CONFIG[c.key] = /^(slot_|avg_|ask_|judges_|asks_)/.test(c.key) && v.value !== '' ? Number(v.value) : v.value;
+      return { ok: true, id: c.key };
+    }
+    if (c.kind === 'milestone') {
+      var m = Settings.checkMilestone(c);
+      if (!m.ok) return m;
+      var row = MILESTONES.filter(function (x) { return x.id === c.id; })[0];
+      if (c.id && !row) return { ok: false, message: 'That milestone wasn\u2019t found. Please reload.' };
+      if (!row) { row = { id: 'ms-' + (MILESTONES.length + 1) }; MILESTONES.push(row); }
+      Object.keys(m.value).forEach(function (k) { row[k] = m.value[k]; });
+      return { ok: true, id: row.id };
+    }
+    var rows = SET_LISTS[c.list];
+    if (!rows) return { ok: false, message: 'That list can\u2019t be changed here.' };
+    if (c.kind === 'move') {
+      var order = Settings.moveItem(rows, c.id, c.dir);
+      if (!order.length) return { ok: false, message: 'That item can\u2019t move that way.' };
+      order.forEach(function (o) { rows.filter(function (r) { return r.id === o.id; })[0].sort = o.sort; });
+      return { ok: true, id: c.id };
+    }
+    var it = Settings.checkItem(c.list, c, rows);
+    if (!it.ok) return it;
+    var target = it.isNew ? {} : rows.filter(function (r) { return r.id === it.id; })[0];
+    if (it.isNew) rows.push(target);
+    Object.keys(it.value).forEach(function (k) { target[k] = it.value[k]; });
+    return { ok: true, id: it.id };
+  }
   function mayAct(token, actorId) {
     return token === TOKEN && signedInAs && signedInAs.some(function (p) { return p.id === actorId; });
   }
@@ -218,6 +271,20 @@ const FAKE_SERVER = `
       var o2 = orgView(); o2.saved = org.id; return o2;
     },
     // Roster admin: the real rules from src/shared/roster.js on made-up people (admin@example.com is the admin).
+    settingsData: function () {
+      if (!signedInAs) return { ok: false, signedIn: false };
+      if (signedInAs[0].role !== 'admin') return { ok: false, message: 'Only an admin can change settings.' };
+      return settingsView();
+    },
+    settingsSave: function (token, change) {
+      if (!signedInAs) return { ok: false, signedIn: false };
+      if (signedInAs[0].role !== 'admin') return { ok: false, message: 'Only an admin can change settings.' };
+      var r = settingsApply(change || {});
+      if (!r.ok) return r;
+      var out = settingsView();
+      out.saved = r.id;
+      return out;
+    },
     rosterData: function () {
       if (!signedInAs) return { ok: false, signedIn: false };
       if (signedInAs[0].role !== 'admin') return { ok: false, message: 'Only an admin can manage the roster.' };
