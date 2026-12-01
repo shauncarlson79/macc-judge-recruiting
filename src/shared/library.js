@@ -12,7 +12,6 @@ var Library = (function () {
 
   // Looked up when used, not when this file loads (Apps Script loads files alphabetically; see board.js).
   function content() { return typeof Content !== 'undefined' ? Content : require('./content.js'); }
-  function acc() { return typeof Access !== 'undefined' ? Access : require('./access.js'); }
 
   var TAGS = ['p', 'br', 'b', 'i', 'u', 'ul', 'ol', 'li', 'h4'];
   var RENAME = { strong: 'b', em: 'i' };
@@ -35,8 +34,12 @@ var Library = (function () {
       if (TAGS.indexOf(name) >= 0) return '<' + close + name + '>';
       if (name === 'a') {
         if (close) return '</a>';
-        var href = /\bhref\s*=\s*"(https:\/\/[^\s"'<>]+)"/i.exec(m[3]);
-        return href && href[1].length <= MAX.url ? '<a href="' + href[1] + '">' : '<a>';
+        // Read attributes one by one, so only an attribute named exactly href counts (not data-href), quoted either way.
+        var re = /\s([a-z0-9:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/gi, a, href = '';
+        while ((a = re.exec(m[3]))) {
+          if (a[1].toLowerCase() === 'href') { href = trimmed(a[2] != null ? a[2] : a[3] != null ? a[3] : a[4]); break; }
+        }
+        return /^https:\/\/[^\s"'<>]+$/i.test(href) && href.length <= MAX.url ? '<a href="' + href + '">' : '<a>';
       }
       return '';
     });
@@ -47,10 +50,18 @@ var Library = (function () {
 
   function find(rows, id) { return id ? (rows || []).filter(function (r) { return trimmed(r && r.id) === id; })[0] : null; }
 
+  // "In use" the way the Guide reads it (src/shared/content.js): anything but FALSE, so a blank cell is in use.
+  function live(r) { return content().isActive(r); }
+
   // A field the caller left out keeps the stored value.
   function flag(sent, row) {
-    if (sent === undefined && row) return acc().isActive(row) ? 'TRUE' : 'FALSE';
+    if (sent === undefined && row) return live(row) ? 'TRUE' : 'FALSE';
     return sent === false ? 'FALSE' : 'TRUE';
+  }
+
+  // With nothing in use, the Guide quietly goes back to the starter rows, so the last row in use can't be retired.
+  function lastInUse(value, row, rows, id) {
+    return value.active === 'FALSE' && row && live(row) && !(rows || []).some(function (r) { return trimmed(r && r.id) !== id && live(r); });
   }
 
   function nextSort(rows) {
@@ -66,17 +77,20 @@ var Library = (function () {
     var id = typeof s.id === 'string' ? s.id.trim() : '';
     var row = find(rows, id);
     if (id && !row) return refuse('That script wasn’t found. Please reload.');
-    var kind = trimmed(s.kind).toLowerCase();
+    var kind = content().kindOf(s.kind);
     if (content().KINDS.indexOf(kind) < 0) return refuse('Please pick what kind of script this is.');
     var title = trimmed(s.title), subject = trimmed(s.subject);
     if (!title || title.length > MAX.title) return refuse('Please enter a title (up to ' + MAX.title + ' characters).');
     if (subject.length > MAX.subject) return refuse('Please keep the subject under ' + MAX.subject + ' characters.');
-    var html = cleanHtml(s.html);
+    var html = trimmed(cleanHtml(s.html));
     if (!hasText(html)) return refuse('Please enter the script.');
     if (html.length > MAX.html) return refuse('That script is too long. Please shorten it.');
     var value = { kind: kind, title: title, subject: subject, html: html, active: flag(s.active, row) };
+    if (lastInUse(value, row, rows, id)) return refuse('Keep at least one script in use, or the Guide goes back to the starter scripts.');
     if (!row) { value.version = '1'; value.sort = nextSort(rows); return { ok: true, isNew: true, value: value }; }
-    var changed = ['kind', 'title', 'subject', 'html'].some(function (k) { return trimmed(row[k]) !== value[k]; });
+    var changed = ['kind', 'title', 'subject', 'html'].some(function (k) {
+      return (k === 'kind' ? content().kindOf(row.kind) : trimmed(row[k])) !== value[k];
+    });
     value.version = String((Number(row.version) || 1) + (changed ? 1 : 0));
     return { ok: true, isNew: false, value: value, changed: changed };
   }
@@ -94,14 +108,16 @@ var Library = (function () {
     if (content().CATEGORIES.indexOf(category) < 0) return refuse('Please pick a category.');
     if (AUDIENCES.indexOf(audience) < 0) return refuse('Please pick who can see it.');
     var value = { title: title, url: url, category: category, audience: audience, active: flag(r.active, row) };
+    if (lastInUse(value, row, rows, id)) return refuse('Keep at least one link in use, or the Guide goes back to the starter links.');
     if (!row) value.sort = nextSort(rows);
     return { ok: true, isNew: !row, value: value };
   }
 
   /** New sort numbers (1, 2, 3, ...) after moving one row up or down; [] if it can't move. */
   function moveRow(rows, id, dir) {
+    // Same order as the Guide and the Library screen: by sort, ties keep sheet order.
     var list = (rows || []).filter(function (r) { return trimmed(r && r.id); }).slice().sort(function (a, b) {
-      return (Number(a.sort) || 0) - (Number(b.sort) || 0) || (trimmed(a.title) < trimmed(b.title) ? -1 : 1);
+      return (Number(a.sort) || 0) - (Number(b.sort) || 0);
     });
     var i = list.map(function (r) { return trimmed(r.id); }).indexOf(trimmed(id));
     var j = dir === 'up' ? i - 1 : dir === 'down' ? i + 1 : -1;

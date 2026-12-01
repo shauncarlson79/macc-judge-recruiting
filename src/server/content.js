@@ -45,11 +45,18 @@ var ContentApi = (function () {
     var c = reset ? { ok: true, value: '' } : Library.checkCopy(html);
     if (!c.ok) return c;
     var done = Db.withLock(function () {
+      // Checked again under the lock: someone made inactive or signed out while this call waited can't save.
+      var meRow = Db.readTable('Roster').filter(function (r) { return trimmed(r.id) === meId; })[0];
+      if (!meRow || !Access.isValidMember(meRow)) return { ok: false, signedIn: false };
+      var myHash = Auth.sha256Hex(token);
+      var live = Db.readTable('Sessions').some(function (r) { return r.token_hash === myHash && Date.parse(r.expires_at) > authNow_(); });
+      if (!live) return { ok: false, signedIn: false };
       var script = guide().scripts.filter(function (x) { return x.id === id; })[0];
       if (!script) return { ok: false, message: 'That script isn’t in the Guide any more. Please reload.' };
       var row = { html: c.value, based_on_version: script.version, updated_at: new Date(authNow_()).toISOString() };
       // Going back to the club's version blanks the person's row; a blank row counts as no version of their own.
-      if (!Db.update('UserScripts', 'roster_id', meId, row, { where: { script_id: id } }) && !reset) {
+      // Every matching row (a duplicate pasted into the sheet would otherwise keep showing the old words).
+      if (!Db.update('UserScripts', 'roster_id', meId, row, { all: true, where: { script_id: id } }) && !reset) {
         row.roster_id = meId;
         row.script_id = id;
         Db.append('UserScripts', row);

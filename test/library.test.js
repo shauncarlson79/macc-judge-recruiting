@@ -32,9 +32,33 @@ test('checkScript: kind, title, words and length are checked; a change to the wo
   assert.match(msg(Library.checkScript({ kind: 'text', title: 'x', html: '<p>' + 'a'.repeat(20001) + '</p>' }, SCRIPTS)), /too long/);
   assert.match(msg(Library.checkScript({ id: 'sl-nope', kind: 'text', title: 'x', html: '<p>x</p>' }, SCRIPTS)), /wasn’t found/);
   assert.equal(Library.checkScript({ id: 'sl-a', kind: 'text', title: 'Text', html: '<p>Hello there</p>' }, SCRIPTS).value.version, '3');
-  const retired = Library.checkScript({ id: 'sl-a', kind: 'text', title: 'Text', html: '<p>Hello</p>', active: false }, SCRIPTS).value;
+  const more = [...SCRIPTS, { id: 'sl-c', kind: 'visit', title: 'Visit', html: '<p>Hi</p>', version: '1', sort: '3', active: 'TRUE' }];
+  const retired = Library.checkScript({ id: 'sl-a', kind: 'text', title: 'Text', html: '<p>Hello</p>', active: false }, more).value;
   assert.deepEqual([retired.version, retired.active], ['2', 'FALSE']); // retiring alone doesn't change the words
   assert.equal(Library.checkScript({ id: 'sl-b', kind: 'email', title: 'Email', subject: 'Judge?', html: '<p>Hi</p>' }, SCRIPTS).value.active, 'FALSE'); // left out: stays retired
+});
+
+// PR #24 review fixes.
+test('cleanHtml: only an attribute named exactly href counts, in either kind of quotes', () => {
+  assert.equal(Library.cleanHtml('<a data-href="https://evil.example" href="https://ncfca.org/judge">x</a>'), '<a href="https://ncfca.org/judge">x</a>');
+  assert.equal(Library.cleanHtml("<a href='https://ncfca.org/judge'>x</a>"), '<a href="https://ncfca.org/judge">x</a>');
+  assert.equal(Library.cleanHtml('<a data-href="https://evil.example">x</a>'), '<a>x</a>');
+});
+
+test('checkScript and checkResource: the Guide\'s own rules for "in use" and old kinds; spaces never bump the version', () => {
+  const hand = [{ id: 'sl-h', kind: 'Script', title: 'Typed by hand', subject: '', html: '<p>Hi</p>', version: '1', active: '' },
+    { id: 'sl-z', kind: 'text', title: 'Other', html: '<p>x</p>', version: '1', active: 'TRUE' }];
+  const kept = Library.checkScript({ id: 'sl-h', kind: 'text', title: 'Typed by hand', html: '\n<p>Hi</p>\n ' }, hand);
+  assert.deepEqual([kept.value.active, kept.value.version, kept.changed], ['TRUE', '1', false]); // blank active = in use; 'Script' = text
+  assert.equal(Library.checkScript({ id: 'sl-h', kind: 'template', title: 'Typed by hand', html: '<p>Hi</p>' }, hand).value.kind, 'email');
+  // The last row in use can't be retired (the Guide would quietly go back to the starters).
+  const one = [{ id: 'sl-1', kind: 'text', title: 'Only', html: '<p>x</p>', active: 'TRUE' }, { id: 'sl-2', kind: 'text', title: 'Old', html: '<p>y</p>', active: 'FALSE' }];
+  assert.match(msg(Library.checkScript({ id: 'sl-1', kind: 'text', title: 'Only', html: '<p>x</p>', active: false }, one)), /at least one script/);
+  const links = [{ id: 'res-1', title: 'A', url: 'https://a.example', category: 'link', audience: 'public', active: 'TRUE' }];
+  assert.match(msg(Library.checkResource({ id: 'res-1', title: 'A', url: 'https://a.example', category: 'link', audience: 'public', active: false }, links)), /at least one link/);
+  // Ties in sort keep sheet order, like the Library screen and the Guide.
+  const tied = [{ id: 'z', title: 'Zebra', sort: '' }, { id: 'a', title: 'Apple', sort: '' }];
+  assert.deepEqual(Library.moveRow(tied, 'z', 'down').map((o) => o.id), ['a', 'z']);
 });
 
 test('checkResource and moveRow: https links, known categories and audiences, and moves within the list', () => {
@@ -109,6 +133,22 @@ test('librarySave: links are added, retired from the Guide, and moved; bad chang
   assert.equal(script.scripts.find((s) => s.id === script.saved).html, '<p>Hello <a>there</a></p>'); // cleaned on the server
 });
 
+test('librarySave: unknown change types and refused first saves write nothing, not even the starters', () => {
+  const env = setupEnv();
+  const t = env.signIn('admin@example.com');
+  assert.match(env.context.librarySave(t, { kind: 'other', table: 'ScriptLibrary', title: 'X', url: 'https://ncfca.org', category: 'link', audience: 'public' }).message, /went wrong/);
+  assert.match(env.context.librarySave(t, { kind: 'resource', title: 'x', url: 'http://x.example', category: 'link', audience: 'public' }).message, /https/);
+  assert.match(env.context.librarySave(t, { kind: 'move', table: 'Resources', id: GuideLibrary.resources[0].id, dir: 'up' }).message, /can’t move/);
+  assert.equal(env.context.Db.readTable('ScriptLibrary').length, 0);
+  assert.equal(env.context.Db.readTable('Resources').length, 0);
+  assert.equal(env.context.Db.readTable('AuditLog').filter((a) => a.action === 'library_save').length, 0);
+  // A row typed into the sheet with a blank "active" cell is in use on both screens, and an edit keeps it in use.
+  env.context.Db.append('ScriptLibrary', { id: 'sl-hand', kind: 'script', title: 'By hand', subject: '', html: '<p>Hi</p>', version: '1', sort: '1', active: '' });
+  assert.deepEqual(plain(env.context.libraryData(t)).scripts.map((s) => [s.kind, s.active]), [['text', true]]);
+  env.context.librarySave(t, { kind: 'script', id: 'sl-hand', kind_of: 'text', title: 'By hand, edited', html: '<p>Hi</p>' });
+  assert.equal(env.context.Db.readTable('ScriptLibrary')[0].active, 'TRUE');
+});
+
 test('librarySave: an admin demoted just before the save runs is refused under the lock', () => {
   const env = setupEnv();
   const t = env.signIn('admin@example.com');
@@ -116,6 +156,15 @@ test('librarySave: an admin demoted just before the save runs is refused under t
   env.context.Db.withLock = (fn) => { env.context.Db.withLock = realLock; env.context.Db.update('Roster', 'id', 'r-admin', { role: 'parent' }); return realLock(fn); };
   assert.match(env.context.librarySave(t, { kind: 'resource', title: 'x', url: 'https://x.example', category: 'link', audience: 'public' }).message, /Only an admin/);
   assert.equal(env.context.Db.readTable('Resources').length, 0);
+});
+
+test('myScriptSave: someone made inactive just before the save runs is refused under the lock', () => {
+  const env = setupEnv();
+  const pat = env.signIn('parent@example.com');
+  const realLock = env.context.Db.withLock;
+  env.context.Db.withLock = (fn) => { env.context.Db.withLock = realLock; env.context.Db.update('Roster', 'id', 'r-pa', { active: 'FALSE' }); return realLock(fn); };
+  assert.deepEqual(plain(env.context.myScriptSave(pat, GuideLibrary.scripts[0].id, '<p>x</p>')), { ok: false, signedIn: false });
+  assert.equal(env.context.Db.readTable('UserScripts').length, 0);
 });
 
 test('myScriptSave: each person keeps their own version, flagged when the original changes, and can go back', () => {
@@ -145,5 +194,10 @@ test('myScriptSave: each person keeps their own version, flagged when the origin
   assert.equal(back.mine[id], undefined);
   assert.equal(plain(env.context.memberContent(quinn)).mine[id].html, '<p>Quinn’s words</p>');
   assert.match(env.context.myScriptSave(pat, id, '<p> </p>').message, /empty/);
+  // A duplicate row pasted into the sheet is updated too, so a reset really resets.
+  env.context.myScriptSave(pat, id, '<p>Again</p>');
+  env.context.Db.append('UserScripts', { roster_id: 'r-pa', script_id: id, html: '<p>Pasted twice</p>', based_on_version: '1' });
+  env.context.myScriptSave(pat, id, null);
+  assert.equal(plain(env.context.memberContent(pat)).mine[id], undefined);
   assert.match(env.context.myScriptSave(pat, 'sl-nope', '<p>x</p>').message, /isn’t in the Guide/);
 });

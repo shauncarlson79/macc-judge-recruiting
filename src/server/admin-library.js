@@ -17,6 +17,7 @@ var LibraryApi = (function () {
   'use strict';
 
   var TABLES = ['ScriptLibrary', 'Resources'];
+  var KINDS = ['script', 'resource', 'move'];
 
   function refuse(message) { return { ok: false, message: message }; }
   function trimmed(v) { return String(v == null ? '' : v).trim(); }
@@ -36,12 +37,13 @@ var LibraryApi = (function () {
     var sheetScripts = Db.readTable('ScriptLibrary'), sheetLinks = Db.readTable('Resources');
     var lib = Content.library();
     var scripts = (hasRows(sheetScripts) ? sheetScripts : lib.scripts).filter(function (r) { return trimmed(r.id); }).map(function (r) {
-      return { id: trimmed(r.id), kind: trimmed(r.kind).toLowerCase(), title: trimmed(r.title), subject: trimmed(r.subject),
-        html: String(r.html == null ? '' : r.html), version: trimmed(r.version) || '1', sort: r.sort, active: Access.isActive(r) };
+      // Kinds and "in use" are read the way the Guide reads them (src/shared/content.js), so both screens agree.
+      return { id: trimmed(r.id), kind: Content.kindOf(r.kind), title: trimmed(r.title), subject: trimmed(r.subject),
+        html: String(r.html == null ? '' : r.html), version: trimmed(r.version) || '1', sort: r.sort, active: Boolean(Content.isActive(r)) };
     }).sort(bySort);
     var links = (hasRows(sheetLinks) ? sheetLinks : lib.resources).filter(function (r) { return trimmed(r.id); }).map(function (r) {
       return { id: trimmed(r.id), title: trimmed(r.title), url: trimmed(r.url), category: trimmed(r.category).toLowerCase(),
-        audience: trimmed(r.audience).toLowerCase() === 'members' ? 'members' : 'public', sort: r.sort, active: Access.isActive(r) };
+        audience: trimmed(r.audience).toLowerCase() === 'members' ? 'members' : 'public', sort: r.sort, active: Boolean(Content.isActive(r)) };
     }).sort(bySort);
     return {
       ok: true, scripts: scripts, resources: links, kinds: Content.KINDS, categories: Content.CATEGORIES,
@@ -66,16 +68,26 @@ var LibraryApi = (function () {
     });
   }
 
+  /** The rows a change is checked against: the tab's, or the starters while the tab is still empty. */
+  function current(table) {
+    var rows = Db.readTable(table);
+    if (hasRows(rows)) return rows;
+    var lib = Content.library();
+    return table === 'ScriptLibrary' ? lib.scripts : lib.resources;
+  }
+
   /** Applies one checked change. Returns { ok, table, rowId, summary } or a refusal. */
   function apply(change, now) {
     var kind = change && change.kind;
-    var table = kind === 'script' ? 'ScriptLibrary' : kind === 'resource' ? 'Resources' : trimmed(change && change.table);
+    if (KINDS.indexOf(kind) < 0) return refuse('Something went wrong. Please try again.');
+    var table = kind === 'script' ? 'ScriptLibrary' : kind === 'resource' ? 'Resources' : trimmed(change.table);
     if (TABLES.indexOf(table) < 0) return refuse('Something went wrong. Please try again.');
-    seed(table, now);
-    var rows = Db.readTable(table);
+    // Everything is checked first; the starters are copied into an empty tab only once the change is accepted.
+    var rows = current(table);
     if (kind === 'move') {
       var order = Library.moveRow(rows, change.id, change.dir);
       if (!order.length) return refuse('That can’t move that way.');
+      seed(table, now);
       order.forEach(function (o) { Db.update(table, 'id', o.id, { sort: o.sort }); });
       return { ok: true, table: table, rowId: trimmed(change.id), summary: 'Moved ' + (change.dir === 'up' ? 'up' : 'down') };
     }
@@ -84,6 +96,7 @@ var LibraryApi = (function () {
     if (kind === 'script') item.kind = change.kind_of; // `kind` names the change; `kind_of` is the script's kind
     var c = kind === 'script' ? Library.checkScript(item, rows) : Library.checkResource(item, rows);
     if (!c.ok) return c;
+    seed(table, now);
     if (kind === 'script') c.value.updated_at = now;
     var id = trimmed(change.id);
     if (c.isNew) {

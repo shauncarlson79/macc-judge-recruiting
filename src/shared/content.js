@@ -65,8 +65,13 @@ var Content = (function () {
     return { scripts: s.length ? s : scripts(library().scripts), resources: r.length ? r : resources(library().resources) };
   }
 
+  /** A kind as the Guide reads it: lowercased, with the older names mapped. */
+  function kindOf(v) { var k = text(v).toLowerCase(); return OLD_KINDS[k] || k; }
+
   return {
     KINDS: KINDS,
+    kindOf: kindOf,
+    isActive: isActive,
     CATEGORIES: CATEGORIES,
     library: library,
     guide: guide
