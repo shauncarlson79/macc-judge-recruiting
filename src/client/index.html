@@ -1496,14 +1496,14 @@
     var practiceTick = null;
 
     function clock(ms) {
-      var s = Math.floor(ms / 1000);
+      var s = Math.max(0, Math.floor(ms / 1000)); // never below 0:00, even if the device clock jumps back
       return Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2);
     }
 
     function aboutTime(seconds) {
       if (seconds < 60) return seconds + ' seconds';
       var m = Math.floor(seconds / 60), s = seconds % 60;
-      return m + (m === 1 ? ' minute' : ' minutes') + (s ? ' ' + s + ' seconds' : '');
+      return m + (m === 1 ? ' minute' : ' minutes') + (s ? ' ' + s + (s === 1 ? ' second' : ' seconds') : '');
     }
 
     function stopPracticeTimer() {
@@ -1521,6 +1521,8 @@
       line.hidden = p.hidden;
       $('practice-blank').hidden = !p.hidden;
       $('practice-toggle').textContent = p.hidden ? 'Show the line' : 'Hide the line';
+      // A disabled button loses focus to the page; keep keyboard users on the drill (Next line) instead.
+      if (p.i === 0 && document.activeElement === $('practice-prev')) $('practice-next').focus();
       $('practice-prev').disabled = p.i === 0;
       $('practice-next').textContent = p.i === p.lines.length - 1 ? 'Start over' : 'Next line';
     }

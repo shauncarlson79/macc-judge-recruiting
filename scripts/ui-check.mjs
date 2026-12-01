@@ -1189,8 +1189,10 @@ async function signIn(page, email) {
   await page.click('#practice-toggle');
   await page.click('#practice-next');
   check(/^Line 2 of/.test(await step()) && await page.isVisible('#practice-line'), 'practice: Next did not show line 2');
-  await page.click('#practice-prev');
+  await page.focus('#practice-prev');
+  await page.keyboard.press('Enter');
   check((await page.textContent('#practice-line')) === first, 'practice: Previous did not go back');
+  check(await page.evaluate(() => document.activeElement.id) === 'practice-next', 'practice: focus was lost when Previous turned off on line 1');
   for (let i = 1; i < total; i++) await page.click('#practice-next');
   check(/Start over/.test(await page.textContent('#practice-next')), 'practice: no Start over on the last line');
   await page.click('#practice-next');
