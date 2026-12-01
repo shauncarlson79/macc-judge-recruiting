@@ -16,7 +16,7 @@ var Library = (function () {
   var TAGS = ['p', 'br', 'b', 'i', 'u', 'ul', 'ol', 'li', 'h4'];
   var RENAME = { strong: 'b', em: 'i' };
   // Dropped with everything inside them (same list as the browser's DROP_TAGS).
-  var DROP = /<(script|style|template|iframe|object|noscript|svg|math|form)\b/g;
+  var DROP = ['script', 'style', 'template', 'iframe', 'object', 'noscript', 'svg', 'math', 'form'];
   var MAX = { title: 200, subject: 300, html: 20000, url: 500 };
   var MAX_RAW = MAX.html * 4; // anything longer is refused before cleaning, so cleaning stays quick
   var AUDIENCES = ['members', 'public'];
@@ -24,44 +24,94 @@ var Library = (function () {
   function refuse(message) { return { ok: false, message: message }; }
   function trimmed(v) { return String(v == null ? '' : v).trim(); }
 
-  /**
-   * Removes the dropped tags and everything inside them in one pass (no backtracking regex, so time grows with the
-   * length of the text, not its square). An unclosed one drops the rest, as the browser would treat it.
-   */
-  function dropBlocked(s) {
-    var lower = s.replace(/[A-Z]+/g, function (c) { return c.toLowerCase(); }); // same length as s, unlike toLowerCase()
-    var out = '', pos = 0, m;
-    DROP.lastIndex = 0;
-    while ((m = DROP.exec(lower))) {
-      out += s.slice(pos, m.index);
-      var end = lower.indexOf('</' + m[1], DROP.lastIndex);
-      var gt = end < 0 ? -1 : lower.indexOf('>', end);
-      if (gt < 0) return out;
-      pos = DROP.lastIndex = gt + 1;
-    }
-    return out + s.slice(pos);
+  // The cleaner reads the text once, left to right, with no pattern that can backtrack, so its time grows with the
+  // length of the text and never with its square. Tag names are read exactly, so <svg-icon> isn't <svg> and
+  // </form-footer> doesn't close <form>.
+  function isSpace(c) { return c === ' ' || c === '\t' || c === '\n' || c === '\r' || c === '\f'; }
+  function isNameChar(c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c === '-'; }
+
+  /** The tag between s[lt] ('<') and s[gt] ('>'): { close, name, attrs }, or null if it isn't a plain tag. */
+  function readTag(s, lt, gt) {
+    var j = lt + 1, close = '';
+    if (s.charAt(j) === '/') { close = '/'; j++; }
+    var start = j;
+    while (j < gt && isNameChar(s.charAt(j))) j++;
+    var name = s.slice(start, j).toLowerCase();
+    if (!name || !(name.charAt(0) >= 'a' && name.charAt(0) <= 'z')) return null;
+    if (j < gt && !isSpace(s.charAt(j)) && s.charAt(j) !== '/') return null; // e.g. <p:x> or <p"x>
+    return { close: close, name: name, attrs: s.slice(j, gt) };
   }
 
-  /** Keeps only the allowed tags, with no attributes except an https href on links. */
-  function cleanHtml(html) {
-    return dropBlocked(String(html == null ? '' : html)).replace(/<[^>]*>?/g, function (tag) {
-      var m = /^<\s*(\/?)\s*([a-z0-9]+)([^>]*)>$/i.exec(tag);
-      if (!m) return '';
-      var close = m[1], name = m[2].toLowerCase();
-      name = RENAME[name] || name;
-      if (name === 'br') return close ? '' : '<br>';
-      if (TAGS.indexOf(name) >= 0) return '<' + close + name + '>';
-      if (name === 'a') {
-        if (close) return '</a>';
-        // Read attributes one by one, so only an attribute named exactly href counts (not data-href), quoted either way.
-        var re = /\s([a-z0-9:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/gi, a, href = '';
-        while ((a = re.exec(m[3]))) {
-          if (a[1].toLowerCase() === 'href') { href = trimmed(a[2] != null ? a[2] : a[3] != null ? a[3] : a[4]); break; }
+  /** The value of the attribute named exactly href, read one attribute at a time; '' if none. */
+  function hrefOf(attrs) {
+    var i = 0, n = attrs.length;
+    while (i < n) {
+      while (i < n && (isSpace(attrs.charAt(i)) || attrs.charAt(i) === '/')) i++;
+      var start = i;
+      while (i < n && !isSpace(attrs.charAt(i)) && '/='.indexOf(attrs.charAt(i)) < 0) i++;
+      var name = attrs.slice(start, i).toLowerCase(), value = '';
+      if (!name) { i++; continue; }
+      while (i < n && isSpace(attrs.charAt(i))) i++;
+      if (attrs.charAt(i) === '=') {
+        i++;
+        while (i < n && isSpace(attrs.charAt(i))) i++;
+        var q = attrs.charAt(i);
+        if (q === '"' || q === "'") {
+          var end = attrs.indexOf(q, i + 1);
+          if (end < 0) end = n;
+          value = attrs.slice(i + 1, end);
+          i = end + 1;
+        } else {
+          start = i;
+          while (i < n && !isSpace(attrs.charAt(i))) i++;
+          value = attrs.slice(start, i);
         }
-        return /^https:\/\/[^\s"'<>]+$/i.test(href) && href.length <= MAX.url ? '<a href="' + href + '">' : '<a>';
       }
-      return '';
-    });
+      if (name === 'href') return trimmed(value);
+    }
+    return '';
+  }
+
+  /** The allowed form of one tag, or '' to drop it. */
+  function keep(tag) {
+    var name = RENAME[tag.name] || tag.name;
+    if (name === 'br') return tag.close ? '' : '<br>';
+    if (TAGS.indexOf(name) >= 0) return '<' + tag.close + name + '>';
+    if (name !== 'a') return '';
+    if (tag.close) return '</a>';
+    var href = hrefOf(tag.attrs);
+    return /^https:\/\/[^\s"'<>]+$/i.test(href) && href.length <= MAX.url ? '<a href="' + href + '">' : '<a>';
+  }
+
+  /**
+   * Keeps only the allowed tags, with no attributes except an https href on links. Blocked elements (DROP) go with
+   * everything inside them; one left open drops the rest, as the browser would treat it. A '<' with no '>' after it
+   * drops the rest too.
+   */
+  function cleanHtml(html) {
+    var s = String(html == null ? '' : html), out = '', i = 0, inside = null, depth = 0;
+    while (i < s.length) {
+      var lt = s.indexOf('<', i);
+      if (lt < 0) { if (!inside) out += s.slice(i); break; }
+      if (!inside) out += s.slice(i, lt);
+      var gt = s.indexOf('>', lt + 1);
+      if (gt < 0) break;
+      i = gt + 1;
+      var tag = readTag(s, lt, gt);
+      if (inside) {
+        if (tag && tag.name === inside) depth += tag.close ? -1 : 1;
+        if (depth === 0) inside = null;
+        continue;
+      }
+      if (!tag) continue;
+      if (DROP.indexOf(tag.name) >= 0) {
+        var selfClosed = /\/\s*$/.test(tag.attrs) && (tag.name === 'svg' || tag.name === 'math');
+        if (!tag.close && !selfClosed) { inside = tag.name; depth = 1; }
+        continue;
+      }
+      out += keep(tag);
+    }
+    return out;
   }
 
   /** True when the cleaned text has something besides tags and spaces. */

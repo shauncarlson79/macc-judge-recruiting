@@ -74,6 +74,18 @@ test('cleanHtml stays quick on many unclosed tags; oversized text is refused bef
   assert.equal(Content.kindOf(' Template '), 'email');
 });
 
+test('cleanHtml reads tag names exactly and stays quick on any input up to the size limit (PR #24 follow-up 2)', () => {
+  assert.equal(Library.cleanHtml('<p>Hi</p><svg-icon /><p>Please judge</p>'), '<p>Hi</p><p>Please judge</p>');
+  assert.equal(Library.cleanHtml('<form-row><p>Details</p></form-row>'), '<p>Details</p>');
+  assert.equal(Library.cleanHtml('<form><form-footer></form-footer><p>Hidden</p></form><p>After</p>'), '<p>After</p>');
+  assert.equal(Library.cleanHtml('<script>var s = "</scriptx>"; alert(1);</script><p>Hi</p>'), '<p>Hi</p>');
+  assert.equal(Library.cleanHtml('<svg><svg></svg>inner</svg><p>x</p><svg/><p>y</p>'), '<p>x</p><p>y</p>');
+  assert.equal(Library.cleanHtml('<a  href = https://ncfca.org/judge>x</a><p:x>y</p:x><!-- c -->z'), '<a href="https://ncfca.org/judge">x</a>yz');
+  const start = Date.now();
+  ['<' + ' '.repeat(79998) + '>', '<a' + ' x'.repeat(39998) + '>', '<p' + '/'.repeat(79997) + '>', '<'.repeat(80000)].forEach((h) => Library.cleanHtml(h));
+  assert.ok(Date.now() - start < 300, `took ${Date.now() - start} ms`);
+});
+
 test('checkResource and moveRow: https links, known categories and audiences, and moves within the list', () => {
   const ok = Library.checkResource({ title: 'Flyer', url: 'https://docs.example.com/f', category: 'printable', audience: 'members' }, []);
   assert.deepEqual([ok.isNew, ok.value.sort, ok.value.audience], [true, '1', 'members']);
