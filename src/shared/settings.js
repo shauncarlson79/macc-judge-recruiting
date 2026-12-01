@@ -11,6 +11,7 @@ var Settings = (function () {
 
   // Looked up when used, not when this file loads (Apps Script loads files alphabetically; see board.js).
   function schema() { return typeof Schema !== 'undefined' ? Schema : require('./schema.js'); }
+  function acc() { return typeof Access !== 'undefined' ? Access : require('./access.js'); }
 
   var KEYS = ['tournament_name', 'tournament_start', 'tournament_end', 'venue', 'slot_need', 'slot_target',
     'avg_slots_per_judge', 'ask_multiplier', 'judges_per_student_override', 'asks_per_student_override',
@@ -22,7 +23,13 @@ var Settings = (function () {
 
   function refuse(message) { return { ok: false, message: message }; }
   function trimmed(v) { return String(v == null ? '' : v).trim(); }
-  function isActive(r) { return trimmed(r && r.active).toUpperCase() === 'TRUE'; }
+  // The app's one "in use" check, so these guards agree with what the invite and org forms offer.
+  function isActive(r) { return acc().isActive(r); }
+  // A field the caller left out keeps the stored value instead of resetting to TRUE.
+  function flag(sent, row, stored) {
+    if (sent === undefined && row) return trimmed(stored).toUpperCase() === 'FALSE' ? 'FALSE' : 'TRUE';
+    return sent === false ? 'FALSE' : 'TRUE';
+  }
 
   function realDate(v) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
@@ -53,14 +60,35 @@ var Settings = (function () {
     return { ok: true, value: v };
   }
 
-  /** Checks a milestone: real date, a whole percent from 1 to 100 (stored as a fraction), and a short label. */
-  function checkMilestone(m) {
+  /**
+   * Checks a milestone: real date, a whole percent from 1 to 100 (stored as a fraction), and a short label. One in use
+   * must also be one the public chart can draw (Stats.cleanMilestones): after recruiting starts and before the
+   * tournament, on its own date, and with percents rising over time. A milestone can always be retired.
+   * ctx: { rows: Milestones rows, recruiting_start, tournament_start }
+   */
+  function checkMilestone(m, ctx) {
     if (!m || typeof m !== 'object') return refuse('Something went wrong. Please try again.');
+    ctx = ctx || {};
+    var id = typeof m.id === 'string' ? m.id.trim() : '';
+    var row = id ? (ctx.rows || []).filter(function (r) { return trimmed(r && r.id) === id; })[0] : null;
     var date = trimmed(m.date), label = trimmed(m.label), pct = Number(trimmed(m.pct));
     if (!realDate(date)) return refuse('Please enter a real date (YYYY-MM-DD).');
     if (!(Math.floor(pct) === pct && pct >= 1 && pct <= 100)) return refuse('Please enter a whole percent from 1 to 100.');
     if (!label || label.length > MAX_LABEL || /[<>]/.test(label)) return refuse('Please enter a short label (up to ' + MAX_LABEL + ' characters, no < or >).');
-    return { ok: true, value: { date: date, pct: String(pct / 100), label: label, active: m.active === false ? 'FALSE' : 'TRUE' } };
+    var value = { date: date, pct: String(pct / 100), label: label, active: flag(m.active, row, row && (isActive(row) ? 'TRUE' : 'FALSE')) };
+    if (value.active === 'TRUE') {
+      if (!(date > trimmed(ctx.recruiting_start) && date < trimmed(ctx.tournament_start))) {
+        return refuse('Please pick a date after recruiting starts (' + ctx.recruiting_start + ') and before the tournament (' + ctx.tournament_start + ').');
+      }
+      var others = (ctx.rows || []).filter(function (r) { return trimmed(r && r.id) !== id && isActive(r); });
+      if (others.some(function (r) { return trimmed(r.date) === date; })) return refuse('Another milestone in use is already on that date.');
+      var bad = others.some(function (r) {
+        var p = Math.round(Number(r.pct) * 100), d = trimmed(r.date);
+        return (d < date && p >= pct) || (d > date && p <= pct);
+      });
+      if (bad) return refuse('Percents have to rise over time. Check the milestones before and after this date.');
+    }
+    return { ok: true, value: value };
   }
 
   function sorted(rows) {
@@ -84,8 +112,8 @@ var Settings = (function () {
     if (!label || label.length > MAX_LABEL || /[<>]/.test(label)) return refuse('Please enter a short name (up to ' + MAX_LABEL + ' characters, no < or >).');
     var clash = rows.some(function (r) { return trimmed(r.id) !== id && trimmed(r.label).toLowerCase() === label.toLowerCase(); });
     if (clash) return refuse('That name is already on the list.');
-    var value = { label: label, active: item.active === false ? 'FALSE' : 'TRUE' };
-    if (list === 'JudgeTypes') value.counts_toward_goal = item.counts_toward_goal === false ? 'FALSE' : 'TRUE';
+    var value = { label: label, active: flag(item.active, row, row && (isActive(row) ? 'TRUE' : 'FALSE')) };
+    if (list === 'JudgeTypes') value.counts_toward_goal = flag(item.counts_toward_goal, row, row && row.counts_toward_goal);
     var stage = row ? trimmed(row.stage) : trimmed(item.stage);
     if (list === 'Statuses' && STAGES.indexOf(stage) < 0) return refuse('Please pick where it stands in the funnel.');
     if (value.active === 'FALSE' && (!row || isActive(row))) {
