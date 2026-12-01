@@ -151,3 +151,63 @@ test('Board.build: a date that does not exist is left off the weekly chart, but 
   assert.equal(b.total_asks, 2);
   assert.equal(b.weeks.reduce((n, w) => n + w.asks, 0), 0);
 });
+
+// Phase 2E-3: slots filled by matched NCFCA sign-ups, and the admins' full leaderboard for the big screen.
+const REG = [
+  { id: 'rj1', slots: '4' }, { id: 'rj2', slots: '3' }, { id: 'rj3', slots: '5' },
+  { id: 'rj4', slots: 'two' }, { id: 'rj5', slots: '6' }, { id: ' ', slots: '9' },
+];
+const MATCHES = [
+  { registered_judge_id: 'rj1', credited_to_id: 'r-s1' },
+  { registered_judge_id: 'rj2', credited_to_id: 'r-s3' },
+  { registered_judge_id: 'rj3', credited_to_id: 'r-s3' },
+  { registered_judge_id: 'rj3', credited_to_id: 'r-s1' }, // the same judge again: counts once, for the first
+  { registered_judge_id: 'rj4', credited_to_id: 'r-s2' }, // not a number: no slots
+  { registered_judge_id: 'rj5', credited_to_id: 'r-s4' }, // inactive student
+  { registered_judge_id: 'rj9', credited_to_id: 'r-s2' }, // no such sign-up
+];
+
+test('Board.build: slots from matched sign-ups, each judge once, ranked with asks alongside', () => {
+  const b = plain(Board.build({ invites: INVITES, statuses: STATUSES, judgeTypes: TYPES, roster: ROSTER, families: FAMS,
+    registered: REG, matches: MATCHES, recruitingStart: '2026-11-01', today: '2026-11-30' }));
+  assert.equal(b.slots_ready, true);
+  assert.equal(b.total_slots, 12);
+  assert.deepEqual(b.students.by_slots.map((r) => [r.name, r.value, r.asks, r.slots, r.place]),
+    [['Robin S.', 8, 3, 8, 1], ['Sam E.', 4, 2, 4, 2], ['Sky E.', 0, 0, 0, 3]]);
+  assert.deepEqual(b.families.by_slots.map((r) => [r.name, r.value, r.asks]), [['Smith', 8, 3], ['Evans', 4, 2]]);
+  assert.equal(b.students.by_asks[0].slots, 8); // every list carries both numbers
+});
+
+test('Board.build: before any import, slots are not ready and everyone has 0', () => {
+  const b = plain(build());
+  assert.equal(b.slots_ready, false);
+  assert.equal(b.total_slots, 0);
+  assert.ok(b.students.by_slots.every((r) => r.slots === 0));
+});
+
+test('Board.forViewer: everyone gives the whole student list; families stay at 5', () => {
+  const roster = [...ROSTER];
+  const invites = [];
+  for (let i = 0; i < 14; i++) { roster.push(student('s' + i, 'Kid' + i, 'K', 'fam-a')); invites.push(inv('n' + i, 's' + i, 'st-asked', '2026-11-10')); }
+  const b = Board.build({ invites, statuses: STATUSES, judgeTypes: TYPES, roster, families: FAMS, recruitingStart: '2026-11-01', today: '2026-11-30' });
+  const all = plain(Board.forViewer(b, [], '', true));
+  assert.equal(all.students.by_slots.top.length, 17);
+  assert.equal(all.students.by_asks.top.length, 17);
+  assert.equal(plain(Board.forViewer(b, [], '')).students.by_slots.top.length, 10);
+});
+
+test('clubBoard: slots come from the import tabs, and only admins get the full list', () => {
+  const env = setupEnv();
+  addRivals(env);
+  REG.forEach((r) => env.context.Db.append('RegisteredJudges', r));
+  MATCHES.forEach((m) => env.context.Db.append('Matches', m));
+  const pat = plain(env.context.clubBoard(env.signIn('parent@example.com'), { full: true }));
+  assert.equal(pat.students.by_asks.top.length, 10); // a member asking for everyone still gets the top 10
+  assert.equal(pat.slots_ready, true);
+  assert.equal(pat.total_slots, 12);
+  const admin = plain(env.context.clubBoard(env.signIn('admin@example.com'), { full: true }));
+  assert.equal(admin.students.by_asks.top.length, 15);
+  assert.equal(admin.students.by_slots.top[0].name, 'Robin S.');
+  assert.equal(plain(env.context.clubBoard(env.signIn('admin@example.com'))).students.by_asks.top.length, 10);
+  assert.equal(plain(env.context.clubBoard(env.signIn('admin@example.com'), { full: 'yes' })).students.by_asks.top.length, 10);
+});

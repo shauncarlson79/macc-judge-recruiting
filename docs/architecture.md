@@ -228,6 +228,22 @@ to start) leave sections out. On paper (`@media print`) only the scripts and lin
 theme, and links inside a script print their address after the words. **Print** opens the browser's print dialog; if
 the page blocks it, a note points to the browser's Print or Share menu. Back from the browser reopens the Guide.
 
+### Big screen (Phase 2E-3)
+
+**Big screen** on the Club progress screen (signed-in members only) shows club progress in large type for a meeting TV,
+filling the window and refreshing every 5 minutes while open. Two separate measures, never shown as a comparison:
+**Asks** (people a student asked) and **Slots** (judge slots filled by NCFCA sign-ups matched to that student's
+invites: `RegisteredJudges.slots` through `Matches.credited_to_id`, each judge counted once; `src/shared/board.js`).
+Until the first import, slots show "–" and the lists rank by asks.
+
+- Members: tiles (slots filled in all, club asks, slots from judges we asked, days to go), the top 10 students and top 5
+  families, ranked by slots or asks.
+- Admins: a control bar (it fades after a few seconds) to show **Progress** (slots filled, progress bar, days left,
+  pace, chart, milestones), the **Leaderboard** (every active student: `clubBoard(token, { full: true })` returns the
+  whole list for admins only; top 3 highlighted; a long list scrolls slowly), or **Take turns** (every 30 seconds).
+- Students with no asks yet are never named on the screen; they're counted on one line. **Full screen** uses the
+  browser's full-screen mode where the page allows it. Close or Back returns to Club progress.
+
 ## 5. Speed
 
 Apps Script calls take about half a second to a second, so the app:
