@@ -21,10 +21,14 @@ var Board = (function () {
 
   function isStudent(r) { return acc().isValidMember(r) && trimmed(r.is_student).toUpperCase() === 'TRUE'; }
 
+  function realDay(s) {
+    try { goals().daysBetween(s, s); return true; } catch (e) { return false; }
+  }
+
   /** A stored date or ISO timestamp as YYYY-MM-DD in the tournament time zone, or ''. */
   function dayOf(value, timeZone) {
     var s = trimmed(value);
-    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return realDay(s) ? s : ''; // a day that doesn't exist (Nov 31) is skipped
     var t = Date.parse(s);
     return isNaN(t) ? '' : goals().todayIn(timeZone || goals().DEFAULT_TZ, new Date(t));
   }
