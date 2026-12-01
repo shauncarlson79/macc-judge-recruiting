@@ -57,12 +57,13 @@ var Board = (function () {
     return (invites || []).filter(function (r) { return r && trimmed(r.id) && !off[trimmed(r.judge_type_id)]; });
   }
 
-  /** Ranks rows by key (highest first; ties share a place, ordered by the other number, then by name). */
+  /** Ranks rows by key (highest first; ties share a place, ordered by the other number, slots, asks, then name). */
   function rank(rows, key, other) {
     var sorted = rows.slice().sort(function (a, b) {
       // Within a tie, the other number decides the order (not the place), so people with no activity never push
       // active ones out of a top-N cut.
-      return (b[key] - a[key]) || (b[other] - a[other]) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+      return (b[key] - a[key]) || (b[other] - a[other]) || ((b.slots || 0) - (a.slots || 0)) || ((b.asks || 0) - (a.asks || 0)) ||
+        (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
     });
     var place = 0, last = null;
     return sorted.map(function (r, i) {

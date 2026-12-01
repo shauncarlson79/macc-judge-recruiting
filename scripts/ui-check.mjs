@@ -1413,12 +1413,16 @@ for (const theme of ['light', 'dark']) {
   await tick(30000);
   check(/Judge slots filled/.test(await page.textContent('#h-big')), 'big admin: did not switch back');
   check(await page.evaluate(() => document.getElementById('big-controls').classList.contains('faded')), 'big admin: controls did not fade');
+  await page.waitForTimeout(800); // the fade itself runs on real time
+  check(await page.evaluate(() => getComputedStyle(document.getElementById('big-controls')).opacity) === '0', 'big admin: controls stay visible after a click on them');
   await page.mouse.move(400, 400);
   check(!(await page.evaluate(() => document.getElementById('big-controls').classList.contains('faded'))), 'big admin: controls did not come back');
   const before = await page.textContent('#big-stamp');
   await tick(5 * 60000);
   await tick(100);
   check((await page.textContent('#big-stamp')) !== before, 'big admin: did not refresh after 5 minutes');
+  check(await page.evaluate(() => getComputedStyle(document.getElementById('big-controls')).pointerEvents) === 'none', 'big admin: faded controls can still be pressed');
+  await page.mouse.move(1500, 600); // the first move or tap wakes the faded controls
   await page.click('#big-close');
   await tick();
   check(await page.isVisible('#view-board'), 'big admin: Close did not return to Club progress');

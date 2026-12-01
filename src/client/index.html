@@ -194,6 +194,7 @@
     .lb li, .lb-head { display: grid; grid-template-columns: 2.1em minmax(0, 1fr) 3.2em 3.4em; gap: .5em; align-items: center; }
     .lb li { background: var(--surface); border-radius: .5em; padding: .3em .7em; }
     .lb .p { font-weight: 700; }
+    .lb li.empty { display: block; font-size: .9em; }
     .lb .n { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .lb .v { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
     .lb .s { color: var(--blue); }
@@ -225,12 +226,13 @@
     .big-controls { position: fixed; top: 10px; right: 10px; z-index: 21; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; max-width: calc(100% - 20px); padding: 6px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 4px 18px rgba(0, 0, 0, .15); font-size: 15px; transition: opacity .6s; }
     .big-controls .btn { width: auto; min-height: 44px; font-size: 15px; }
     .big-controls .chips legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-    .big-controls.faded:not(:focus-within) { opacity: 0; pointer-events: none; } /* the first tap wakes them, never presses one */
+    /* Faded unless someone is moving through them with the keyboard; the first tap wakes them, never presses one. */
+    .big-controls.faded:not(:has(:focus-visible)) { opacity: 0; pointer-events: none; }
     @media (max-width: 800px) {
       .big { padding: 16px 16px 28px; }
       .big-cols, .big-two { grid-template-columns: 1fr; }
       .big-controls { position: static; max-width: none; justify-content: flex-start; box-shadow: none; }
-      .big-controls.faded:not(:focus-within) { opacity: 1; pointer-events: auto; }
+      .big-controls.faded:not(:has(:focus-visible)) { opacity: 1; pointer-events: auto; }
     }
     .print-title { font-weight: 700; margin: 0 0 6px; }
     .print-item { border-top: 1px solid var(--line); padding-top: 12px; }
@@ -2966,7 +2968,8 @@
         var stats = got.stats || (state.big && state.big.stats) || null;
         state.big = { board: got.board, stats: stats, mode: state.big ? state.big.mode : (bigAdmin() ? 'progress' : 'club'),
           turns: state.big ? state.big.turns : false, at: Date.now() };
-        say('msg-big', '');
+        // The board refreshed but the progress numbers didn't: say so, so a fresh time never sits on stale numbers.
+        say('msg-big', !first && !got.stats ? 'Couldn\u2019t refresh the progress numbers. Showing the last ones.' : '', 'error');
         if (first) show('big', true); // shown first, so the leaderboard can measure itself for scrolling
         renderBig();
         if (first) { bigIdle(); startBigTimers(); }
