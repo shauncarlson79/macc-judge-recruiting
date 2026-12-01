@@ -210,6 +210,15 @@ my version**): the person's own version then shows and copies in place of the cl
 flagged when the club changed its version since. The edit screen shows the club's version for comparison, and "Use the
 club's version again" (two taps) deletes the person's version.
 
+### Practice (Phase 2E-1)
+
+Each script in the members' Guide has a **Practice** button (Owner's choice: no new wording, only the club's own
+scripts). It uses the person's own version when they have one. The drill shows one line at a time (the same lines Copy
+gives: one per paragraph, bullet, or heading): say it, **Hide the line**, say it from memory, **Show the line** to
+check, then **Next line**; the last line offers **Start over**. A read-aloud timer shows the whole script, counts up,
+and says how long the reading took, next to a rough target at 150 words a minute. It all runs in the browser: no server
+call, nothing saved, and the timer stops whenever the screen is left. Back from the browser reopens the Guide.
+
 ## 5. Speed
 
 Apps Script calls take about half a second to a second, so the app:

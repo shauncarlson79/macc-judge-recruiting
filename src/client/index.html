@@ -169,6 +169,10 @@
     #org-contacts li { overflow-wrap: anywhere; } /* long notes wrap on phones */
     .copy-help { margin: 8px 0 0; flex-basis: 100%; overflow-wrap: anywhere; user-select: text; }
     .glist li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; overflow-wrap: anywhere; }
+    .practice-line { background: var(--soft); border-radius: 12px; padding: 16px; font-size: 21px; line-height: 1.45; overflow-wrap: anywhere; min-height: 4em; }
+    .practice-blank { background: var(--soft); border-radius: 12px; padding: 16px; margin: 0; color: var(--muted); font-weight: 600; min-height: 4em; }
+    #practice-prev:disabled { cursor: default; }
+    .practice-time { font: 700 44px/1 var(--body); font-variant-numeric: tabular-nums; margin: 0; }
     footer { color: var(--muted); font-size: 13px; text-align: center; padding-bottom: 24px; }
     @media (prefers-reduced-motion: no-preference) { .card { transition: opacity .15s; } }
   </style>
@@ -580,6 +584,26 @@
         </form>
       </section>
 
+      <!-- Practice a Guide script, line by line, with a read-aloud timer. All in this browser: nothing is saved or sent. -->
+      <section class="card" id="view-practice" aria-labelledby="h-practice" hidden>
+        <h2 id="h-practice" tabindex="-1">Practice</h2>
+        <p class="note">Say the line out loud. Then hide it and say it from memory.</p>
+        <p class="eyebrow" id="practice-step" aria-live="polite"></p>
+        <div class="practice-line" id="practice-line"></div>
+        <p class="practice-blank" id="practice-blank" hidden>Say it from memory, then tap Show the line to check.</p>
+        <button type="button" class="btn btn-secondary" id="practice-toggle">Hide the line</button>
+        <div class="wiz-nav"><button type="button" class="btn btn-secondary" id="practice-prev">Previous</button><button type="button" class="btn btn-primary" id="practice-next">Next line</button></div>
+        <section class="next-card" aria-labelledby="h-practice-timer">
+          <h3 id="h-practice-timer">Read-aloud timer</h3>
+          <p class="note" id="practice-target"></p>
+          <p class="practice-time" id="practice-time" role="timer" aria-live="off">0:00</p>
+          <p class="msg" id="msg-practice" role="status" aria-live="polite"></p>
+          <button type="button" class="btn btn-secondary" id="practice-timer">Start the timer</button>
+          <details id="practice-all-wrap"><summary>Show the whole script</summary><div id="practice-all"></div></details>
+        </section>
+        <button type="button" class="btn btn-secondary" id="practice-back">Back</button>
+      </section>
+
       <!-- Members' Guide: club scripts, email templates, prayer, social media policy, videos, and resources -->
       <section class="card" id="view-guide" aria-labelledby="h-guide" hidden>
         <h2 id="h-guide" tabindex="-1">Scripts, emails &amp; help</h2>
@@ -609,8 +633,8 @@
     var STATS_KEY = 'macc.stats';
     var draft = null; // the invite being logged; kept while moving between steps
     var lastLog = null; // method, date and credit kept for "Log another" after a save
-    var VIEWS = ['public', 'email', 'code', 'picker', 'welcome', 'log1', 'log2', 'log3', 'log4', 'logdone', 'person', 'guide', 'roster', 'rperson', 'orgs', 'orgadd', 'org', 'board', 'settings', 'sedit', 'library', 'ledit', 'myscript'];
-    var state = { email: '', me: null, actors: [], seq: 0, guide: null, roster: null, rperson: null, orgs: null, org: null, board: null, settings: null, sedit: null, library: null, ledit: null, mine: null, myscript: null };
+    var VIEWS = ['public', 'email', 'code', 'picker', 'welcome', 'log1', 'log2', 'log3', 'log4', 'logdone', 'person', 'guide', 'roster', 'rperson', 'orgs', 'orgadd', 'org', 'board', 'settings', 'sedit', 'library', 'ledit', 'myscript', 'practice'];
+    var state = { email: '', me: null, actors: [], seq: 0, guide: null, roster: null, rperson: null, orgs: null, org: null, board: null, settings: null, sedit: null, library: null, ledit: null, mine: null, myscript: null, practice: null };
     var pending = {}; // screen name -> number of the call that disabled its buttons
 
     // Browser storage can be blocked. A copy in memory keeps this tab working; storage only adds "remember me".
@@ -644,6 +668,7 @@
       var heading = $('view-' + name).querySelector('h2');
       if (heading) heading.focus();
       if (name === 'public' && lastStats) drawChart(lastStats); // it may have been drawn while hidden
+      if (name !== 'practice') stopPracticeTimer(); // the timer only runs while you can see it
       if (!push) return;
       var replace = push === 'replace';
       if (hasHistoryApi()) google.script.history[replace ? 'replace' : 'push']({ view: name }, null, name);
@@ -668,7 +693,7 @@
       else if (view === 'welcome') showWelcome(false);
       else if (/^log[1-4]$/.test(view)) showStep(Number(view.slice(3)), false);
       else if (view === 'person') { if (hubIsCurrent() && state.person) showPerson(state.person, false); else showWelcome(false); }
-      else if (view === 'guide' || view === 'myscript') { // the edit form reopens as the Guide (it may be stale)
+      else if (view === 'guide' || view === 'myscript' || view === 'practice') { // the edit form reopens as the Guide (it may be stale)
         if (state.me && state.guide) { renderGuide(state.guide); say('msg-guide', ''); show('guide', false); } else if (state.me) showWelcome(false); else show('public', false);
       }
       // The roster is for admins with it loaded; a person form is never reopened from history (it may be stale).
@@ -798,6 +823,11 @@
       state.ledit = null;
       state.mine = null;
       state.myscript = null;
+      state.practice = null;
+      ['practice-line', 'practice-all'].forEach(function (id) { var el = $(id); while (el.firstChild) el.removeChild(el.firstChild); });
+      ['practice-step', 'practice-target'].forEach(function (id) { $(id).textContent = ''; });
+      say('msg-practice', '');
+      $('h-practice').textContent = 'Practice';
       ['my-text', 'my-club'].forEach(function (id) { var el = $(id); while (el.firstChild) el.removeChild(el.firstChild); });
       ['msg-myscript', 'msg-guide'].forEach(function (id) { say(id, ''); });
       $('h-myscript').textContent = 'Make it your own';
@@ -1370,6 +1400,10 @@
           own.type = 'button';
           own.addEventListener('click', function () { showMyScript(x.id, true); });
           row.appendChild(own);
+          var drill = text('button', 'Practice', 'btn btn-secondary');
+          drill.type = 'button';
+          drill.addEventListener('click', function () { showPractice(x.id, true); });
+          row.appendChild(drill);
           d.appendChild(row);
           d.appendChild(help);
           body.appendChild(d);
@@ -1456,6 +1490,105 @@
     $('my-reset-confirm').addEventListener('click', function () { if (state.myscript) saveMyScript(null, 'You\u2019re using the club\u2019s version again.'); });
     $('myscript-back').addEventListener('click', function () { cancelCalls(); renderGuide(state.guide); show('guide', true); });
     $('guide-back').addEventListener('click', function () { showWelcome(true); });
+
+    // ---- Practice (all in this browser; nothing is saved or sent). Uses your own version of a script if you have one. ----
+    var WORDS_PER_MINUTE = 150; // an easy speaking pace, for the rough read-aloud target
+    var practiceTick = null;
+
+    function clock(ms) {
+      var s = Math.floor(ms / 1000);
+      return Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2);
+    }
+
+    function aboutTime(seconds) {
+      if (seconds < 60) return seconds + ' seconds';
+      var m = Math.floor(seconds / 60), s = seconds % 60;
+      return m + (m === 1 ? ' minute' : ' minutes') + (s ? ' ' + s + ' seconds' : '');
+    }
+
+    function stopPracticeTimer() {
+      if (practiceTick) clearInterval(practiceTick);
+      practiceTick = null;
+      if (state.practice) state.practice.started = 0;
+      $('practice-timer').textContent = 'Start the timer';
+    }
+
+    function drawPractice() {
+      var p = state.practice;
+      $('practice-step').textContent = 'Line ' + (p.i + 1) + ' of ' + p.lines.length;
+      var line = $('practice-line');
+      line.textContent = p.lines[p.i];
+      line.hidden = p.hidden;
+      $('practice-blank').hidden = !p.hidden;
+      $('practice-toggle').textContent = p.hidden ? 'Show the line' : 'Hide the line';
+      $('practice-prev').disabled = p.i === 0;
+      $('practice-next').textContent = p.i === p.lines.length - 1 ? 'Start over' : 'Next line';
+    }
+
+    function showPractice(id, push) {
+      var x = (state.guide && state.guide.scripts || []).filter(function (s) { return s.id === id; })[0];
+      if (!x) return;
+      var mine = state.mine && Object.prototype.hasOwnProperty.call(state.mine, id) ? state.mine[id] : null;
+      // Lines are the same text Copy gives: one per paragraph, bullet, or heading, with bullets dropped.
+      var box = richText(mine ? mine.html : x.html);
+      var all = plainText(box);
+      var lines = all.split('\n').map(function (l) { return l.replace(/^•\s*/, '').trim(); }).filter(Boolean);
+      if (!lines.length) { say('msg-guide', 'That script has no words to practice yet.', 'error'); return; }
+      stopPracticeTimer();
+      state.practice = { id: id, lines: lines, i: 0, hidden: false, started: 0 };
+      $('h-practice').textContent = 'Practice: ' + x.title;
+      var words = all.split(/\s+/).filter(Boolean).length;
+      $('practice-target').textContent = 'Read the whole ' + (mine ? 'script (your version)' : 'script') + ' out loud. About ' +
+        aboutTime(Math.max(5, Math.round(words / WORDS_PER_MINUTE * 60))) + ' at an easy pace.';
+      $('practice-time').textContent = '0:00';
+      var whole = $('practice-all');
+      while (whole.firstChild) whole.removeChild(whole.firstChild);
+      whole.appendChild(box);
+      $('practice-all-wrap').open = false;
+      say('msg-practice', '');
+      say('msg-guide', '');
+      drawPractice();
+      show('practice', push);
+    }
+
+    $('practice-toggle').addEventListener('click', function () {
+      if (!state.practice) return;
+      state.practice.hidden = !state.practice.hidden;
+      drawPractice();
+    });
+    $('practice-prev').addEventListener('click', function () {
+      if (!state.practice || state.practice.i === 0) return;
+      state.practice.i--;
+      state.practice.hidden = false;
+      drawPractice();
+    });
+    $('practice-next').addEventListener('click', function () {
+      var p = state.practice;
+      if (!p) return;
+      p.i = p.i === p.lines.length - 1 ? 0 : p.i + 1;
+      p.hidden = false;
+      drawPractice();
+      if (p.i === 0) $('practice-step').textContent = 'Line 1 of ' + p.lines.length + ' · starting over';
+    });
+    $('practice-timer').addEventListener('click', function () {
+      var p = state.practice;
+      if (!p) return;
+      if (p.started) { // stop: say how long it took
+        var took = Date.now() - p.started;
+        stopPracticeTimer();
+        $('practice-time').textContent = clock(took);
+        $('practice-timer').textContent = 'Start again';
+        say('msg-practice', 'You took ' + clock(took) + '.', 'ok');
+        return;
+      }
+      p.started = Date.now();
+      $('practice-time').textContent = '0:00';
+      say('msg-practice', '');
+      $('practice-timer').textContent = 'Stop the timer';
+      $('practice-all-wrap').open = true; // the whole script, to read from
+      practiceTick = setInterval(function () { if (p.started) $('practice-time').textContent = clock(Date.now() - p.started); }, 250);
+    });
+    $('practice-back').addEventListener('click', function () { renderGuide(state.guide); show('guide', true); });
 
     // ---- Roster admin (rosterData, rosterSave; admins only, checked on the server; rules in src/shared/roster.js). ----
     var ROLE_LABEL = { admin: 'Admin', parent: 'Parent', student: 'Student' };
