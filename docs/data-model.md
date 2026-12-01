@@ -23,6 +23,8 @@ Conventions:
 
 ## Settings and lookups (admin-editable)
 
+Admins edit these in the app (Settings screen, `src/server/admin-settings.js`), except `timezone` and `session_days`, which stay sheet-only, and `Resources`, which comes with the template library. List items and milestones are retired (`active` = `FALSE`), never deleted.
+
 | Tab | Columns | Purpose |
 |---|---|---|
 | `Config` | `key`, `value`, `note` | One row per setting: tournament name and dates, `slot_need` (356), `slot_target` (380), `avg_slots_per_judge`, `ask_multiplier` (1.25), per-student overrides, recruiting start date, judge sign-up URL, contact email. |
