@@ -55,7 +55,8 @@ Hiding something in the UI is never the only control.
    parent for the active students in their family, a student only for themselves. Anything else gets nobody.
 6. Browser-callable functions are `doGet`, `health`, `setup` (locked by `ALLOW_SETUP`), `requestCode`, `verifyCode`,
    `whoAmI`, `signOut`, `publicStats` (totals only, no sign-in), `saveSnapshot` (admins only), and `hubData`,
-   `logInvite`, `updateInvite` (only for people you may act for). `test/schema.test.js` fails if another one appears, so each addition gets a security review.
+   `logInvite`, `updateInvite` (only for people you may act for), plus the later calls described below (roster, orgs,
+   club progress, and `settingsData`/`settingsSave`, admins only). `test/schema.test.js` fails if another one appears, so each addition gets a security review.
    They return `{ ok, ... }` and turn unexpected errors into a plain message with no internal detail.
 
 ### Sign-in screens
@@ -159,6 +160,21 @@ for every student, just see the top).
 The **Club progress** screen (a button on the hub) shows the standings with a "Rank by" choice (asks or said yes), the
 viewer's own places under a "Your place" line, a bar chart of club asks per week with the numbers in a list, and the
 funnel. The chart is drawn as SVG from text and numbers only (no HTML from data).
+
+### Admin settings and lists (Phase 2C)
+
+`settingsData` and `settingsSave` (`src/server/admin-settings.js`, Tier 2; rules in `src/shared/settings.js`) are admins
+only, checked on the server and again under the lock. Admins change 13 settings (tournament name, dates and venue, slot
+need and target, average slots per judge, ask multiplier, per-student overrides, recruiting start, judge sign-up link,
+contact email); `timezone` and `session_days` stay sheet-only (Owner's choice). Each value is checked with the same
+rules the app reads it with (`Schema.parseConfig`), plus the date order (the tournament ends on or after it starts, and
+recruiting starts before it). Milestones take a real date, a whole percent (stored as a fraction) and a short label.
+The five pick lists (judge types, relationships, contact methods, statuses, org categories) take add, rename, move up or
+down, and retire or restore. A new item's id comes from its name and never changes. Judge types have "counts toward the
+goal"; a new status picks its funnel stage, and a status's stage never changes. Every list keeps one item in use, and
+every funnel stage keeps one status in use. Nothing is deleted, so old invites keep their labels; retired items leave
+the invite form. Each save writes an AuditLog row naming only the setting or item, and clears the cached settings,
+public numbers and club board.
 
 ## 5. Speed
 
