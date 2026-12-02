@@ -74,9 +74,9 @@ and what it needs, so he can open that session and approve it himself.
    `.github/PULL_REQUEST_TEMPLATE.md` with `Fixes #N` first. Label the issue `triage:in-pr`, comment the PR link on
    the issue, and subscribe to the PR.
 8. **Second model.** Gemini reviews when Shaun marks it ready. Send the child the real findings, ordered by severity;
-   it reproduces each first. Gemini re-reviews each fix push automatically (new commits only), up to 3 follow-ups;
-   after that, ask Shaun before each further review with the summary and risk check in `AGENTS.md` §2. Never ask
-   for a fresh review of the whole branch.
+   it reproduces each first. Gemini re-reviews a fix push automatically (new changes only) only while its latest review
+   had a MEDIUM or worse finding, up to 3 follow-ups; once a review is clean or the 3 are used, ask Shaun before
+   each further review with the summary and risk check in `AGENTS.md` §2. Never ask for a fresh review of the whole branch.
 9. **After Shaun merges.** Check the Cloudflare production build and a smoke test. Make sure the issue closed (close
    it with a short comment if `Fixes #N` didn't) and remove both `triage:approved` and `triage:in-pr`, so the next
    queue doesn't pick it up again. Archive the child with `archive_session` once Shaun has seen it is done, then the

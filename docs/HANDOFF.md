@@ -31,6 +31,7 @@ A mobile-first Google Apps Script web app for the Moorhead Area Communicators Cl
 
 - [ ] Apply the GitHub settings in `docs/branch-protection.md`
 - [ ] Add the `GEMINI_API_KEY` repository secret (the Gemini review arrives with CI in PR 0b)
+- [ ] Google Cloud project behind that key: a budget with email alerts (Billing → Budgets & alerts), and a daily request quota on the Generative Language API (APIs & Services → Quotas) so a runaway run has a ceiling. Billing export to BigQuery only if per-run costs need a closer look; each run's job summary already shows tokens and estimated cost.
 - [ ] Ask the RJRC whether storing the `CLASPRC_JSON` deploy secret for MoorheadJudges@ncfca.org is OK
 - [ ] Create an empty "MACC Tracker - STAGING" sheet owned by MoorheadJudges@ncfca.org
 - [ ] Turn off "Editors can change permissions and share" on the tracker sheet
