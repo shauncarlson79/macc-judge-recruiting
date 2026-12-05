@@ -6,7 +6,8 @@
  * - memberContent: the Guide, plus the signed-in person's own versions of scripts ("mine"), each flagged when the
  *   club's original has changed since it was saved.
  * - myScriptSave: save the signed-in person's own version of one script (rules in src/shared/library.js), or with
- *   html null go back to the club's version. Only ever reads or writes that person's own rows.
+ *   html null go back to the club's version. Only ever reads or writes that person's own rows, plus one AuditLog row
+ *   that names the action, never the words.
  *
  * Browser-callable: memberContent, myScriptSave (pinned by test/schema.test.js).
  */
@@ -56,11 +57,15 @@ var ContentApi = (function () {
       var row = { html: c.value, based_on_version: script.version, updated_at: new Date(authNow_()).toISOString() };
       // Going back to the club's version blanks the person's row; a blank row counts as no version of their own.
       // Every matching row (a duplicate pasted into the sheet would otherwise keep showing the old words).
-      if (!Db.update('UserScripts', 'roster_id', meId, row, { all: true, where: { script_id: id } }) && !reset) {
+      var updated = Db.update('UserScripts', 'roster_id', meId, row, { all: true, where: { script_id: id } });
+      if (!updated && !reset) {
         row.roster_id = meId;
         row.script_id = id;
         Db.append('UserScripts', row);
       }
+      // Names the action only, never the person's words. A reset with no saved copy changed nothing, so it isn't logged.
+      if (updated || !reset) Db.append('AuditLog', { at: row.updated_at, actor_id: meId, action: 'my_script_save', table: 'UserScripts', row_id: id,
+        summary: reset ? 'Went back to the club version' : 'Saved own version' });
       return { ok: true };
     });
     if (!done.ok) return done;

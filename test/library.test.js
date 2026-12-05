@@ -274,3 +274,22 @@ test('myScriptSave: each person keeps their own version, flagged when the origin
   assert.equal(plain(env.context.memberContent(pat)).mine[id], undefined);
   assert.match(env.context.myScriptSave(pat, 'sl-nope', '<p>x</p>').message, /isn’t in the Guide/);
 });
+
+test('myScriptSave: each save and each reset adds an AuditLog row that names the action, never the words', () => {
+  const env = setupEnv();
+  const pat = env.signIn('parent@example.com');
+  const id = GuideLibrary.scripts[0].id;
+  const before = env.context.Db.readTable('AuditLog').length;
+  env.context.myScriptSave(pat, id, null); // nothing saved yet: changes nothing, so no row
+  env.context.myScriptSave(pat, id, '<p>Call me at 555-0100</p>');
+  env.context.myScriptSave(pat, id, null);
+  assert.match(env.context.myScriptSave(pat, id, '<p> </p>').message, /empty/); // refused: no row
+  const rows = env.context.Db.readTable('AuditLog').slice(before).map((r) => ({
+    actor_id: r.actor_id, action: r.action, table: r.table, row_id: r.row_id, summary: r.summary
+  }));
+  assert.deepEqual(rows, [
+    { actor_id: 'r-pa', action: 'my_script_save', table: 'UserScripts', row_id: id, summary: 'Saved own version' },
+    { actor_id: 'r-pa', action: 'my_script_save', table: 'UserScripts', row_id: id, summary: 'Went back to the club version' }
+  ]);
+  assert.ok(env.context.Db.readTable('AuditLog').every((r) => !/555-0100/.test(JSON.stringify(r))));
+});
