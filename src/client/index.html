@@ -477,7 +477,9 @@
         <h2 id="h-board" tabindex="-1">Club progress</h2>
         <p class="note">"Said yes" is what recruiters report until the NCFCA sign-up list is imported.</p>
         <p class="msg" id="msg-board" role="status" aria-live="polite"></p>
+        <fieldset class="chips" id="board-window"><legend>Show</legend></fieldset>
         <fieldset class="chips" id="board-mode"><legend>Rank by</legend></fieldset>
+        <p class="note" id="board-since" hidden></p>
         <section class="stack" aria-labelledby="h-board-students"><h3 id="h-board-students">Students</h3><ol class="board" id="board-students"></ol></section>
         <section class="stack" aria-labelledby="h-board-families"><h3 id="h-board-families">Families</h3><ol class="board" id="board-families"></ol></section>
         <section class="stack" aria-labelledby="h-board-weeks"><h3 id="h-board-weeks">Club asks each week</h3><div id="board-weeks"></div>
@@ -939,7 +941,7 @@
       ['org-contacts-wrap', 'org-release-confirm', 'org-reassign-confirm', 'oa-student-wrap', 'org-reassign-wrap', 'form-org', 'org-claim', 'orgs-add-note'].forEach(function (id) { $(id).hidden = true; });
       ['orgs-search', 'oa-name', 'oa-contact', 'oa-notes', 'org-date', 'org-outcome', 'org-notes'].forEach(function (id) { $(id).value = ''; });
       ['h-org', 'oa-for', 'org-claim'].forEach(function (id) { $(id).textContent = ''; });
-      ['oa-cat', 'org-status', 'org-method', 'board-mode'].forEach(function (id) {
+      ['oa-cat', 'org-status', 'org-method', 'board-mode', 'board-window'].forEach(function (id) {
         var box = $(id);
         while (box.lastChild && box.lastChild.tagName !== 'LEGEND') box.removeChild(box.lastChild);
       });
@@ -2755,8 +2757,12 @@
     function renderBoard() {
       var b = state.board, mode = chipValue('boardmode') === 'yes' ? 'by_yes' : 'by_asks';
       var units = mode === 'by_yes' ? ['said yes', 'asks'] : ['asks', 'said yes'];
-      fillBoardList('board-students', b.students[mode], units[0], units[1]);
-      fillBoardList('board-families', b.families[mode], units[0], units[1]);
+      // Last 7 days: invites logged since the date shown, with "said yes" by their status now.
+      var recent = chipValue('boardwindow') === 'week' && b.recent ? b.recent : null, from = recent || b;
+      $('board-since').hidden = !recent;
+      $('board-since').textContent = recent && recent.since ? 'Invites logged since ' + fmtDate(recent.since) + ' (\u201csaid yes\u201d is where they stand now).' : '';
+      fillBoardList('board-students', from.students[mode], units[0], units[1]);
+      fillBoardList('board-families', from.families[mode], units[0], units[1]);
       drawWeeks(b.weeks);
       drawFunnel(b.funnel);
     }
@@ -2766,6 +2772,8 @@
         if (authFailed(r)) return;
         if (!r.ok) { say('msg-welcome', r.message || 'Club progress didn\u2019t load. Please try again.', 'error'); return; }
         state.board = r;
+        fillChips('board-window', [{ id: 'season', label: 'Season' }, { id: 'week', label: 'Last 7 days' }], 'boardwindow');
+        setChip('boardwindow', 'season');
         fillChips('board-mode', [{ id: 'asks', label: 'Asks' }, { id: 'yes', label: 'Said yes' }], 'boardmode');
         setChip('boardmode', 'asks');
         renderBoard();
@@ -2775,6 +2783,7 @@
     }
 
     $('board-mode').addEventListener('change', function () { if (state.board) renderBoard(); });
+    $('board-window').addEventListener('change', function () { if (state.board) renderBoard(); });
     $('go-board').addEventListener('click', function () { showBoard(true); });
     $('board-back').addEventListener('click', function () { showWelcome(true); });
 

@@ -1,7 +1,7 @@
 /**
  * Club progress for signed-in members (src/shared/board.js): student and family standings by asks, by "said yes", and
- * by slots filled (from the NCFCA import's matches), club asks per week, and where invites stand. Counts and names only;
- * never details of the people invited or signed up. The club-wide part is cached for 5 minutes; each viewer's own places
+ * by slots filled (from the NCFCA import's matches), the same by asks and "said yes" for the last 7 days, club asks
+ * per week, and where invites stand. Counts and names only; never details of the people invited or signed up. The club-wide part is cached for 5 minutes; each viewer's own places
  * are added per request. With { full: true }, an admin gets every student (the big screen's competition leaderboard).
  *
  * Browser-callable: clubBoard (pinned by test/schema.test.js).
@@ -17,8 +17,11 @@ var BoardApi = (function () {
   function built(roster) {
     var hit = cache().get(CACHE_KEY);
     if (hit) {
-      // A copy saved before slots existed (no slots_ready) is rebuilt at once, so the big screen never sees the old shape.
-      try { var saved = JSON.parse(hit); if (saved && Object.prototype.hasOwnProperty.call(saved, 'slots_ready')) return saved; } catch (e) { /* rebuild below */ }
+      // A copy saved before slots or the last-7-days lists existed is rebuilt at once, so no screen sees the old shape.
+      try {
+        var saved = JSON.parse(hit), has = function (k) { return Object.prototype.hasOwnProperty.call(saved, k); };
+        if (saved && has('slots_ready') && has('recent')) return saved;
+      } catch (e) { /* rebuild below */ }
     }
     var cfg = Db.config().values;
     var board = Board.build({

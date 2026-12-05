@@ -254,3 +254,60 @@ test('Board.build: ranked by asks, a student with slots but no asks comes before
   assert.equal(b.students.by_yes[0].name, 'Sky E.');
   assert.equal(b.families.by_asks[0].name, 'Evans');
 });
+
+// #33: last 7 days.
+test('Board.build: last 7 days counts invites logged today and the 6 days before, in Central time', () => {
+  const b = plain(build());
+  assert.equal(b.recent.since, '2026-11-24');
+  // Only i5 (Nov 29 in Central time, Nov 30 in UTC) falls in the window.
+  assert.deepEqual(b.recent.students.by_asks.map((r) => [r.name, r.value, r.other, r.place]),
+    [['Robin S.', 1, 0, 1], ['Sam E.', 0, 0, 2], ['Sky E.', 0, 0, 2]]);
+  assert.deepEqual(b.recent.families.by_asks.map((r) => [r.name, r.value]), [['Smith', 1], ['Evans', 0]]);
+  assert.equal(b.students.by_asks[0].value, 3); // season is unchanged
+});
+
+test('Board.build: last 7 days edges, said yes by status now, and non-counting rows left out', () => {
+  const invites = [
+    inv('e1', 'r-s1', 'st-yes', '2026-11-24'), // first day of the window
+    inv('e2', 'r-s1', 'st-reg', '2026-11-30T12:00:00Z'), // today
+    inv('e3', 'r-s1', 'st-asked', '2026-11-23'), // the day before the window
+    inv('e4', 'r-s3', 'st-yes', '2026-12-01'), // after today
+    inv('e5', 'r-s2', 'st-yes', '2026-11-28', 'jt-parent'), // doesn't count toward the goal
+    inv('e6', 'r-s4', 'st-yes', '2026-11-28'), // inactive student
+    inv('e7', 'r-s3', 'st-no', '2026-11-27'),
+  ];
+  const b = plain(Board.build({ invites, statuses: STATUSES, judgeTypes: TYPES, roster: ROSTER, families: FAMS,
+    recruitingStart: '2026-11-01', today: '2026-11-30', timeZone: 'America/Chicago' }));
+  assert.deepEqual(b.recent.students.by_asks.map((r) => [r.name, r.value, r.other]), [['Sam E.', 2, 2], ['Robin S.', 1, 0], ['Sky E.', 0, 0]]);
+  assert.deepEqual(b.recent.students.by_yes.map((r) => [r.name, r.value, r.place]), [['Sam E.', 2, 1], ['Robin S.', 0, 2], ['Sky E.', 0, 2]]);
+  assert.ok(b.recent.students.by_asks.every((r) => r.slots === 0)); // slots stay season-only
+  assert.doesNotMatch(JSON.stringify(b.recent), /e1|credited|first_name|email/);
+});
+
+test('Board.build: with no valid today, the last-7-days lists are all zero', () => {
+  const b = plain(Board.build({ invites: INVITES, statuses: STATUSES, judgeTypes: TYPES, roster: ROSTER, families: FAMS,
+    recruitingStart: '2026-11-01', today: '2026-11-31' }));
+  assert.equal(b.recent.since, '');
+  assert.ok(b.recent.students.by_asks.every((r) => r.value === 0));
+});
+
+test('Board.forViewer: last 7 days is cut like the season, with your own places below', () => {
+  const many = [];
+  for (let i = 0; i < 12; i++) many.push(student('s' + i, 'Kid' + String.fromCharCode(65 + i), 'K', 'fam-a'));
+  const invites = many.slice(0, 11).map((s, i) => inv('x' + i, s.id, 'st-asked', '2026-11-28'));
+  const b = Board.build({ invites, statuses: STATUSES, judgeTypes: TYPES, roster: many, families: FAMS, recruitingStart: '2026-11-01', today: '2026-11-30' });
+  const v = plain(Board.forViewer(b, ['s11'], 'fam-a'));
+  assert.equal(v.recent.since, '2026-11-24');
+  assert.equal(v.recent.students.by_asks.top.length, 10);
+  assert.deepEqual(v.recent.students.by_asks.you.map((r) => r.id), ['s11']);
+  assert.equal(plain(Board.forViewer(b, [], '', true)).recent.students.by_asks.top.length, 12);
+});
+
+test('clubBoard: a board cached before the last-7-days lists existed is rebuilt at once', () => {
+  const env = setupEnv();
+  env.context.CacheService.getScriptCache().put('club-board:v1', JSON.stringify({ total_asks: 0, funnel: [], weeks: [], slots_ready: false,
+    students: { by_asks: [], by_yes: [], by_slots: [] }, families: { by_asks: [], by_yes: [], by_slots: [] } }), 300);
+  const r = plain(env.context.clubBoard(env.signIn('parent@example.com')));
+  assert.equal(r.recent.students.by_asks.top.length, 3);
+  assert.equal(r.students.by_asks.top.length, 3);
+});
