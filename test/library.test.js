@@ -280,6 +280,7 @@ test('myScriptSave: each save and each reset adds an AuditLog row that names the
   const pat = env.signIn('parent@example.com');
   const id = GuideLibrary.scripts[0].id;
   const before = env.context.Db.readTable('AuditLog').length;
+  env.context.myScriptSave(pat, id, null); // nothing saved yet: changes nothing, so no row
   env.context.myScriptSave(pat, id, '<p>Call me at 555-0100</p>');
   env.context.myScriptSave(pat, id, null);
   assert.match(env.context.myScriptSave(pat, id, '<p> </p>').message, /empty/); // refused: no row
