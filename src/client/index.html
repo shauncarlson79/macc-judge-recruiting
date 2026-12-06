@@ -483,6 +483,7 @@
         <dl class="summary" id="person-info"></dl>
         <form id="form-person" novalidate class="stack">
           <fieldset class="chips" id="person-status"><legend>Where do things stand?</legend></fieldset>
+          <p class="note" id="person-registered" hidden>Registered (confirmed by the club). You can still log a follow-up.</p>
           <h3>Log a follow-up (optional)</h3>
           <fieldset class="chips" id="person-method"><legend>I followed up by</legend></fieldset>
           <div class="field"><label for="person-date">Date</label><input id="person-date" type="date"></div>
@@ -1086,7 +1087,10 @@
     }
 
     /** Fresh hub data from a save: an older background refresh still in flight must not replace it. */
-    function setHub(r) { hubSeq++; state.hub = r; }
+    // Also notes when, so going back to the hub right after a save doesn't fetch the same data again.
+    var hubFreshAt = 0;
+    function setHub(r) { hubSeq++; state.hub = r; hubFreshAt = Date.now(); }
+    function hubIsFresh() { return hubIsCurrent() && Date.now() - hubFreshAt < 30000; }
 
     // push='replace' on page load, so a reload doesn't add a second back-button step and Back still has one to return to.
     function signedIn(result, push) {
@@ -1152,7 +1156,7 @@
       if (hubIsCurrent()) renderHub(state.hub);
       else $('hub').hidden = true;
       show('welcome', push);
-      loadHub();
+      if (!hubIsFresh()) loadHub();
     }
 
     // ---- Log an invite (4 steps). Lookups and the hub come from hubData; the server checks everything again. ----
@@ -1422,7 +1426,12 @@
         ['Judge type', labelFor(lk.judgeTypes, p.judge_type_id) || '—'], ['Logged', p.logged ? fmtDate(p.logged) : '—'],
         ['Last contact', p.last_contact ? fmtDate(p.last_contact) : '—'], ['Contacts so far', num(p.contacts)], ['Note', p.notes || '—']]
         .forEach(function (row) { dl.appendChild(text('dt', row[0])); dl.appendChild(text('dd', row[1])); });
-      fillChips('person-status', lk.statuses, 'pstatus');
+      // Registered is the club's to set: members don't see it as a choice, and can't change an invite the club confirmed.
+      var confirmer = !!state.hub.can_confirm;
+      var locked = p.stage === 'registered' && !confirmer;
+      fillChips('person-status', confirmer ? lk.statuses : lk.statuses.filter(function (st) { return st.stage !== 'registered'; }), 'pstatus');
+      $('person-status').hidden = locked;
+      $('person-registered').hidden = !locked;
       // "No follow-up" first, so a chip tapped by mistake can be undone.
       fillChips('person-method', [{ id: '', label: 'No follow-up' }].concat(lk.methods), 'pmethod');
       setChip('pmethod', '');
@@ -1440,7 +1449,7 @@
       var p = state.hub.hub.people.filter(function (x) { return x.id === state.person; })[0];
       if (!p) return;
       var change = {};
-      var status = chipValue('pstatus');
+      var status = $('person-status').hidden ? '' : chipValue('pstatus');
       if (status && status !== p.status_id) change.status_id = status;
       var method = chipValue('pmethod');
       var note = $('person-note').value.trim();
@@ -1451,7 +1460,10 @@
         if (date > state.hub.today) { say('msg-person', 'The date can\u2019t be in the future.', 'error'); $('person-date').focus(); return; }
         change.follow_up = { method_id: method, contact_date: date, outcome: note };
       }
-      if (!change.status_id && !change.follow_up) { say('msg-person', 'Change where things stand or pick how you followed up.', 'error'); return; }
+      if (!change.status_id && !change.follow_up) {
+        say('msg-person', $('person-status').hidden ? 'Pick how you followed up.' : 'Change where things stand or pick how you followed up.', 'error');
+        return;
+      }
       call('person', 'updateInvite', [store.get(TOKEN_KEY), state.hub.actor.id, p.id, change], function (r) {
         if (authFailed(r)) return;
         if (!r.ok) { say('msg-person', r.message || 'That didn’t save. Please try again.', 'error'); return; }

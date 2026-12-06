@@ -6,6 +6,8 @@
  * - logInvite: one new invite (one ask) plus its first contact. A person the club already invited gets a warning
  *   (with only the date, never who) unless the recruiter confirms.
  * - updateInvite: change where an invite stands and/or add a follow-up contact (follow-ups never add asks).
+ *   Registered is the club's to set (an admin now; Phase 3 matching later): members can't pick it, and once an
+ *   invite is Registered they can add follow-ups but not change where it stands.
  *
  * Contact details go only to people allowed to act for that student and are never written to the AuditLog.
  * Browser-callable: hubData, logInvite, updateInvite (pinned by test/schema.test.js).
@@ -15,12 +17,21 @@ var InvitesApi = (function () {
 
   function refuse(message) { return { ok: false, message: message }; }
 
+  function isAdmin(me) { return !!me && me.role === 'admin'; }
+  // Hand-edited cells can carry stray spaces or capitals, so match loosely: the Registered checks must fail closed.
+  function cleanStage(stage) { return String(stage || '').trim().toLowerCase(); }
+  function stageOf(statuses, id) {
+    var key = String(id || '').trim();
+    var row = statuses.filter(function (r) { return String(r.id || '').trim() === key; })[0];
+    return row ? cleanStage(row.stage) : '';
+  }
+
   function active(rows) {
     return rows.filter(function (r) { return Access.isActive(r); })
       .sort(function (a, b) { return Number(a.sort) - Number(b.sort); })
       .map(function (r) {
         var o = { id: r.id, label: r.label };
-        if (r.stage) o.stage = r.stage;
+        if (r.stage) o.stage = cleanStage(r.stage); // so the screen hides the Registered chip the same way
         if (r.counts_toward_goal !== undefined) o.counts_toward_goal = String(r.counts_toward_goal).trim().toUpperCase() !== 'FALSE';
         return o;
       });
@@ -74,6 +85,7 @@ var InvitesApi = (function () {
     return {
       ok: true,
       actor: actor,
+      can_confirm: isAdmin(s.me), // may set Registered; the server checks again on save
       today: todayFor(cfg),
       recruiting_start: cfg.recruiting_start,
       lookups: { judgeTypes: active(lk.judgeTypes), relationships: active(lk.relationships), methods: active(lk.methods), statuses: active(lk.statuses) },
@@ -133,6 +145,9 @@ var InvitesApi = (function () {
     if (c.status_id !== undefined) {
       status = lk.statuses.filter(function (r) { return r.id === c.status_id && Access.isActive(r); })[0];
       if (!status) return refuse('Pick where things stand.');
+      if (cleanStage(status.stage) === 'registered' && !isAdmin(g.s.me)) {
+        return refuse('Only the club can mark someone Registered, once they\u2019ve signed up.');
+      }
     }
     if (c.follow_up) {
       follow = Invites.validateFollowUp(c.follow_up, lk.methods, todayFor(cfg), cfg.recruiting_start);
@@ -144,6 +159,9 @@ var InvitesApi = (function () {
       var row = Db.readTable('Invites').filter(function (r) { return String(r.id).trim() === wanted; })[0];
       // Only an invite credited to this student; anything else looks the same as a missing one.
       if (!row || row.credited_to_id !== actorId) return refuse('That invite wasn\u2019t found.');
+      if (status && status.id !== String(row.status_id || '').trim() && stageOf(lk.statuses, row.status_id) === 'registered' && !isAdmin(g.s.me)) {
+        return refuse('The club confirmed this person registered, so only the club can change where things stand.');
+      }
       var now = new Date(authNow_()).toISOString();
       var patch = { updated_at: now };
       if (status) patch.status_id = status.id;

@@ -6,6 +6,8 @@
  * - Every write holds the script lock, so two people saving at once can't collide.
  * - Cells are plain text; values that a spreadsheet would treat as a formula are stored as text.
  * - Nothing here logs or returns data to anyone; callers decide what a person may see.
+ * - Speed: each request (one Apps Script execution) opens the spreadsheet once and reads each tab once. A tab read is
+ *   reused until a write or the script lock begins or ends, so anything checked under the lock is always fresh.
  */
 var Db = (function () {
   'use strict';
@@ -15,15 +17,28 @@ var Db = (function () {
   var CONFIG_CACHE_KEY = 'config:v1';
   var CONFIG_CACHE_SECONDS = 300;
 
+  // Per-execution memory. Apps Script starts every request with fresh globals, so none of this outlives one request.
+  var memo = { ss: null, sheets: Object.create(null), tables: Object.create(null) };
+
+  /** Forgets every tab read (not the open spreadsheet). Called whenever the lock begins or ends. */
+  function forgetTables() { memo.tables = Object.create(null); }
+
+  /** Forgets everything, as a new request would. Tests call it between browser calls. */
+  function forgetAll() { memo = { ss: null, sheets: Object.create(null), tables: Object.create(null) }; }
+
   function open() {
+    if (memo.ss) return memo.ss;
     var id = PropertiesService.getScriptProperties().getProperty('TRACKER_ID');
     if (!id) throw new Error('Setup needed: add the TRACKER_ID script property (see docs/deploy.md Part A).');
-    return SpreadsheetApp.openById(id);
+    memo.ss = SpreadsheetApp.openById(id);
+    return memo.ss;
   }
 
   function sheet(name, ss) {
+    if (!ss && memo.sheets[name]) return memo.sheets[name];
     var s = (ss || open()).getSheetByName(name);
     if (!s) throw new Error('The "' + name + '" tab is missing. Run setup() from the Apps Script editor.');
+    if (!ss) memo.sheets[name] = s;
     return s;
   }
 
@@ -66,14 +81,16 @@ var Db = (function () {
   function withLock(fn) {
     if (lockDepth > 0) {
       lockDepth++;
-      try { return fn(); } finally { lockDepth--; }
+      try { return fn(); } finally { lockDepth--; forgetTables(); } // fn may have written straight to a sheet
     }
     var lock = LockService.getScriptLock();
     lock.waitLock(LOCK_WAIT_MS);
     lockDepth = 1;
+    forgetTables(); // someone else may have written while we waited
     try {
       return fn();
     } finally {
+      forgetTables(); // our own writes, including any made straight to a sheet (setup)
       try { SpreadsheetApp.flush(); } finally {
         lockDepth = 0;
         lock.releaseLock();
@@ -81,19 +98,29 @@ var Db = (function () {
     }
   }
 
-  /** All data rows as objects keyed by header. Blank rows are skipped. */
+  /**
+   * All data rows as objects keyed by header. Blank rows are skipped. Headers and rows come from one read, and the
+   * result is reused for the rest of the request (see the top of this file). Callers get their own copies.
+   */
   function readTable(name) {
-    var sh = sheet(name);
-    var headers = headersOf(sh);
-    var rows = sh.getLastRow() - 1;
-    if (rows <= 0 || headers.length === 0) return [];
-    return sh.getRange(2, 1, rows, headers.length).getValues()
-      .filter(function (row) { return row.some(function (c) { return fromCell(c) !== ''; }); })
-      .map(function (row) {
-        var obj = {};
-        headers.forEach(function (h, i) { if (h) obj[h] = fromCell(row[i]); });
-        return obj;
-      });
+    var rows = memo.tables[name];
+    if (!rows) {
+      var values = sheet(name).getDataRange().getValues();
+      var headers = (values[0] || []).map(function (h) { return String(h).trim(); });
+      rows = !headers.some(Boolean) ? [] : values.slice(1)
+        .filter(function (row) { return row.some(function (c) { return fromCell(c) !== ''; }); })
+        .map(function (row) {
+          var obj = {};
+          headers.forEach(function (h, i) { if (h) obj[h] = fromCell(row[i]); });
+          return obj;
+        });
+      memo.tables[name] = rows;
+    }
+    return rows.map(function (r) {
+      var copy = {};
+      Object.keys(r).forEach(function (k) { copy[k] = r[k]; });
+      return copy;
+    });
   }
 
   /** Appends one row. Unknown keys are ignored; missing keys become blank. */
@@ -103,6 +130,7 @@ var Db = (function () {
       var headers = headersOf(sh);
       if (headers.length === 0) throw new Error('The "' + name + '" tab has no header row. Run setup() from the Apps Script editor.');
       var row = headers.map(function (h) { return toCell(obj[h]); });
+      delete memo.tables[name]; // a write always drops this tab's cached read, also inside an outer lock
       var range = sh.getRange(sh.getLastRow() + 1, 1, 1, headers.length);
       range.setNumberFormat('@');
       range.setValues([row]);
@@ -120,6 +148,7 @@ var Db = (function () {
     var target = keyValue === null || keyValue === undefined ? '' : String(keyValue).trim();
     if (target === '') return false; // never match blank rows
     return withLock(function () {
+      delete memo.tables[name]; // a write always drops this tab's cached read, also inside an outer lock
       var sh = sheet(name);
       var headers = headersOf(sh);
       var keyCol = headers.indexOf(keyField);
@@ -163,6 +192,7 @@ var Db = (function () {
 
   function clearConfigCache() {
     CacheService.getScriptCache().remove(CONFIG_CACHE_KEY);
+    delete memo.tables.Config; // the next config() reads the tab again
   }
 
   return {
@@ -176,6 +206,7 @@ var Db = (function () {
     append: append,
     update: update,
     config: config,
-    clearConfigCache: clearConfigCache
+    clearConfigCache: clearConfigCache,
+    forgetAll: forgetAll
   };
 })();

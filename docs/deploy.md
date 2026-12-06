@@ -138,6 +138,7 @@ or run `gh auth login` first).
 |---|---|
 | `Deploy skipped` | The `CLASPRC_JSON` secret isn't set (Part C). |
 | `Getting an access token failed` | The login expired or was revoked. Redo Part C and replace the secret. |
+| `Getting an access token failed (HTTP 400): reauth related error (invalid_rapt)` (hand deploy) | Google wants MoorheadJudges@ncfca.org to sign in again. In Cloud Shell run, one at a time: `npx --yes @google/clasp@3.4.1 logout`, then `npx --yes @google/clasp@3.4.1 login --no-localhost` (choose MoorheadJudges@ncfca.org), then `ls -l ~/.clasprc.json && npx --yes @google/clasp@3.4.1 show-authorized-user` (the time should be just now and the account MoorheadJudges@ncfca.org). Then run the deploy line again. Logging in again without `logout` first doesn't fix it. |
 | `User has not enabled the Apps Script API` | Turn it on (Part A, step 1) for MoorheadJudges@ncfca.org. |
 | `Missing or invalid GitHub variable(s): ...` | The named variable from Part B is missing, misspelled, or not in the expected format. |
 | `Production deploys only run from main.` | Production only deploys when a PR merges. Use a manual run for staging. |
