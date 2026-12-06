@@ -28,13 +28,13 @@ const FAKE_SERVER = `
   var adminPeople = [{ id: 'a1', first_name: 'Alex', last_initial: 'A', role: 'admin' }, family[1], family[2], solo[0]];
   var signedInAs = null;
   var rosterRows = [
-    { id: 'a1', email: 'admin@example.com', first_name: 'Alex', last_initial: 'A', role: 'admin', family_id: '', is_student: 'FALSE', active: 'TRUE' },
-    { id: 'p1', email: 'parent@example.com', first_name: 'Pat', last_initial: 'E', role: 'parent', family_id: 'fam-1', is_student: 'FALSE', active: 'TRUE' },
-    { id: 's1', email: '', first_name: 'Sam', last_initial: 'E', role: 'student', family_id: 'fam-1', is_student: 'TRUE', active: 'TRUE' },
-    { id: 's2', email: '', first_name: 'Sky', last_initial: 'E', role: 'student', family_id: 'fam-1', is_student: 'TRUE', active: 'TRUE' },
-    { id: 's9', email: 'student@example.com', first_name: 'Robin', last_initial: 'S', role: 'student', family_id: 'fam-2', is_student: 'TRUE', active: 'TRUE' },
-    { id: 'p8', email: 'former@example.com', first_name: 'Fran', last_initial: 'F', role: 'parent', family_id: 'fam-2', is_student: 'FALSE', active: 'FALSE' },
-    { id: 'p7', email: 'christopher.anderson@moorheadhomeschool.example.org', first_name: 'Christopher', last_initial: 'A', role: 'parent', family_id: 'fam-2', is_student: 'FALSE', active: 'TRUE' },
+    { id: 'a1', email: 'admin@example.com', first_name: 'Alex', last_name: 'Admin', last_initial: 'A', phone: '', role: 'admin', family_id: '', is_student: 'FALSE', active: 'TRUE' },
+    { id: 'p1', email: 'parent@example.com', first_name: 'Pat', last_name: 'Evans', last_initial: 'E', phone: '218-555-0100', role: 'parent', family_id: 'fam-1', is_student: 'FALSE', active: 'TRUE' },
+    { id: 's1', email: '', first_name: 'Sam', last_name: 'Evans', last_initial: 'E', role: 'student', family_id: 'fam-1', is_student: 'TRUE', active: 'TRUE' },
+    { id: 's2', email: '', first_name: 'Sky', last_name: 'Evans', last_initial: 'E', role: 'student', family_id: 'fam-1', is_student: 'TRUE', active: 'TRUE' },
+    { id: 's9', email: 'student@example.com', first_name: 'Robin', last_name: 'Smith', last_initial: 'S', role: 'student', family_id: 'fam-2', is_student: 'TRUE', active: 'TRUE' },
+    { id: 'p8', email: 'former@example.com', first_name: 'Fran', last_name: 'Frank', last_initial: 'F', role: 'parent', family_id: 'fam-2', is_student: 'FALSE', active: 'FALSE' },
+    { id: 'p7', email: 'christopher.anderson@moorheadhomeschool.example.org', first_name: 'Christopher', last_name: 'Anderson', last_initial: 'A', role: 'parent', family_id: 'fam-2', is_student: 'FALSE', active: 'TRUE' },
     { id: 'p9', email: 'quinn@example.com', first_name: 'Quinn', last_initial: 'Q', role: 'parent', family_id: 'fam-3', is_student: 'FALSE', active: 'TRUE' }
   ];
   var rosterFamilies = [{ id: 'fam-1', name: 'Evans', active: 'TRUE' }, { id: 'fam-2', name: 'Smith', active: 'TRUE' }, { id: 'fam-3', name: 'Old', active: 'FALSE' }];
@@ -65,7 +65,7 @@ const FAKE_SERVER = `
       ok: true, me: signedInAs[0].id, roles: Roster.ROLES,
       families: rosterFamilies.filter(function (f) { return f.active === 'TRUE'; }).map(function (f) { return { id: f.id, name: f.name }; }).sort(function (a, b) { return a.name < b.name ? -1 : 1; }),
       people: rosterRows.map(function (r) {
-        return { id: r.id, first_name: r.first_name, last_initial: r.last_initial, email: r.email, role: r.role,
+        return { id: r.id, first_name: r.first_name, last_name: r.last_name || '', last_initial: r.last_initial, phone: r.phone || '', email: r.email, role: r.role,
           family_id: r.family_id, is_student: r.is_student === 'TRUE', active: r.active === 'TRUE' };
       })
     };

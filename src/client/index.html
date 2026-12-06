@@ -651,9 +651,10 @@
         <h2 id="h-rperson" tabindex="-1">Add a person</h2>
         <form id="form-rperson" novalidate class="stack">
           <div class="field"><label for="rp-first">First name</label><input id="rp-first" type="text" autocomplete="off" maxlength="40"></div>
-          <div class="field"><label for="rp-initial">First letter of last name</label><input id="rp-initial" type="text" autocomplete="off" maxlength="1"></div>
+          <div class="field"><label for="rp-last">Last name</label><input id="rp-last" type="text" autocomplete="off" maxlength="40"></div>
           <fieldset class="chips" id="rp-role"><legend>Role</legend></fieldset>
           <div class="field"><label for="rp-email">Email (needed for parents and admins to sign in)</label><input id="rp-email" type="email" inputmode="email" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+          <div class="field"><label for="rp-phone">Contact phone (optional; only admins see it)</label><input id="rp-phone" type="text" inputmode="tel" autocomplete="off" maxlength="30"></div>
           <div class="field"><label for="rp-family">Family</label><select id="rp-family"></select></div>
           <div class="field" id="rp-new-wrap" hidden><label for="rp-new">New family name</label><input id="rp-new" type="text" autocomplete="off" maxlength="60"></div>
           <fieldset class="chips" id="rp-status" hidden><legend>Can sign in?</legend></fieldset>
@@ -1003,7 +1004,7 @@
       ['msg-orgs', 'msg-orgadd', 'msg-org', 'msg-orgform', 'msg-orgassign'].forEach(function (id) { say(id, ''); });
       var rosterList = $('roster-list');
       while (rosterList.firstChild) rosterList.removeChild(rosterList.firstChild);
-      ['rp-first', 'rp-initial', 'rp-email', 'rp-new'].forEach(function (id) { $(id).value = ''; });
+      ['rp-first', 'rp-last', 'rp-phone', 'rp-email', 'rp-new'].forEach(function (id) { $(id).value = ''; });
       var famSelect = $('rp-family');
       while (famSelect.firstChild) famSelect.removeChild(famSelect.firstChild);
       ['msg-roster', 'msg-rperson'].forEach(function (id) { say(id, ''); });
@@ -1956,12 +1957,15 @@
     var ROLE_LABEL = { admin: 'Admin', parent: 'Parent', student: 'Student' };
     var NEW_FAMILY = '__new';
 
+    // Admins see full last names; people saved before last names were kept show their initial.
+    function rosterName(p) { return p.first_name + ' ' + (p.last_name || (p.last_initial ? p.last_initial + '.' : '')); }
+
     function personRow(p) {
       var li = document.createElement('li');
       var b = document.createElement('button');
       b.type = 'button';
       b.className = 'prow';
-      b.appendChild(text('span', p.first_name + ' ' + p.last_initial + '.'));
+      b.appendChild(text('span', rosterName(p)));
       b.appendChild(text('small', (ROLE_LABEL[p.role] || p.role) + ' \u00b7 ' + (p.email || 'no email')));
       b.addEventListener('click', function () { showRosterPerson(p.id, true); });
       li.appendChild(b);
@@ -2047,9 +2051,10 @@
       var p = id ? state.roster.people.filter(function (x) { return x.id === id; })[0] : null;
       if (id && !p) return;
       state.rperson = p ? p.id : '';
-      $('h-rperson').textContent = p ? p.first_name + ' ' + p.last_initial + '.' : 'Add a person';
+      $('h-rperson').textContent = p ? rosterName(p) : 'Add a person';
       $('rp-first').value = p ? p.first_name : '';
-      $('rp-initial').value = p ? p.last_initial : '';
+      $('rp-last').value = p ? p.last_name || '' : '';
+      $('rp-phone').value = p ? p.phone || '' : '';
       $('rp-email').value = p ? p.email || '' : '';
       fillChips('rp-role', state.roster.roles.map(function (role) { return { id: role, label: ROLE_LABEL[role] || role }; }), 'rprole');
       setChip('rprole', p ? p.role : 'parent');
@@ -2071,7 +2076,7 @@
       e.preventDefault();
       var fam = $('rp-family').value;
       var person = {
-        id: state.rperson || '', first_name: $('rp-first').value.trim(), last_initial: $('rp-initial').value.trim(),
+        id: state.rperson || '', first_name: $('rp-first').value.trim(), last_name: $('rp-last').value.trim(), phone: $('rp-phone').value.trim(),
         email: $('rp-email').value.trim(), role: chipValue('rprole'), family_id: fam === NEW_FAMILY ? '' : fam,
         new_family: fam === NEW_FAMILY ? $('rp-new').value.trim() : '', active: chipValue('rpstatus') !== 'FALSE'
       };

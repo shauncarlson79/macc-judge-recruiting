@@ -10,7 +10,7 @@ var Roster = (function () {
 
   var A = typeof Access !== 'undefined' ? Access : require('./access.js');
   var ROLES = ['admin', 'parent', 'student'];
-  var MAX = { first_name: 40, family: 60 };
+  var MAX = { first_name: 40, last_name: 40, phone: 30, family: 60 };
 
   /** Trimmed text with control characters removed and inner spaces collapsed. */
   function text(v) {
@@ -25,8 +25,9 @@ var Roster = (function () {
   function isAdmin(row) { return Boolean(A.isValidMember(row) && row.role === 'admin' && A.normalizeEmail(row.email)); }
 
   /**
-   * Checks a person from the roster form. input: { id, first_name, last_initial, email, role, family_id,
-   * new_family, active }. id is '' for a new person. meId is the signed-in admin's roster id.
+   * Checks a person from the roster form. input: { id, first_name, last_name, phone, email, role, family_id,
+   * new_family, active }. last_initial is filled from last_name (boards show only first name and last initial).
+   * phone is optional, and like email it is seen only on the admin roster screens. id is '' for a new person. meId is the signed-in admin's roster id.
    * Returns { ok: true, value, newFamily } (newFamily is a cleaned name or '') or { ok: false, message }.
    */
   function validatePerson(input, roster, families, meId) {
@@ -42,8 +43,17 @@ var Roster = (function () {
     var first = text(e.first_name);
     if (!first) return fail('Please enter a first name.');
     if (first.length > MAX.first_name) return fail('First names can be up to 40 letters.');
-    var initial = text(e.last_initial).charAt(0).toUpperCase();
-    if (!initial || !/^[A-ZÀ-ɏ]$/i.test(initial)) return fail('Please enter the first letter of their last name.');
+    var last = text(e.last_name);
+    if (!last) return fail('Please enter a last name.');
+    if (last.length > MAX.last_name) return fail('Last names can be up to 40 letters.');
+    var initial = last.charAt(0).toUpperCase();
+    if (!/^[A-ZÀ-ɏ]$/i.test(initial)) return fail('Last names start with a letter.');
+    // Same rule as an invite's phone (src/shared/invites.js): optional, digits and common punctuation, 7 to 15 digits.
+    var phone = text(e.phone);
+    var phoneDigits = phone.replace(/[^0-9]/g, '');
+    if (phone && (phone.length > MAX.phone || !/^[0-9 ()+.\-]+$/.test(phone) || phoneDigits.length < 7 || phoneDigits.length > 15)) {
+      return fail('That phone number doesn’t look right. You can leave it blank.');
+    }
     var role = typeof e.role === 'string' ? e.role : '';
     if (ROLES.indexOf(role) < 0) return fail('Pick a role: admin, parent, or student.');
     // Left out on an edit, active keeps its stored value, so a save never reactivates someone by accident.
@@ -89,7 +99,7 @@ var Roster = (function () {
     return {
       ok: true,
       value: {
-        first_name: first, last_initial: initial, email: email, role: role, family_id: familyId,
+        first_name: first, last_name: last, last_initial: initial, phone: phone, email: email, role: role, family_id: familyId,
         is_student: role === 'student' ? 'TRUE' : 'FALSE', active: active ? 'TRUE' : 'FALSE'
       },
       newFamily: newFamily
