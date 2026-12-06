@@ -67,6 +67,11 @@
     .meter-need { position: absolute; top: -5px; bottom: -5px; width: 2px; background: var(--fg); }
     .meter-labels { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; color: var(--muted); }
     .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+    .check-row { position: relative; display: flex; align-items: center; gap: 12px; min-height: 48px; font-weight: 600; }
+    .check-row input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+    .check-row .box { flex: none; width: 24px; height: 24px; border: 2px solid var(--line); border-radius: 6px; background: var(--bg); }
+    .check-row input:checked + .box { background: var(--blue); border-color: var(--blue); box-shadow: inset 0 0 0 4px var(--bg); }
+    .check-row input:focus-visible + .box { outline: 3px solid var(--blue); outline-offset: 2px; }
     .tile { background: var(--soft); border-radius: 12px; padding: 12px 14px; }
     .tile b { display: block; font-size: 26px; line-height: 1.2; }
     .tile span { font-size: 14px; color: var(--muted); }
@@ -216,6 +221,15 @@
     .big-chart .c-pace { fill: none; stroke: var(--chart-pace); stroke-width: 2; stroke-dasharray: 6 5; }
     .big-chart .c-mdot { fill: var(--fg); }
     .big-chart .c-dot { fill: var(--chart-actual); }
+    .big-un-head { display: flex; align-items: center; justify-content: space-between; gap: 1em; flex-wrap: wrap; }
+    .big-un-head p { margin: 0; font-size: .8em; color: var(--muted); }
+    .big-un-head .btn, .big-un-row .btn { width: auto; padding: 0 1.2em; }
+    .big-un-list { display: flex; flex-direction: column; gap: .5em; max-height: 70vh; }
+    .big-un-row { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto; gap: .8em; align-items: center; background: var(--soft); border-radius: .5em; padding: .5em .8em; }
+    .big-un-row b { display: block; font-size: .9em; }
+    .big-un-row small { color: var(--muted); font-size: .65em; }
+    .big-un-row select { font-size: .6em; min-height: 48px; }
+    @media (max-width: 700px) { .big-un-row { grid-template-columns: 1fr; } }
     .big-ms { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .3em; font-size: .85em; }
     .big-ms li { display: flex; justify-content: space-between; gap: .8em; }
     .big-ms li.met { color: var(--muted); text-decoration: line-through; }
@@ -376,18 +390,12 @@
         <button type="button" class="btn btn-secondary" id="go-roster">Club roster</button>
         <button type="button" class="btn btn-secondary" id="go-settings">Settings</button>
         <button type="button" class="btn btn-secondary" id="go-library">Scripts &amp; links library</button>
-        <form id="form-snapshot" class="admin" novalidate>
-          <h3>Today's slot count</h3>
-          <p class="note">Copy the numbers from the NCFCA judge sign-up page. Saving a date again replaces it.</p>
-          <label for="snap-date">Date</label>
-          <input id="snap-date" type="date" required>
-          <label for="snap-slots">Slots filled</label>
-          <input id="snap-slots" type="text" inputmode="numeric" autocomplete="off" required>
-          <label for="snap-judges">Judges signed up (optional)</label>
-          <input id="snap-judges" type="text" inputmode="numeric" autocomplete="off">
-          <p class="msg" id="msg-snapshot" role="status" aria-live="polite"></p>
-          <button type="submit" class="btn btn-primary">Save count</button>
-        </form>
+        <section class="admin stack" aria-labelledby="h-admin-judges">
+          <h3 id="h-admin-judges">Registered judges</h3>
+          <p class="note" id="judges-summary">Enter each judge who signs up on NCFCA. The public slot count is the total of this list.</p>
+          <button type="button" class="btn btn-primary" id="judges-add">Add a registered judge</button>
+          <button type="button" class="btn btn-secondary" id="go-judges">See all registered judges</button>
+        </section>
         <div class="links">
           <button type="button" class="link" id="admin-sign-out">Sign out</button>
         </div>
@@ -544,6 +552,11 @@
         <div id="big-board" hidden>
           <div class="big-two big-scroll" id="big-lb"></div>
         </div>
+        <!-- Admins: assign who referred each registered judge. Names, type, and slots only; never email or phone. -->
+        <div class="stack" id="big-un" hidden>
+          <div class="big-un-head"><p id="big-un-note"></p><button type="button" class="btn btn-primary" id="big-un-all">Save all</button></div>
+          <div class="big-scroll big-un-list" id="big-un-list"></div>
+        </div>
         <div class="big-bar" aria-hidden="true"></div>
       </section>
 
@@ -613,6 +626,42 @@
       </section>
 
       <!-- Roster admin (admins only): families and people; people are made inactive, never deleted -->
+      <!-- Registered judges (admins): the NCFCA sign-ups, who referred each one, and their slots -->
+      <section class="card" id="view-judges" aria-labelledby="h-judges" hidden>
+        <h2 id="h-judges" tabindex="-1">Registered judges</h2>
+        <p class="note" id="judges-total"></p>
+        <p class="msg" id="msg-judges" role="status" aria-live="polite"></p>
+        <button type="button" class="btn btn-primary" id="judges-add2">Add a registered judge</button>
+        <label class="check-row"><input type="checkbox" id="judges-unassigned"><span class="box" aria-hidden="true"></span><span>Only unassigned</span></label>
+        <div class="field"><label for="judges-filter">Filter</label><input id="judges-filter" type="search" autocomplete="off" placeholder="Name, type, email, phone, or referred by"></div>
+        <fieldset class="chips" id="judges-sort"><legend>Sort by</legend></fieldset>
+        <fieldset class="chips" id="judges-group"><legend>Group by</legend></fieldset>
+        <div class="stack" id="judges-list"></div>
+        <button type="button" class="btn btn-secondary" id="judges-back">Back</button>
+      </section>
+
+      <section class="card" id="view-jedit" aria-labelledby="h-jedit" hidden>
+        <h2 id="h-jedit" tabindex="-1">Add a registered judge</h2>
+        <form id="form-jedit" novalidate class="stack">
+          <div class="field"><label for="je-last">Last name</label><input id="je-last" type="text" autocomplete="off" maxlength="60"></div>
+          <div class="field"><label for="je-first">First name</label><input id="je-first" type="text" autocomplete="off" maxlength="60"></div>
+          <div class="field"><label for="je-type">Judge type</label><select id="je-type"></select></div>
+          <div class="field"><label for="je-email">Email (optional)</label><input id="je-email" type="email" inputmode="email" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+          <div class="field"><label for="je-phone">Phone (optional)</label><input id="je-phone" type="text" inputmode="tel" autocomplete="off" maxlength="30"></div>
+          <div class="field"><label for="je-ref">Referred by</label><select id="je-ref"></select></div>
+          <div class="field"><label for="je-slots">Number of slots</label><input id="je-slots" type="text" inputmode="numeric" autocomplete="off" maxlength="2"></div>
+          <p class="msg" id="msg-jedit" role="status" aria-live="polite"></p>
+          <button type="submit" class="btn btn-primary">Save judge</button>
+          <button type="button" class="btn btn-secondary" id="je-remove" hidden>Remove from the list</button>
+          <div class="warn-box" id="je-confirm" hidden>
+            <p>Remove this judge? Their slots come off the totals.</p>
+            <button type="button" class="btn btn-primary" id="je-remove-yes">Yes, remove</button>
+            <button type="button" class="btn btn-secondary" id="je-remove-no">Keep</button>
+          </div>
+        </form>
+        <button type="button" class="btn btn-secondary" id="jedit-back">Back</button>
+      </section>
+
       <section class="card" id="view-roster" aria-labelledby="h-roster" hidden>
         <h2 id="h-roster" tabindex="-1">Club roster</h2>
         <p class="note">Add the people who may sign in. Making someone inactive signs them out; nobody is deleted.</p>
@@ -787,8 +836,8 @@
     var STATS_KEY = 'macc.stats';
     var draft = null; // the invite being logged; kept while moving between steps
     var lastLog = null; // method, date and credit kept for "Log another" after a save
-    var VIEWS = ['public', 'email', 'code', 'picker', 'admin', 'welcome', 'log1', 'log2', 'log3', 'log4', 'logdone', 'person', 'guide', 'roster', 'rperson', 'orgs', 'orgadd', 'org', 'board', 'settings', 'sedit', 'library', 'ledit', 'myscript', 'practice', 'print', 'big'];
-    var state = { email: '', me: null, actors: [], seq: 0, guide: null, roster: null, rperson: null, orgs: null, org: null, board: null, settings: null, sedit: null, library: null, ledit: null, mine: null, myscript: null, practice: null, print: null, big: null };
+    var VIEWS = ['public', 'email', 'code', 'picker', 'admin', 'welcome', 'log1', 'log2', 'log3', 'log4', 'logdone', 'person', 'guide', 'roster', 'rperson', 'orgs', 'orgadd', 'org', 'board', 'settings', 'sedit', 'judges', 'jedit', 'library', 'ledit', 'myscript', 'practice', 'print', 'big'];
+    var state = { email: '', me: null, actors: [], seq: 0, guide: null, roster: null, rperson: null, orgs: null, org: null, board: null, settings: null, sedit: null, library: null, ledit: null, mine: null, myscript: null, practice: null, print: null, big: null, judges: null, jedit: null, bigJudges: null };
     var pending = {}; // screen name -> number of the call that disabled its buttons
 
     // Browser storage can be blocked. A copy in memory keeps this tab working; storage only adds "remember me".
@@ -873,6 +922,10 @@
         if (state.me && state.me.role === 'admin' && state.settings) { renderSettings(); show('settings', false); }
         else if (state.me) showWelcome(false); else show('public', false);
       }
+      else if (view === 'judges' || view === 'jedit') { // an edit form reopens as the list (it may be stale)
+        if (state.me && state.me.role === 'admin' && state.judges) { renderJudges(); show('judges', false); }
+        else if (state.me) showWelcome(false); else show('public', false);
+      }
       else if (view === 'roster' || view === 'rperson') {
         if (state.me && state.me.role === 'admin' && state.roster) show('roster', false);
         else if (state.me) showWelcome(false); else show('public', false);
@@ -942,10 +995,13 @@
       while (list.firstChild) list.removeChild(list.firstChild);
       $('h-welcome').textContent = 'Welcome';
       $('recruiting-as').textContent = '';
-      $('form-snapshot').hidden = true;
       $('viewas-bar').hidden = true;
-      ['snap-date', 'snap-slots', 'snap-judges'].forEach(function (id) { $(id).value = ''; });
-      ['msg-email', 'msg-code', 'msg-welcome', 'msg-snapshot'].forEach(function (id) { say(id, ''); });
+      ['msg-email', 'msg-code', 'msg-welcome'].forEach(function (id) { say(id, ''); });
+      state.judges = null; // judges' emails and phones never stay on screen after sign-out
+      state.bigJudges = null;
+      ['judges-list', 'big-un-list'].forEach(clearEl);
+      ['je-last', 'je-first', 'je-email', 'je-phone', 'je-slots', 'judges-filter'].forEach(function (id) { $(id).value = ''; });
+      $('judges-summary').textContent = 'Enter each judge who signs up on NCFCA. The public slot count is the total of this list.';
       draft = null;
       lastLog = null;
       hubSeq++; // a refresh still in flight belongs to the person signing out
@@ -1066,10 +1122,7 @@
       $('go-roster').hidden = false;
       $('go-settings').hidden = false;
       $('go-library').hidden = false;
-      $('form-snapshot').hidden = false;
-      if (!$('snap-date').value) $('snap-date').value = todayCentral();
-      $('snap-date').max = todayCentral();
-      if (lastStats) $('snap-date').min = lastStats.chart.start;
+      if (state.judges) judgesSummary(state.judges);
       $('admin-recruit-as').hidden = !adminStudents().length;
       show('admin', push);
     }
@@ -1902,6 +1955,155 @@
     $('print-go').addEventListener('click', function () {
       try { window.print(); } catch (err) { say('msg-print', 'Printing is blocked here. Use your browser\u2019s Print or Share menu.', 'error'); }
     });
+
+    // ---- Registered judges (judgesData, judgeSave, judgeRemove, judgesAssign; admins only, checked on the server;
+    // rules in src/shared/judges.js). The public slot count is the total of this list. ----
+    function judgesSummary(d) {
+      var t = d.totals, un = d.judges.filter(function (j) { return !j.referred_by_id; }).length;
+      var line = num(t.judges) + (t.judges === 1 ? ' judge, ' : ' judges, ') + num(t.slots) + (t.slots === 1 ? ' slot' : ' slots') + (un ? ' · ' + num(un) + ' unassigned' : '');
+      $('judges-summary').textContent = line + '. The public slot count is the total of this list.';
+      $('judges-total').textContent = line + '.';
+    }
+
+    function judgeLine(j) { return j.judge_type + ' · ' + num(j.slots) + (j.slots === 1 ? ' slot' : ' slots') + ' · ' + (j.referred_by || 'Unassigned'); }
+
+    function renderJudges() {
+      var d = state.judges, box = clearEl('judges-list');
+      judgesSummary(d);
+      var q = $('judges-filter').value.trim().toLowerCase();
+      var only = $('judges-unassigned').checked;
+      var byFirst = chipValue('jsort') === 'first';
+      var group = chipValue('jgroup');
+      var shown = d.judges.filter(function (j) {
+        if (only && j.referred_by_id) return false;
+        if (!q) return true;
+        // Every field but slots; "unassigned" finds the judges no one is credited with yet.
+        return [j.last_name, j.first_name, j.judge_type, j.email, j.phone, j.referred_by || 'Unassigned'].join(' \u0001 ').toLowerCase().indexOf(q) >= 0;
+      });
+      var key = function (j) { return (byFirst ? j.first_name + ' ' + j.last_name : j.last_name + ' ' + j.first_name).toLowerCase(); };
+      shown.sort(function (a, b) { return key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0; });
+      if (!shown.length) { box.appendChild(text('p', d.judges.length ? 'No judges match.' : 'No registered judges yet. Add the first one.', 'empty')); return; }
+      var groups = [{ name: '', rows: shown }];
+      if (group === 'type' || group === 'ref') {
+        var by = Object.create(null), order = [];
+        shown.forEach(function (j) {
+          var g = group === 'type' ? (j.judge_type || 'No type') : (j.referred_by || 'Unassigned');
+          if (!by[g]) { by[g] = []; order.push(g); }
+          by[g].push(j);
+        });
+        order.sort(function (a, b) { return a === 'Unassigned' ? -1 : b === 'Unassigned' ? 1 : a.toLowerCase() < b.toLowerCase() ? -1 : 1; });
+        groups = order.map(function (g) { return { name: g, rows: by[g] }; });
+      }
+      groups.forEach(function (g) {
+        if (g.name) {
+          var slots = g.rows.reduce(function (n, j) { return n + j.slots; }, 0);
+          box.appendChild(text('h3', g.name + ' (' + num(g.rows.length) + ' · ' + num(slots) + (slots === 1 ? ' slot)' : ' slots)')));
+        }
+        var list = document.createElement('ul');
+        list.className = 'plist';
+        g.rows.forEach(function (j) {
+          var li = document.createElement('li');
+          var b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'prow';
+          b.appendChild(text('span', byFirst ? j.first_name + ' ' + j.last_name : j.last_name + ', ' + j.first_name));
+          b.appendChild(text('small', judgeLine(j)));
+          b.addEventListener('click', function () { showJudgeEdit(j.id, true); });
+          li.appendChild(b);
+          list.appendChild(li);
+        });
+        box.appendChild(list);
+      });
+    }
+
+    // Loads the list from the screen the person is on, so that screen's buttons wait and its message shows any error.
+    function loadJudges(section, then) {
+      call(section, 'judgesData', [store.get(TOKEN_KEY)], function (r) {
+        if (authFailed(r)) return;
+        if (!r.ok) { say('msg-' + section, r.message || 'The judges didn’t load. Please try again.', 'error'); return; }
+        state.judges = r;
+        then();
+      });
+    }
+
+    function showJudges(push) {
+      loadJudges(home(), function () { renderJudges(); say('msg-judges', ''); show('judges', push); });
+    }
+
+    function fillSelect(id, rows, selected) {
+      var sel = clearEl(id);
+      rows.forEach(function (r) { var op = text('option', r.label); op.value = r.id; sel.appendChild(op); });
+      sel.value = selected;
+    }
+
+    function referrerOptions(d) {
+      return [{ id: '', label: 'Unassigned' }].concat(d.people.map(function (p) { return { id: p.id, label: p.name + (p.role === 'parent' ? ' (parent)' : '') }; }));
+    }
+
+    // id '' adds a judge; otherwise edits that judge from the loaded list.
+    function showJudgeEdit(id, push) {
+      var d = state.judges;
+      var j = id ? d.judges.filter(function (x) { return x.id === id; })[0] : null;
+      if (id && !j) return;
+      state.jedit = j ? j.id : '';
+      $('h-jedit').textContent = j ? j.first_name + ' ' + j.last_name : 'Add a registered judge';
+      $('je-last').value = j ? j.last_name : '';
+      $('je-first').value = j ? j.first_name : '';
+      var types = [{ id: '', label: 'Pick a judge type' }].concat(d.judge_types);
+      // A judge whose type was retired keeps it, so a save doesn't clear it by accident.
+      if (j && j.judge_type_id && !d.judge_types.some(function (t) { return t.id === j.judge_type_id; })) types.push({ id: j.judge_type_id, label: j.judge_type + ' (retired)' });
+      fillSelect('je-type', types, j ? j.judge_type_id : '');
+      $('je-email').value = j ? j.email : '';
+      $('je-phone').value = j ? j.phone : '';
+      fillSelect('je-ref', referrerOptions(d), j ? j.referred_by_id : '');
+      $('je-slots').value = j ? String(j.slots) : '';
+      $('je-remove').hidden = !j;
+      $('je-confirm').hidden = true;
+      say('msg-jedit', '');
+      show('jedit', push);
+    }
+
+    function afterJudges(r, msg) {
+      state.judges = r;
+      loadStats(); // the public numbers follow the list
+      renderJudges();
+      say('msg-judges', msg, 'ok');
+      show('judges', true);
+    }
+
+    $('form-jedit').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var judge = {
+        id: state.jedit || '', last_name: $('je-last').value.trim(), first_name: $('je-first').value.trim(), judge_type_id: $('je-type').value,
+        email: $('je-email').value.trim(), phone: $('je-phone').value.trim(), referred_by_id: $('je-ref').value, slots: $('je-slots').value.trim()
+      };
+      say('msg-jedit', '');
+      call('jedit', 'judgeSave', [store.get(TOKEN_KEY), judge], function (r) {
+        if (authFailed(r)) return;
+        if (!r.ok) { say('msg-jedit', r.message || 'That didn’t save. Please try again.', 'error'); return; }
+        afterJudges(r, 'Saved. ' + judge.first_name + ' ' + judge.last_name + ' is on the list.');
+      });
+    });
+    $('je-remove').addEventListener('click', function () { $('je-confirm').hidden = false; $('je-remove-yes').focus(); });
+    $('je-remove-no').addEventListener('click', function () { $('je-confirm').hidden = true; $('je-remove').focus(); });
+    $('je-remove-yes').addEventListener('click', function () {
+      call('jedit', 'judgeRemove', [store.get(TOKEN_KEY), state.jedit], function (r) {
+        if (authFailed(r)) return;
+        if (!r.ok) { say('msg-jedit', r.message || 'That didn’t save. Please try again.', 'error'); return; }
+        afterJudges(r, 'Removed.');
+      });
+    });
+    fillChips('judges-sort', [{ id: 'last', label: 'Last name' }, { id: 'first', label: 'First name' }], 'jsort');
+    fillChips('judges-group', [{ id: '', label: 'None' }, { id: 'type', label: 'Judge type' }, { id: 'ref', label: 'Referred by' }], 'jgroup');
+    setChip('jsort', 'last');
+    setChip('jgroup', '');
+    ['judges-sort', 'judges-group', 'judges-unassigned'].forEach(function (id) { $(id).addEventListener('change', function () { if (state.judges) renderJudges(); }); });
+    $('judges-filter').addEventListener('input', function () { if (state.judges) renderJudges(); });
+    $('go-judges').addEventListener('click', function () { showJudges(true); });
+    $('judges-add').addEventListener('click', function () { loadJudges('admin', function () { showJudgeEdit('', true); }); });
+    $('judges-add2').addEventListener('click', function () { showJudgeEdit('', true); });
+    $('judges-back').addEventListener('click', function () { showAdmin(true); });
+    $('jedit-back').addEventListener('click', function () { cancelCalls(); if (state.judges) { renderJudges(); show('judges', true); } else showAdmin(true); });
 
     // ---- Roster admin (rosterData, rosterSave; admins only, checked on the server; rules in src/shared/roster.js). ----
     var ROLE_LABEL = { admin: 'Admin', parent: 'Parent', student: 'Student' };
@@ -3041,16 +3243,17 @@
       $('big-club').hidden = mode !== 'club';
       $('big-progress').hidden = mode !== 'progress';
       $('big-board').hidden = mode !== 'board';
-      var title = { club: 'Who’s bringing in judges', progress: 'Judge slots filled', board: 'Leaderboard' };
-      var eyebrow = { club: 'Moorhead Qualifier · Club progress', progress: 'Moorhead Qualifier · Overall progress', board: 'Recruiting competition' };
+      $('big-un').hidden = mode !== 'unassigned';
+      var title = { club: 'Who’s bringing in judges', progress: 'Judge slots filled', board: 'Leaderboard', unassigned: 'Unassigned judges' };
+      var eyebrow = { club: 'Moorhead Qualifier · Club progress', progress: 'Moorhead Qualifier · Overall progress', board: 'Recruiting competition', unassigned: 'Registered judges · Who referred them?' };
       $('h-big').textContent = title[mode];
       $('big-eyebrow').textContent = eyebrow[mode];
       var bits = [];
-      if (mode !== 'progress') bits.push(b.slots_ready ? 'Ranked by ' + (bigRank() === 'slots' ? 'slots filled' : 'asks') : 'Ranked by asks · slots show after the first NCFCA sign-up import');
+      if (mode !== 'progress' && mode !== 'unassigned') bits.push(b.slots_ready ? 'Ranked by ' + (bigRank() === 'slots' ? 'slots filled' : 'asks') : 'Ranked by asks · slots show after the first NCFCA sign-up import');
       bits.push('Updated ' + new Date(big.at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }));
       $('big-stamp').textContent = bits.join(' · ');
-      $('big-rank').hidden = mode === 'progress' || !b.slots_ready;
-      if (mode === 'club') drawBigClub(); else if (mode === 'progress') drawBigProgress(); else drawBigBoard();
+      $('big-rank').hidden = mode === 'progress' || mode === 'unassigned' || !b.slots_ready;
+      if (mode === 'club') drawBigClub(); else if (mode === 'progress') drawBigProgress(); else if (mode === 'unassigned') drawBigUnassigned(); else drawBigBoard();
       startBigScroll();
     }
 
@@ -3106,7 +3309,7 @@
       say('msg-board', '');
       var admin = bigAdmin();
       $('big-show').hidden = !admin;
-      if (admin) fillChips('big-show', [{ id: 'progress', label: 'Progress' }, { id: 'board', label: 'Leaderboard' }, { id: 'turns', label: 'Take turns' }], 'bigshow');
+      if (admin) fillChips('big-show', [{ id: 'progress', label: 'Progress' }, { id: 'board', label: 'Leaderboard' }, { id: 'turns', label: 'Auto-advance' }, { id: 'unassigned', label: 'Unassigned judges' }], 'bigshow');
       fillChips('big-rank', [{ id: 'slots', label: 'Slots' }, { id: 'asks', label: 'Asks' }], 'bigrank');
       setChip('bigrank', 'slots');
       if (admin) setChip('bigshow', 'progress');
@@ -3120,8 +3323,80 @@
       var v = chipValue('bigshow');
       state.big.turns = v === 'turns';
       state.big.mode = v === 'turns' ? 'progress' : v;
+      if (v === 'unassigned') { loadBigJudges(); return; }
       renderBig();
       startBigTimers();
+    });
+
+    // ---- Big screen, admins: Unassigned judges. Each line saves on its own; Save all saves every line with a pick.
+    function loadBigJudges() {
+      say('msg-big', '');
+      call('big', 'judgesData', [store.get(TOKEN_KEY)], function (r) {
+        if (authFailed(r)) return;
+        if (!r.ok) { say('msg-big', r.message || 'The judges didn’t load. Please try again.', 'error'); return; }
+        state.bigJudges = r;
+        state.judges = r;
+        if (state.big && state.big.mode === 'unassigned') { renderBig(); startBigTimers(); }
+      });
+    }
+
+    // Redrawn only when the list changed, so the screen's refresh never clears picks not saved yet.
+    var bigUnDrawn = null;
+    function drawBigUnassigned() {
+      var d = state.bigJudges;
+      if (!d) { clearEl('big-un-list'); $('big-un-note').textContent = 'Loading…'; bigUnDrawn = null; return; }
+      if (bigUnDrawn === d) return;
+      var kept = {};
+      Array.prototype.forEach.call($('big-un-list').querySelectorAll('select'), function (sel) { if (sel.value) kept[sel.dataset.id] = sel.value; });
+      var box = clearEl('big-un-list');
+      var un = d.judges.filter(function (j) { return !j.referred_by_id; });
+      $('big-un-note').textContent = un.length ? num(un.length) + (un.length === 1 ? ' judge needs' : ' judges need') + ' a referrer. Pick one and save the line, or Save all.' : 'Every registered judge is assigned.';
+      $('big-un-all').hidden = !un.length;
+      var opts = referrerOptions(d);
+      un.forEach(function (j) {
+        var row = document.createElement('div');
+        row.className = 'big-un-row';
+        var who = document.createElement('div');
+        who.appendChild(text('b', j.last_name + ', ' + j.first_name));
+        who.appendChild(text('small', j.judge_type + ' · ' + num(j.slots) + (j.slots === 1 ? ' slot' : ' slots')));
+        var sel = document.createElement('select');
+        sel.dataset.id = j.id;
+        sel.setAttribute('aria-label', 'Referred by, for ' + j.first_name + ' ' + j.last_name);
+        opts.forEach(function (o) { var op = text('option', o.label); op.value = o.id; sel.appendChild(op); });
+        sel.value = kept[j.id] || '';
+        var save = text('button', 'Save');
+        save.type = 'button';
+        save.className = 'btn btn-secondary';
+        save.addEventListener('click', function () {
+          if (!sel.value) { say('msg-big', 'Pick who referred ' + j.first_name + ' first.', 'error'); sel.focus(); return; }
+          assignBig([{ id: j.id, referred_by_id: sel.value }]);
+        });
+        row.appendChild(who);
+        row.appendChild(sel);
+        row.appendChild(save);
+        box.appendChild(row);
+      });
+      bigUnDrawn = d;
+    }
+
+    function assignBig(changes) {
+      say('msg-big', '');
+      call('big', 'judgesAssign', [store.get(TOKEN_KEY), changes], function (r) {
+        if (authFailed(r)) return;
+        if (!r.ok) { say('msg-big', r.message || 'That didn’t save. Please try again.', 'error'); return; }
+        state.bigJudges = r;
+        state.judges = r;
+        loadStats();
+        say('msg-big', 'Saved ' + num(changes.length) + (changes.length === 1 ? ' judge.' : ' judges.'), 'ok');
+        renderBig();
+      });
+    }
+
+    $('big-un-all').addEventListener('click', function () {
+      var changes = [];
+      Array.prototype.forEach.call($('big-un-list').querySelectorAll('select'), function (sel) { if (sel.value) changes.push({ id: sel.dataset.id, referred_by_id: sel.value }); });
+      if (!changes.length) { say('msg-big', 'Pick who referred at least one judge first.', 'error'); return; }
+      assignBig(changes);
     });
     $('big-rank').addEventListener('change', function () { if (state.big) renderBig(); });
     $('big-full').addEventListener('click', function () {
@@ -3442,7 +3717,6 @@
         rows.appendChild(tr);
       });
       drawChart(s);
-      $('snap-date').min = s.chart.start; // also when the numbers arrive after the admin screen opened
       lastStats = s;
       return true;
     }
@@ -3597,32 +3871,6 @@
         .withFailureHandler(unavailable)
         .publicStats();
     }
-
-    // Admin: the day's slot count. The server checks the admin role and the numbers again.
-    $('form-snapshot').addEventListener('submit', function (e) {
-      e.preventDefault();
-      var date = $('snap-date').value;
-      var slots = $('snap-slots').value.trim();
-      var judges = $('snap-judges').value.trim();
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { say('msg-snapshot', 'Pick a date.', 'error'); $('snap-date').focus(); return; }
-      if (!/^\d+$/.test(slots)) { say('msg-snapshot', 'Slots filled must be a whole number, 0 or more.', 'error'); $('snap-slots').focus(); return; }
-      if (judges && !/^\d+$/.test(judges)) { say('msg-snapshot', 'Judges must be a whole number, or left blank.', 'error'); $('snap-judges').focus(); return; }
-      call(home(), 'saveSnapshot', [store.get(TOKEN_KEY), { date: date, slots: slots, judges: judges }], function (r) {
-        if (r.signedIn === false) {
-          forget();
-          show('email', true);
-          say('msg-email', 'Your sign-in ended. Please sign in again.', 'error');
-          return;
-        }
-        if (!r.ok) { say('msg-snapshot', r.message || 'That didn’t save. Please try again.', 'error'); return; }
-        renderStats(r.stats);
-        store.set(STATS_KEY, JSON.stringify(r.stats));
-        say('msg-snapshot', 'Saved. The public page now shows ' + num(r.stats.slots) + ' of ' + num(r.stats.need) + ' slots filled.', 'ok');
-      });
-    });
-    ['snap-date', 'snap-slots', 'snap-judges'].forEach(function (id) {
-      $(id).addEventListener('input', function () { say('msg-snapshot', ''); });
-    });
 
     loadStats();
 

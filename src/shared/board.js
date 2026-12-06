@@ -122,19 +122,25 @@ var Board = (function () {
         if (YES.indexOf(stage) >= 0) who.r_yes++;
       }
     });
-    // Slots: each signed-up judge's slots count once, for the first active student a match credits them to.
+    // Slots: each signed-up judge's slots count once, by the first match for them: an active student's row, or for a
+    // parent, their family's total only. A judge removed from the list (active FALSE) counts for no one.
     var slotsOf = Object.create(null), registered = false, totalSlots = 0, done = Object.create(null);
     (opts.registered || []).forEach(function (r) {
       var id = trimmed(r && r.id), n = Number(trimmed(r && r.slots));
-      if (!id) return;
+      if (!id || trimmed(r.active).toUpperCase() === 'FALSE') return;
       registered = true;
       if (isFinite(n) && n > 0) slotsOf[id] = Math.floor(n);
     });
+    var parentFam = Object.create(null), famExtra = Object.create(null);
+    (opts.roster || []).forEach(function (r) {
+      if (r && r.role === 'parent' && acc().isValidMember(r) && trimmed(r.family_id)) parentFam[trimmed(r.id)] = trimmed(r.family_id);
+    });
     (opts.matches || []).forEach(function (m) {
-      var rid = trimmed(m && m.registered_judge_id), who = byId[trimmed(m && m.credited_to_id)];
-      if (!rid || done[rid] || !who || !slotsOf[rid]) return;
+      var rid = trimmed(m && m.registered_judge_id), cid = trimmed(m && m.credited_to_id);
+      if (!rid || done[rid] || !slotsOf[rid] || !(byId[cid] || parentFam[cid])) return;
       done[rid] = true;
-      who.slots += slotsOf[rid];
+      if (byId[cid]) byId[cid].slots += slotsOf[rid];
+      else famExtra[parentFam[cid]] = (famExtra[parentFam[cid]] || 0) + slotsOf[rid];
       totalSlots += slotsOf[rid];
     });
     var people = Object.keys(byId).map(function (k) { return byId[k]; });
@@ -152,6 +158,11 @@ var Board = (function () {
       f.slots += p.slots;
       f.r_asks += p.r_asks;
       f.r_yes += p.r_yes;
+    });
+    Object.keys(famExtra).forEach(function (id) {
+      if (!famName[id]) return;
+      var f = fams[id] = fams[id] || { id: id, name: famName[id], asks: 0, yes: 0, slots: 0, r_asks: 0, r_yes: 0 };
+      f.slots += famExtra[id];
     });
     var famList = Object.keys(fams).map(function (k) { return fams[k]; });
     var weeks = [];

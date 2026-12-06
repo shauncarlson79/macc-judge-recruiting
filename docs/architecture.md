@@ -54,7 +54,7 @@ Hiding something in the UI is never the only control.
    **credited to** (the student). Who may act for whom (`src/shared/access.js`): an admin for any active student, a
    parent for the active students in their family, a student only for themselves. Anything else gets nobody.
 6. Browser-callable functions are `doGet`, `health`, `setup` (locked by `ALLOW_SETUP`), `requestCode`, `verifyCode`,
-   `whoAmI`, `signOut`, `publicStats` (totals only, no sign-in), `saveSnapshot` (admins only), and `hubData`,
+   `whoAmI`, `signOut`, `publicStats` (totals only, no sign-in), `judgesData`, `judgeSave`, `judgeRemove`, `judgesAssign` (admins only), and `hubData`,
    `logInvite`, `updateInvite` (only for people you may act for), plus the later calls described below (roster, orgs,
    club progress, and `settingsData`/`settingsSave`, admins only). `test/schema.test.js` fails if another one appears, so each addition gets a security review.
    They return `{ ok, ... }` and turn unexpected errors into a plain message with no internal detail.
@@ -76,8 +76,10 @@ milestone as met, upcoming, or missed (judged by the count on the milestone's da
 line (recruiting start → each milestone → the need on the first tournament day). It returns totals and dates only and is
 cached for 5 minutes. Rows with a bad date or count are skipped, so a typo in the sheet can't break the public page.
 
-`saveSnapshot` is the admin's daily entry: a date from the recruiting start through today, whole-number slots, and
-optional judges. Saving a day again replaces it. Each save adds an AuditLog row and clears the public cache.
+Registered judges (`src/server/admin-judges.js`, rules in `src/shared/judges.js`) replace the old daily slot-count
+entry: admins enter each NCFCA sign-up with who referred them. Every change writes today's Snapshots row from the list's
+totals, keeps one `manual` Matches row per judge, marks the referrer's matching invite Registered, adds an AuditLog row
+without names or contact details, and clears the public and board caches.
 
 ### Public page screens (Phase 1c)
 
@@ -88,7 +90,7 @@ need and target, a "Today" marker), a "Show the numbers" table with the same val
 up, missed, each with an icon and words, never color alone). The chart is inline SVG drawn at the screen's width; a
 crosshair readout follows the pointer, or the arrow keys when the chart has focus. Chart colors are tokens checked with a
 color-blind-safety validator in light and dark. The last numbers seen are kept in `localStorage` and shown at once on
-the next visit, then refreshed from `publicStats`. Admins see a "Today's slot count" box on their welcome screen. In
+the next visit, then refreshed from `publicStats`. Admins see a Registered judges section on their Admin home. In
 `npm run dev`, `admin@example.com` is an admin, the counts are made up, and `?empty` shows the page before any count.
 
 ### Recruiter hub and invites (Phase 1d)
@@ -290,5 +292,5 @@ Avoid top-level `const`/`let` names that could clash between files.
 | `npm test` | Unit tests plus the no-AI guard |
 | `npm run lint` | Project rules: no logging, no eval, escaped HTML, no tabs or trailing spaces |
 | `npm run dev` | Local preview at http://localhost:8080 with no Google services |
-| `node scripts/ui-check.mjs [folder]` | With `npm run dev` running: walks the sign-in screens at 390 px and 1280 px in light and dark, checks for sideways scroll, small tap targets, and console errors, then the public numbers, chart readout, empty state, and the admin slot count, and saves screenshots (needs Playwright on the machine; not run in CI) |
+| `node scripts/ui-check.mjs [folder]` | With `npm run dev` running: walks the sign-in screens at 390 px and 1280 px in light and dark, checks for sideways scroll, small tap targets, and console errors, then the public numbers, chart readout, empty state, and the admin registered judges screens, and saves screenshots (needs Playwright on the machine; not run in CI) |
 | `npm run deploy` | Used by the Deploy workflow (and by hand from Cloud Shell); see `docs/deploy.md`. AI tools never run it. |

@@ -27,7 +27,7 @@ var Schema = (function () {
     OrgContacts: ['id', 'org_id', 'method_id', 'contact_date', 'outcome', 'follow_up_date', 'entered_by_id', 'created_at'],
     Imports: ['id', 'imported_at', 'imported_by_id', 'row_count', 'matched', 'needs_review', 'unmatched'],
     RegisteredJudges: ['id', 'import_id', 'ncfca_key', 'first_name', 'last_name', 'email', 'phone', 'judge_type',
-      'referred_by_text', 'slots', 'first_seen_date'],
+      'referred_by_text', 'slots', 'first_seen_date', 'judge_type_id', 'active', 'entered_by_id', 'updated_at'],
     Matches: ['registered_judge_id', 'invite_id', 'credited_to_id', 'method', 'decided_by_id', 'decided_at'],
     Snapshots: ['date', 'slots_filled', 'judges', 'asks', 'source'],
     ScriptLibrary: ['id', 'kind', 'title', 'subject', 'html', 'sort', 'version', 'active', 'updated_at'],
