@@ -198,7 +198,7 @@ const FAKE_SERVER = `
       lookups: { judgeTypes: slim(LOOKUPS.judgeTypes), relationships: slim(LOOKUPS.relationships), methods: slim(LOOKUPS.methods), statuses: slim(LOOKUPS.statuses) },
       retired_labels: Settings.retiredLabels([LOOKUPS.judgeTypes, LOOKUPS.relationships, LOOKUPS.methods, LOOKUPS.statuses]),
       hub: Invites.hub(mine, contacts, LOOKUPS.statuses, { totalJudges: 173, judgesPerStudent: 5, asksPerStudent: 7 }, TODAY, LOOKUPS.judgeTypes),
-      club: { slots: stats().slots, need: 356, target: 380 }
+      club: { slots: stats().slots, need: 356, target: 380, asks: invites.length + 6, ask_goal: 7 * 9, judges: stats().judges, judge_goal: 173 }
     };
   }
 
