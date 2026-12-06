@@ -81,7 +81,7 @@ var Db = (function () {
   function withLock(fn) {
     if (lockDepth > 0) {
       lockDepth++;
-      try { return fn(); } finally { lockDepth--; }
+      try { return fn(); } finally { lockDepth--; forgetTables(); } // fn may have written straight to a sheet
     }
     var lock = LockService.getScriptLock();
     lock.waitLock(LOCK_WAIT_MS);
@@ -130,6 +130,7 @@ var Db = (function () {
       var headers = headersOf(sh);
       if (headers.length === 0) throw new Error('The "' + name + '" tab has no header row. Run setup() from the Apps Script editor.');
       var row = headers.map(function (h) { return toCell(obj[h]); });
+      delete memo.tables[name]; // a write always drops this tab's cached read, also inside an outer lock
       var range = sh.getRange(sh.getLastRow() + 1, 1, 1, headers.length);
       range.setNumberFormat('@');
       range.setValues([row]);
@@ -147,6 +148,7 @@ var Db = (function () {
     var target = keyValue === null || keyValue === undefined ? '' : String(keyValue).trim();
     if (target === '') return false; // never match blank rows
     return withLock(function () {
+      delete memo.tables[name]; // a write always drops this tab's cached read, also inside an outer lock
       var sh = sheet(name);
       var headers = headersOf(sh);
       var keyCol = headers.indexOf(keyField);

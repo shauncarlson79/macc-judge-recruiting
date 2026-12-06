@@ -121,10 +121,16 @@ function createEnv({ trackerId = 'fake-tracker', spreadsheet = new FakeSpreadshe
   }
   // Apps Script starts every browser call with fresh globals, so Db's per-request memory is cleared before each one
   // (browser-callable functions are the top-level ones not ending in "_", as test/schema.test.js pins).
+  // Only the outermost call starts a new request: one top-level function calling another keeps the memo, as in Apps Script.
+  let callDepth = 0;
   for (const k of Object.keys(context)) {
     if (typeof context[k] === 'function' && !k.endsWith('_') && !(k in globals)) {
       const real = context[k];
-      context[k] = function () { context.Db.forgetAll(); return real.apply(this, arguments); };
+      context[k] = function () {
+        if (callDepth === 0) context.Db.forgetAll();
+        callDepth++;
+        try { return real.apply(this, arguments); } finally { callDepth--; }
+      };
     }
   }
   // Runs setup() the way the Owner does: set the one-time ALLOW_SETUP flag first.
