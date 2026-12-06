@@ -194,6 +194,7 @@ const FAKE_SERVER = `
     var actor = signedInAs.filter(function (p) { return p.id === actorId; })[0];
     return {
       ok: true, actor: actor, today: TODAY, recruiting_start: CONFIG.recruiting_start,
+      can_confirm: signedInAs[0].role === 'admin',
       lookups: { judgeTypes: slim(LOOKUPS.judgeTypes), relationships: slim(LOOKUPS.relationships), methods: slim(LOOKUPS.methods), statuses: slim(LOOKUPS.statuses) },
       retired_labels: Settings.retiredLabels([LOOKUPS.judgeTypes, LOOKUPS.relationships, LOOKUPS.methods, LOOKUPS.statuses]),
       hub: Invites.hub(mine, contacts, LOOKUPS.statuses, { totalJudges: 173, judgesPerStudent: 5, asksPerStudent: 7 }, TODAY, LOOKUPS.judgeTypes),
@@ -436,6 +437,10 @@ const FAKE_SERVER = `
       if (!mayAct(token, actorId)) return { ok: false, message: 'You can’t log invites for that person.' };
       var row = invites.filter(function (r) { return r.id === inviteId && r.credited_to_id === actorId; })[0];
       if (!row) return { ok: false, message: 'That invite wasn’t found.' };
+      // Registered is the club's to set (same rule as src/server/invites.js).
+      var club = signedInAs[0].role === 'admin';
+      if (change.status_id === 'st-registered' && !club) return { ok: false, message: 'Only the club can mark someone Registered, once they\u2019ve signed up.' };
+      if (change.status_id && row.status_id === 'st-registered' && !club) return { ok: false, message: 'The club confirmed this person registered, so only the club can change where things stand.' };
       if (change.status_id) row.status_id = change.status_id;
       if (change.follow_up) {
         var f = Invites.validateFollowUp(change.follow_up, LOOKUPS.methods, TODAY, CONFIG.recruiting_start);
