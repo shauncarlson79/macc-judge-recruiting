@@ -39,6 +39,7 @@
     .facts li { background: var(--soft); border-radius: 999px; padding: 6px 12px; font-size: 15px; }
     .btn { display: flex; align-items: center; justify-content: center; min-height: 48px; border-radius: 12px; font: 700 17px var(--body); text-decoration: none; padding: 0 16px; border: 0; cursor: pointer; width: 100%; }
     .btn-primary { background: var(--blue); color: var(--on-blue); }
+    .btn-gold { background: var(--gold); color: var(--on-gold); } /* "Log an invite": the site's yellow, so it stands out */
     .btn-secondary { background: transparent; border: 2px solid var(--line); color: var(--fg); }
     .btn:disabled { opacity: .6; cursor: progress; }
     .btn:focus-visible, .link:focus-visible, input:focus-visible, .person:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }
@@ -414,7 +415,7 @@
           <section class="stack" aria-labelledby="h-list-wait"><h3 id="h-list-wait" tabindex="-1">Asked, not signed up yet</h3><ul class="plist" id="list-wait"></ul></section>
           <details id="declined-wrap" hidden><summary>Declined (<span id="declined-n">0</span>)</summary><ul class="plist" id="list-declined"></ul></details>
         </div>
-        <button type="button" class="btn btn-secondary" id="go-log">Log an invite</button>
+        <button type="button" class="btn btn-gold" id="go-log">Log an invite</button>
         <button type="button" class="btn btn-secondary" id="go-guide">Scripts, emails &amp; help</button>
         <button type="button" class="btn btn-secondary" id="go-orgs">Churches &amp; organizations</button>
         <button type="button" class="btn btn-secondary" id="go-board">Club progress</button>
@@ -1378,6 +1379,7 @@
       // A refresh keeps a revealed sign-up link on screen while it still applies to the same student.
       if (h.next.kind !== 'send_link' || $('next-link').dataset.actor !== r.actor.id) $('next-link').hidden = true;
       $('next-btn').dataset.kind = h.next.kind;
+      $('next-btn').className = 'btn ' + (copy[1] === 'Log an invite' ? 'btn-gold' : 'btn-primary');
       $('h-asks').textContent = num(h.counts.asks);
       $('h-asks-l').textContent = g.asksPerStudent ? 'asks (goal ' + num(g.asksPerStudent) + ')' : 'asks';
       $('h-yes').textContent = num(h.counts.said_yes);
