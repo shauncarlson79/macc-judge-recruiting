@@ -60,8 +60,12 @@ var InvitesApi = (function () {
     return { s: s };
   }
 
+  function activeStudents(roster) {
+    return roster.filter(function (r) { return Access.isValidMember(r) && String(r.is_student).toUpperCase() === 'TRUE'; });
+  }
+
   function studentGoals(cfg, roster) {
-    var students = roster.filter(function (r) { return Access.isValidMember(r) && String(r.is_student).toUpperCase() === 'TRUE'; });
+    var students = activeStudents(roster);
     var families = {};
     students.forEach(function (r) { if (r.family_id) families[r.family_id] = true; });
     var avg = cfg.avg_slots_per_judge ||
@@ -82,6 +86,7 @@ var InvitesApi = (function () {
     var contacts = Db.readTable('Contacts').filter(function (c) { return ids[c.invite_id]; });
     var actor = Access.actorsFor(s.me, s.roster).filter(function (a) { return a.id === actorId; })[0];
     var club = StatsApi.publicStats();
+    var goals = studentGoals(cfg, s.roster);
     return {
       ok: true,
       actor: actor,
@@ -90,8 +95,13 @@ var InvitesApi = (function () {
       recruiting_start: cfg.recruiting_start,
       lookups: { judgeTypes: active(lk.judgeTypes), relationships: active(lk.relationships), methods: active(lk.methods), statuses: active(lk.statuses) },
       retired_labels: Settings.retiredLabels([lk.judgeTypes, lk.relationships, lk.methods, lk.statuses]), // for old invites
-      hub: Invites.hub(mine, contacts, lk.statuses, studentGoals(cfg, s.roster), todayFor(cfg), lk.judgeTypes, cfg.timezone),
-      club: { slots: club.slots, need: club.need, target: club.target }
+      hub: Invites.hub(mine, contacts, lk.statuses, goals, todayFor(cfg), lk.judgeTypes, cfg.timezone),
+      // Club row on the hub: all counted asks (the cached club board) and the judges count the admin enters from NCFCA.
+      club: {
+        slots: club.slots, need: club.need, target: club.target,
+        asks: BoardApi.totalAsks(s.roster), ask_goal: goals.asksPerStudent * activeStudents(s.roster).length,
+        judges: club.judges == null ? null : club.judges, judge_goal: goals.totalJudges
+      }
     };
   }
 

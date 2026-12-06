@@ -39,6 +39,7 @@
     .facts li { background: var(--soft); border-radius: 999px; padding: 6px 12px; font-size: 15px; }
     .btn { display: flex; align-items: center; justify-content: center; min-height: 48px; border-radius: 12px; font: 700 17px var(--body); text-decoration: none; padding: 0 16px; border: 0; cursor: pointer; width: 100%; }
     .btn-primary { background: var(--blue); color: var(--on-blue); }
+    .btn-gold { background: var(--gold); color: var(--on-gold); } /* "Log an invite": the site's yellow, so it stands out */
     .btn-secondary { background: transparent; border: 2px solid var(--line); color: var(--fg); }
     .btn:disabled { opacity: .6; cursor: progress; }
     .btn:focus-visible, .link:focus-visible, input:focus-visible, .person:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }
@@ -69,7 +70,13 @@
     .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
     .tile { background: var(--soft); border-radius: 12px; padding: 12px 14px; }
     .tile b { display: block; font-size: 26px; line-height: 1.2; }
-    .tile span { font-size: 14px; color: var(--muted); }
+    .tile span { font-size: 14px; color: var(--muted); display: block; }
+    .tile .pct { display: block; font-size: 13px; font-weight: 700; margin-top: 4px; }
+    .tiles-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .tiles-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .tile span, .tile .pct { overflow-wrap: anywhere; }
+    @media (max-width: 400px) { .tiles-3 { gap: 6px; } .tiles-3 .tile { padding: 10px 8px; } .tiles-3 .tile b { font-size: 22px; } }
+    .tiles-h { font-size: 15px; margin: 4px 0 -2px; }
     .legend { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 14px; color: var(--muted); margin: 0; padding: 0; list-style: none; }
     .key { display: inline-block; width: 16px; height: 10px; margin-right: 6px; vertical-align: middle; border-radius: 2px; }
     .key-area { background: var(--chart-actual); }
@@ -405,16 +412,23 @@
             <button type="button" class="btn btn-primary" id="next-btn"></button>
             <p class="note" id="next-link" hidden></p>
           </div>
-          <div class="tiles">
-            <div class="tile"><b id="h-asks">0</b><span id="h-asks-l">asks</span></div>
-            <div class="tile"><b id="h-yes">0</b><span id="h-yes-l">said yes (self-reported)</span></div>
-            <div class="tile"><b id="h-club">0</b><span id="h-club-l">club slots filled</span></div>
+          <h3 class="tiles-h" id="h-you-tiles">You</h3>
+          <div class="tiles tiles-3" aria-labelledby="h-you-tiles">
+            <div class="tile"><b id="h-asks">0</b><span id="h-asks-l">asks</span><small class="pct" id="h-asks-p"></small></div>
+            <div class="tile"><b id="h-yes">0</b><span id="h-yes-l">said yes (self-reported)</span><small class="pct" id="h-yes-p"></small></div>
+            <div class="tile"><b id="h-reg">0</b><span id="h-reg-l">registered judges</span><small class="pct" id="h-reg-p"></small></div>
+          </div>
+          <p class="note">Said yes is what you report; registered is confirmed by the club. Each tile shows the share of its goal.</p>
+          <h3 class="tiles-h" id="h-club-tiles">Club</h3>
+          <div class="tiles tiles-2" aria-labelledby="h-club-tiles">
+            <div class="tile"><b id="h-casks">0</b><span id="h-casks-l">club asks</span><small class="pct" id="h-casks-p"></small></div>
+            <div class="tile"><b id="h-cjudges">0</b><span id="h-cjudges-l">judges registered</span><small class="pct" id="h-cjudges-p"></small></div>
           </div>
           <section class="stack" aria-labelledby="h-list-yes"><h3 id="h-list-yes">Said yes</h3><ul class="plist" id="list-yes"></ul></section>
           <section class="stack" aria-labelledby="h-list-wait"><h3 id="h-list-wait" tabindex="-1">Asked, not signed up yet</h3><ul class="plist" id="list-wait"></ul></section>
           <details id="declined-wrap" hidden><summary>Declined (<span id="declined-n">0</span>)</summary><ul class="plist" id="list-declined"></ul></details>
         </div>
-        <button type="button" class="btn btn-secondary" id="go-log">Log an invite</button>
+        <button type="button" class="btn btn-gold" id="go-log">Log an invite</button>
         <button type="button" class="btn btn-secondary" id="go-guide">Scripts, emails &amp; help</button>
         <button type="button" class="btn btn-secondary" id="go-orgs">Churches &amp; organizations</button>
         <button type="button" class="btn btn-secondary" id="go-board">Club progress</button>
@@ -1369,6 +1383,15 @@
       ask: ['Nice work! Ask someone new today.', 'Log an invite']
     };
 
+    /** One hub tile: the count, its label with the goal, and the share of the goal (rounded down; can pass 100%). */
+    function tile(id, count, label, goal) {
+      var known = typeof count === 'number' && isFinite(count);
+      $(id).textContent = known ? num(count) : '—';
+      $(id + '-l').textContent = label;
+      $(id + '-p').textContent = !known ? 'Not entered yet' : goal ? Math.floor(count * 100 / goal) + '% of ' + num(goal) : '';
+      $(id + '-p').title = goal ? 'Goal: ' + num(goal) : '';
+    }
+
     function renderHub(r) {
       var h = r.hub, g = h.goals || {};
       var n = h.next.count === 1 ? '1 person' : num(h.next.count) + ' people';
@@ -1378,12 +1401,14 @@
       // A refresh keeps a revealed sign-up link on screen while it still applies to the same student.
       if (h.next.kind !== 'send_link' || $('next-link').dataset.actor !== r.actor.id) $('next-link').hidden = true;
       $('next-btn').dataset.kind = h.next.kind;
-      $('h-asks').textContent = num(h.counts.asks);
-      $('h-asks-l').textContent = g.asksPerStudent ? 'asks (goal ' + num(g.asksPerStudent) + ')' : 'asks';
-      $('h-yes').textContent = num(h.counts.said_yes);
-      $('h-yes-l').textContent = 'said yes, self-reported' + (g.judgesPerStudent ? ' (goal ' + num(g.judgesPerStudent) + ' judges)' : '');
-      $('h-club').textContent = num(r.club.slots);
-      $('h-club-l').textContent = 'club slots of ' + num(r.club.need);
+      $('next-btn').className = 'btn ' + (copy[1] === 'Log an invite' ? 'btn-gold' : 'btn-primary');
+      // Two rows, each tile against its goal: the student's own, then the whole club's.
+      var c = r.club || {};
+      tile('h-asks', h.counts.asks, 'asks', g.asksPerStudent);
+      tile('h-yes', h.counts.said_yes, 'said yes', g.judgesPerStudent);
+      tile('h-reg', h.counts.registered, 'registered', g.judgesPerStudent);
+      tile('h-casks', c.asks, 'club asks', c.ask_goal);
+      tile('h-cjudges', c.judges, 'judges registered', c.judge_goal);
       var by = function (stages) { return h.people.filter(function (p) { return stages.indexOf(p.stage) >= 0; }); };
       fillList('list-yes', by(['said_yes', 'registered']), 'No one yet. You’ve got this!');
       fillList('list-wait', by(['asked', 'interested']), h.people.length ? 'Everyone you asked has answered.' : 'No one waiting yet.');
