@@ -106,6 +106,14 @@ var Invites = (function () {
     return { ok: true, value: { method_id: method.id, contact_date: date, outcome: outcome } };
   }
 
+  /** The invite's main Note, edited from the person's page. */
+  function validateNotes(value) {
+    if (typeof value !== 'string') return fail('That note can\u2019t be saved.');
+    var notes = text(value);
+    if (notes.length > MAX.notes) return fail('Notes can be up to 500 characters.');
+    return { ok: true, value: notes };
+  }
+
   function nameKey(first, last) {
     return (text(first) + ' ' + text(last)).toLowerCase().replace(/[^a-zÀ-ɏ ]/g, '').replace(/\s+/g, ' ').trim();
   }
@@ -147,9 +155,13 @@ var Invites = (function () {
     (statuses || []).forEach(function (s) { stageOf[s.id] = s.stage; });
     var lastContact = Object.create(null);
     var contactCount = Object.create(null);
-    (contacts || []).forEach(function (c) {
+    var history = Object.create(null); // every contact with its "What happened?" note, newest first
+    (contacts || []).forEach(function (c, n) {
       if (!c || !realDate(String(c.contact_date))) return;
       contactCount[c.invite_id] = (contactCount[c.invite_id] || 0) + 1;
+      (history[c.invite_id] = history[c.invite_id] || []).push({
+        date: c.contact_date, method_id: c.method_id, outcome: text(c.outcome), at: String(c.created_at || ''), n: n // later rows are newer when date and time tie
+      });
       if (!lastContact[c.invite_id] || c.contact_date > lastContact[c.invite_id]) lastContact[c.invite_id] = c.contact_date;
     });
     var people = (invites || []).map(function (r) {
@@ -157,7 +169,10 @@ var Invites = (function () {
         id: r.id, first_name: r.first_name, last_name: r.last_name, email: r.email, phone: r.phone,
         relationship_id: r.relationship_id, judge_type_id: r.judge_type_id, status_id: r.status_id,
         stage: stageOf[r.status_id] || 'asked', notes: r.notes, logged: dayOf(r.created_at, timeZone),
-        last_contact: lastContact[r.id] || '', contacts: contactCount[r.id] || 0, counts_toward_goal: countsTowardGoal(r, types)
+        last_contact: lastContact[r.id] || '', contacts: contactCount[r.id] || 0, counts_toward_goal: countsTowardGoal(r, types),
+        history: (history[r.id] || []).sort(function (a, b) {
+          return a.date !== b.date ? (a.date < b.date ? 1 : -1) : a.at !== b.at ? (a.at < b.at ? 1 : -1) : b.n - a.n;
+        }).map(function (h) { return { date: h.date, method_id: h.method_id, outcome: h.outcome }; })
       };
     }).sort(function (a, b) { return a.last_contact < b.last_contact ? 1 : a.last_contact > b.last_contact ? -1 : 0; });
     var counted = people.filter(function (p) { return p.counts_toward_goal; });
@@ -187,6 +202,7 @@ var Invites = (function () {
     LOG_STAGES: LOG_STAGES,
     validateNew: validateNew,
     validateFollowUp: validateFollowUp,
+    validateNotes: validateNotes,
     findDuplicate: findDuplicate,
     hub: hub
   };
