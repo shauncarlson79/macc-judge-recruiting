@@ -53,6 +53,8 @@ class FakeSheet {
   }
   getMaxRows() { return Math.max(1000, this.rows.length); }
   getRange(row, col, numRows, numCols) { return new FakeRange(this, row, col, numRows, numCols); }
+  // Like Apps Script: from A1 to the last row and column with data, at least one cell.
+  getDataRange() { return new FakeRange(this, 1, 1, Math.max(this.getLastRow(), 1), Math.max(this.getLastColumn(), 1)); }
   setFrozenRows(n) { this.frozen = n; }
 }
 
@@ -116,6 +118,14 @@ function createEnv({ trackerId = 'fake-tracker', spreadsheet = new FakeSpreadshe
   walk(root);
   for (const rel of ordered) {
     vm.runInContext(fs.readFileSync(path.join(root, rel), 'utf8'), context, { filename: rel });
+  }
+  // Apps Script starts every browser call with fresh globals, so Db's per-request memory is cleared before each one
+  // (browser-callable functions are the top-level ones not ending in "_", as test/schema.test.js pins).
+  for (const k of Object.keys(context)) {
+    if (typeof context[k] === 'function' && !k.endsWith('_') && !(k in globals)) {
+      const real = context[k];
+      context[k] = function () { context.Db.forgetAll(); return real.apply(this, arguments); };
+    }
   }
   // Runs setup() the way the Owner does: set the one-time ALLOW_SETUP flag first.
   const runSetup = () => { props.set('ALLOW_SETUP', 'yes'); return context.setup(); };
