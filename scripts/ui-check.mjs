@@ -1531,6 +1531,40 @@ for (const theme of ['light', 'dark']) {
   check(await page.evaluate(() => document.getElementById('big-meter-fill').style.width === '0px' || document.getElementById('big-meter-fill').style.width === '0'), 'sign-out left the progress bar filled');
   await page.close();
 }
+// Color theme switch in the footer: System by default, Light/Dark pinned and remembered on this device,
+// kept after sign-out, and applied before the page draws.
+for (const scheme of ['light', 'dark']) {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, colorScheme: scheme });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(base);
+  await page.waitForTimeout(300);
+  const bg = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  const light = 'rgb(255, 255, 255)';
+  check(await page.isChecked('#theme-pick input[value=system]'), `theme ${scheme}: System is not the default`);
+  check((await bg() === light) === (scheme === 'light'), `theme ${scheme}: System does not follow the device`);
+  const other = scheme === 'light' ? 'dark' : 'light';
+  await page.click(`#theme-pick input[value=${other}]`);
+  check((await bg() === light) === (other === 'light'), `theme ${scheme}: picking ${other} did not change the colors`);
+  await audit(page, `theme ${scheme} public`);
+  await page.emulateMedia({ media: 'print' });
+  check(await bg() === light, `theme ${scheme}: ${other} theme does not print white`);
+  await page.emulateMedia({ media: 'screen' });
+  await page.screenshot({ path: join(out, `theme-${scheme}-device-${other}-picked.png`), fullPage: true });
+  await page.reload();
+  check(await page.evaluate(() => document.documentElement.getAttribute('data-theme')) === other, `theme ${scheme}: choice not applied before the page draws`);
+  check(await page.isChecked(`#theme-pick input[value=${other}]`), `theme ${scheme}: choice not remembered after reload`);
+  await signIn(page, 'student@example.com');
+  await page.waitForSelector('#view-welcome:not([hidden])');
+  await page.click('#sign-out');
+  await page.waitForSelector('#view-public:not([hidden])');
+  check(await page.isChecked(`#theme-pick input[value=${other}]`) && (await bg() === light) === (other === 'light'), `theme ${scheme}: sign-out reset the theme`);
+  await page.click('#theme-pick input[value=system]');
+  check((await bg() === light) === (scheme === 'light') && await page.evaluate(() => !document.documentElement.hasAttribute('data-theme') && localStorage.getItem('macc.theme') === null), `theme ${scheme}: System did not go back to the device setting`);
+  check(errors.length === 0, `theme ${scheme}: console errors ${JSON.stringify(errors)}`);
+  await page.close();
+}
+
 await browser.close();
 
 if (problems.length) {

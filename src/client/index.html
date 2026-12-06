@@ -4,6 +4,10 @@
   <base target="_top">
   <meta charset="utf-8">
   <title>MACC Judge Hub</title>
+  <script>
+    // Apply a saved Light/Dark choice before the page draws, so the colors don't flash. No choice = System.
+    try { var t = window.localStorage.getItem('macc.theme'); if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t); } catch (e) { /* storage blocked: System */ }
+  </script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap">
   <style>
@@ -16,8 +20,18 @@
       --display: "Fraunces", Georgia, "Times New Roman", serif;
       --body: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     }
+    /* Theme: "System" (no data-theme) follows the device; the footer switch can pin Light or Dark.
+       Keep the two dark blocks below identical. */
+    :root[data-theme="light"] { color-scheme: light; }
+    :root[data-theme="dark"] {
+        --bg: #0f1a27; --surface: #152234; --fg: #eaf1f8; --muted: #a9b7c8; --line: #253549;
+        --gold: #e9c46a; --on-gold: #16324f; --blue: #6fb1ee; --on-blue: #0f1a27; --soft: #1a2a3e;
+        --error: #ff9b9b; --ok: #7fd3a6;
+        --chart-actual: #4b95dc; --chart-pace: #c08c22;
+        color-scheme: dark;
+    }
     @media (prefers-color-scheme: dark) {
-      :root {
+      :root:not([data-theme="light"]) {
         --bg: #0f1a27; --surface: #152234; --fg: #eaf1f8; --muted: #a9b7c8; --line: #253549;
         --gold: #e9c46a; --on-gold: #16324f; --blue: #6fb1ee; --on-blue: #0f1a27; --soft: #1a2a3e;
         --error: #ff9b9b; --ok: #7fd3a6;
@@ -187,7 +201,9 @@
     .practice-blank { background: var(--soft); border-radius: 12px; padding: 16px; margin: 0; color: var(--muted); font-weight: 600; min-height: 4em; }
     #practice-prev:disabled, #print-go:disabled { cursor: default; }
     .practice-time { font: 700 44px/1 var(--body); font-variant-numeric: tabular-nums; margin: 0; }
-    footer { color: var(--muted); font-size: 13px; text-align: center; padding-bottom: 24px; }
+    footer { color: var(--muted); font-size: 13px; text-align: center; padding-bottom: 24px; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+    .theme-pick { justify-content: center; font-size: 15px; color: var(--fg); }
+    .theme-pick legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
     @media (prefers-reduced-motion: no-preference) { .card { transition: opacity .15s; } }
     /* Big screen: fills the window (a meeting TV); type scales with the window width. */
     .big { position: fixed; inset: 0; z-index: 20; background: var(--bg); color: var(--fg); overflow-y: auto; display: flex; flex-direction: column; gap: 1em; padding: 1.6em 2.2em 2.4em; font-size: clamp(15px, 1.25vw + 4px, 44px); }
@@ -255,7 +271,8 @@
     /* On paper: only the scripts and links, black on white, links written out, no buttons or menus. */
     @page { margin: 0.6in; } /* the column now uses the page width, so paper keeps a margin */
     @media print {
-      :root { --bg: #fff; --surface: #fff; --fg: #000; --muted: #333; --line: #bbb; --blue: #000; --soft: #fff; color-scheme: light; }
+      /* Listed to outrank the theme rules above, so a dark screen still prints white. */
+      :root, :root[data-theme], :root:not([data-theme="light"]) { --bg: #fff; --surface: #fff; --fg: #000; --muted: #333; --line: #bbb; --blue: #000; --soft: #fff; color-scheme: light; }
       body { font-size: 11pt; }
       header.band, footer, .noprint { display: none !important; }
       main, .wrap, .card { padding: 0; border: 0; max-width: none; margin: 0; }
@@ -799,7 +816,14 @@
       </section>
     </div>
   </main>
-  <footer>Version <?= version ?></footer>
+  <footer>
+    <fieldset class="chips theme-pick" id="theme-pick"><legend>Color theme</legend>
+      <label class="chip"><input type="radio" name="theme" value="system"><span>System</span></label>
+      <label class="chip"><input type="radio" name="theme" value="light"><span>Light</span></label>
+      <label class="chip"><input type="radio" name="theme" value="dark"><span>Dark</span></label>
+    </fieldset>
+    <span>Version <?= version ?></span>
+  </footer>
 
   <script>
   (function () {
@@ -809,6 +833,7 @@
     var ACTOR_KEY = 'macc.actor';
     var VIEWAS_KEY = 'macc.viewas'; // '1' while an admin is seeing the app as a student
     var STATS_KEY = 'macc.stats';
+    var THEME_KEY = 'macc.theme'; // 'light' or 'dark'; missing = System. Kept on sign-out: it belongs to the device.
     var draft = null; // the invite being logged; kept while moving between steps
     var lastLog = null; // method, date and credit kept for "Log another" after a save
     var VIEWS = ['public', 'email', 'code', 'picker', 'admin', 'welcome', 'log1', 'log2', 'log3', 'log4', 'logdone', 'person', 'guide', 'roster', 'rperson', 'orgs', 'orgadd', 'org', 'board', 'settings', 'sedit', 'library', 'ledit', 'myscript', 'practice', 'print', 'big'];
@@ -3689,6 +3714,24 @@
     ['snap-date', 'snap-slots', 'snap-judges'].forEach(function (id) {
       $(id).addEventListener('input', function () { say('msg-snapshot', ''); });
     });
+
+    // Color theme: System (default) follows the device; Light or Dark is remembered on this device only.
+    function applyTheme(t) {
+      if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
+      else document.documentElement.removeAttribute('data-theme');
+    }
+    (function () {
+      var t = store.get(THEME_KEY);
+      if (t !== 'light' && t !== 'dark') t = 'system';
+      applyTheme(t);
+      var picked = document.querySelector('#theme-pick input[value="' + t + '"]');
+      if (picked) picked.checked = true;
+      $('theme-pick').addEventListener('change', function (e) {
+        var v = e.target.value;
+        if (v === 'light' || v === 'dark') store.set(THEME_KEY, v); else store.del(THEME_KEY);
+        applyTheme(v);
+      });
+    })();
 
     loadStats();
 
