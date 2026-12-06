@@ -1029,7 +1029,10 @@
     }
 
     /** Fresh hub data from a save: an older background refresh still in flight must not replace it. */
-    function setHub(r) { hubSeq++; state.hub = r; }
+    // Also notes when, so going back to the hub right after a save doesn't fetch the same data again.
+    var hubFreshAt = 0;
+    function setHub(r) { hubSeq++; state.hub = r; hubFreshAt = Date.now(); }
+    function hubIsFresh() { return hubIsCurrent() && Date.now() - hubFreshAt < 30000; }
 
     // push='replace' on page load, so a reload doesn't add a second back-button step and Back still has one to return to.
     function signedIn(result, push) {
@@ -1089,7 +1092,7 @@
       if (hubIsCurrent()) renderHub(state.hub);
       else $('hub').hidden = true;
       show('welcome', push);
-      loadHub();
+      if (!hubIsFresh()) loadHub();
     }
 
     // ---- Log an invite (4 steps). Lookups and the hub come from hubData; the server checks everything again. ----
