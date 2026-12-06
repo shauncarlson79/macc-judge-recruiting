@@ -59,6 +59,7 @@
     .contact { user-select: all; font-weight: 600; }
     .stack { display: flex; flex-direction: column; gap: 16px; }
     h3 { font-family: var(--display); font-size: 20px; margin: 0; }
+    #orgs-list h4 { font-size: 15px; margin: 4px 0 0; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
     .hero { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
     .hero-num { font: 700 52px/1 var(--body); }
     .hero-of { color: var(--muted); font-weight: 600; }
@@ -2544,11 +2545,32 @@
       var q = $('orgs-search').value.trim().toLowerCase();
       var shown = d.orgs.filter(function (o) { return !q || o.name.toLowerCase().indexOf(q) >= 0; });
       if (!shown.length) { box.appendChild(text('p', q ? 'Not on the list yet. You can add it.' : 'No organizations yet. Add the first one.', 'empty')); return; }
+      // A recruiter sees their family's organizations first, then the rest. The Admin home keeps one list.
+      if (adminHome()) { orgGroups(box, shown, 'h3'); return; }
+      var mine = shown.filter(isMyOrg), other = shown.filter(function (o) { return !isMyOrg(o); });
+      box.appendChild(text('h3', 'My orgs'));
+      if (mine.length) orgGroups(box, mine, 'h4');
+      else box.appendChild(text('p', q ? 'None of yours match.' : 'None claimed yet. Claim one below or add one.', 'empty'));
+      box.appendChild(text('h3', 'Other orgs'));
+      if (other.length) orgGroups(box, other, 'h4');
+      else box.appendChild(text('p', q ? 'No others match.' : 'No other organizations yet.', 'empty'));
+    }
+
+    // Claimed for this family. Seen as a student, only that student's claims (an admin can edit them all).
+    function isMyOrg(o) {
+      if (!o.claimed_by_id) return false;
+      if (viewingAs()) return o.claimed_by_id === currentActor().id;
+      return Boolean(o.can_edit);
+    }
+
+    // One heading per category, with that category's organizations under it.
+    function orgGroups(box, shown, tag) {
+      var d = state.orgs;
       var cats = d.categories.concat([{ id: '', label: 'Other' }]);
       cats.forEach(function (c) {
         var inCat = shown.filter(function (o) { return c.id ? o.category_id === c.id : !d.categories.some(function (k) { return k.id === o.category_id; }); });
         if (!inCat.length) return;
-        box.appendChild(text('h3', c.label));
+        box.appendChild(text(tag, c.label));
         var list = document.createElement('ul');
         list.className = 'plist';
         inCat.forEach(function (o) {
