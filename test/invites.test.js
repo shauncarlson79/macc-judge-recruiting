@@ -290,3 +290,17 @@ test('updateInvite: the Registered checks ignore stray spaces and capitals in sh
   assert.match(env.context.updateInvite(parent, 'r-s1', id, { status_id: 'st-declined' }).message, /club confirmed/);
   assert.equal(env.lock.held, false);
 });
+
+// Hub tiles (Dec 6): the Club row gets total asks and the NCFCA judges count, each with its goal.
+test('hubData: club totals for the hub tiles', () => {
+  const env = setupEnv();
+  const parent = env.signIn('parent@example.com');
+  env.context.logInvite(parent, 'r-s1', ENTRY);
+  env.context.logInvite(env.signIn('robin@example.com'), 'r-s3', { ...ENTRY, email: 'other@example.com', first_name: 'Other' });
+  env.cache.clear && env.cache.clear();
+  env.context.Db.forgetAll();
+  const c = plain(env.context.hubData(parent, 'r-s1')).club;
+  assert.equal(c.asks, 2);
+  assert.ok(c.ask_goal > 0 && c.judge_goal > 0);
+  assert.equal(c.judges, null, 'no NCFCA judges count entered yet');
+});

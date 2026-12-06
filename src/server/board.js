@@ -47,7 +47,10 @@ var BoardApi = (function () {
     return out;
   }
 
-  return { clubBoard: clubBoard };
+  /** Every counted ask in the club (active students, judge types that count), from the cached board. */
+  function totalAsks(roster) { return built(roster).total_asks; }
+
+  return { clubBoard: clubBoard, totalAsks: totalAsks };
 })();
 
 // Browser-callable entry point (google.script.run). Keep this list in sync with test/schema.test.js.
