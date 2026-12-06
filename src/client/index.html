@@ -39,6 +39,7 @@
     .facts li { background: var(--soft); border-radius: 999px; padding: 6px 12px; font-size: 15px; }
     .btn { display: flex; align-items: center; justify-content: center; min-height: 48px; border-radius: 12px; font: 700 17px var(--body); text-decoration: none; padding: 0 16px; border: 0; cursor: pointer; width: 100%; }
     .btn-primary { background: var(--blue); color: var(--on-blue); }
+    .btn-gold { background: var(--gold); color: var(--on-gold); } /* "Log an invite": the site's yellow, so it stands out */
     .btn-secondary { background: transparent; border: 2px solid var(--line); color: var(--fg); }
     .btn:disabled { opacity: .6; cursor: progress; }
     .btn:focus-visible, .link:focus-visible, input:focus-visible, .person:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }
@@ -59,6 +60,7 @@
     .contact { user-select: all; font-weight: 600; }
     .stack { display: flex; flex-direction: column; gap: 16px; }
     h3 { font-family: var(--display); font-size: 20px; margin: 0; }
+    #orgs-list h4 { font-size: 15px; margin: 4px 0 0; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
     .hero { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
     .hero-num { font: 700 52px/1 var(--body); }
     .hero-of { color: var(--muted); font-weight: 600; }
@@ -66,6 +68,11 @@
     .meter-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 999px; background: var(--chart-actual); }
     .meter-need { position: absolute; top: -5px; bottom: -5px; width: 2px; background: var(--fg); }
     .meter-labels { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; color: var(--muted); }
+    .history { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+    .history li { background: var(--soft); border-radius: 10px; padding: 8px 12px; }
+    .history b { display: block; font-size: 14px; }
+    .history span { font-size: 15px; }
+    .history .empty { color: var(--muted); }
     .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
     .check-row { position: relative; display: flex; align-items: center; gap: 12px; min-height: 48px; font-weight: 600; }
     .check-row input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
@@ -74,7 +81,13 @@
     .check-row input:focus-visible + .box { outline: 3px solid var(--blue); outline-offset: 2px; }
     .tile { background: var(--soft); border-radius: 12px; padding: 12px 14px; }
     .tile b { display: block; font-size: 26px; line-height: 1.2; }
-    .tile span { font-size: 14px; color: var(--muted); }
+    .tile span { font-size: 14px; color: var(--muted); display: block; }
+    .tile .pct { display: block; font-size: 13px; font-weight: 700; margin-top: 4px; }
+    .tiles-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .tiles-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .tile span, .tile .pct { overflow-wrap: anywhere; }
+    @media (max-width: 400px) { .tiles-3 { gap: 6px; } .tiles-3 .tile { padding: 10px 8px; } .tiles-3 .tile b { font-size: 22px; } }
+    .tiles-h { font-size: 15px; margin: 4px 0 -2px; }
     .legend { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 14px; color: var(--muted); margin: 0; padding: 0; list-style: none; }
     .key { display: inline-block; width: 16px; height: 10px; margin-right: 6px; vertical-align: middle; border-radius: 2px; }
     .key-area { background: var(--chart-actual); }
@@ -413,16 +426,23 @@
             <button type="button" class="btn btn-primary" id="next-btn"></button>
             <p class="note" id="next-link" hidden></p>
           </div>
-          <div class="tiles">
-            <div class="tile"><b id="h-asks">0</b><span id="h-asks-l">asks</span></div>
-            <div class="tile"><b id="h-yes">0</b><span id="h-yes-l">said yes (self-reported)</span></div>
-            <div class="tile"><b id="h-club">0</b><span id="h-club-l">club slots filled</span></div>
+          <h3 class="tiles-h" id="h-you-tiles">You</h3>
+          <div class="tiles tiles-3" aria-labelledby="h-you-tiles">
+            <div class="tile"><b id="h-asks">0</b><span id="h-asks-l">asks</span><small class="pct" id="h-asks-p"></small></div>
+            <div class="tile"><b id="h-yes">0</b><span id="h-yes-l">said yes (self-reported)</span><small class="pct" id="h-yes-p"></small></div>
+            <div class="tile"><b id="h-reg">0</b><span id="h-reg-l">registered judges</span><small class="pct" id="h-reg-p"></small></div>
+          </div>
+          <p class="note">Said yes is what you report; registered is confirmed by the club. Each tile shows the share of its goal.</p>
+          <h3 class="tiles-h" id="h-club-tiles">Club</h3>
+          <div class="tiles tiles-2" aria-labelledby="h-club-tiles">
+            <div class="tile"><b id="h-casks">0</b><span id="h-casks-l">club asks</span><small class="pct" id="h-casks-p"></small></div>
+            <div class="tile"><b id="h-cjudges">0</b><span id="h-cjudges-l">judges registered</span><small class="pct" id="h-cjudges-p"></small></div>
           </div>
           <section class="stack" aria-labelledby="h-list-yes"><h3 id="h-list-yes">Said yes</h3><ul class="plist" id="list-yes"></ul></section>
           <section class="stack" aria-labelledby="h-list-wait"><h3 id="h-list-wait" tabindex="-1">Asked, not signed up yet</h3><ul class="plist" id="list-wait"></ul></section>
           <details id="declined-wrap" hidden><summary>Declined (<span id="declined-n">0</span>)</summary><ul class="plist" id="list-declined"></ul></details>
         </div>
-        <button type="button" class="btn btn-secondary" id="go-log">Log an invite</button>
+        <button type="button" class="btn btn-gold" id="go-log">Log an invite</button>
         <button type="button" class="btn btn-secondary" id="go-guide">Scripts, emails &amp; help</button>
         <button type="button" class="btn btn-secondary" id="go-orgs">Churches &amp; organizations</button>
         <button type="button" class="btn btn-secondary" id="go-board">Club progress</button>
@@ -490,7 +510,12 @@
       <section class="card" id="view-person" aria-labelledby="h-person" hidden>
         <h2 id="h-person" tabindex="-1"></h2>
         <dl class="summary" id="person-info"></dl>
+        <section class="stack" aria-labelledby="h-person-history">
+          <h3 id="h-person-history">Contacts so far</h3>
+          <ul class="history" id="person-history"></ul>
+        </section>
         <form id="form-person" novalidate class="stack">
+          <div class="field"><label for="person-notes">Note</label><textarea id="person-notes" maxlength="500"></textarea></div>
           <fieldset class="chips" id="person-status"><legend>Where do things stand?</legend></fieldset>
           <p class="note" id="person-registered" hidden>Registered (confirmed by the club). You can still log a follow-up.</p>
           <h3>Log a follow-up (optional)</h3>
@@ -1086,7 +1111,8 @@
       ['list-yes', 'list-wait', 'list-declined'].forEach(function (id) { var l = $(id); while (l.firstChild) l.removeChild(l.firstChild); });
       // Wipe every wizard and person screen too, so nothing about the last person stays in the page on a shared device.
       ['log-first', 'log-last', 'log-email', 'log-phone', 'log-notes', 'log-date', 'person-note', 'person-date'].forEach(function (id) { $(id).value = ''; });
-      ['log-summary', 'log-credit', 'person-info'].forEach(function (id) { var el = $(id); while (el.firstChild) el.removeChild(el.firstChild); });
+      ['log-summary', 'log-credit', 'person-info', 'person-history'].forEach(function (id) { var el = $(id); while (el.firstChild) el.removeChild(el.firstChild); });
+      $('person-notes').value = '';
       ['log-rel', 'log-type', 'log-method', 'log-status', 'person-status', 'person-method', 'rp-role', 'rp-status'].forEach(function (id) {
         var box = $(id);
         while (box.lastChild && box.lastChild.tagName !== 'LEGEND') box.removeChild(box.lastChild);
@@ -1423,6 +1449,15 @@
       ask: ['Nice work! Ask someone new today.', 'Log an invite']
     };
 
+    /** One hub tile: the count, its label with the goal, and the share of the goal (rounded down; can pass 100%). */
+    function tile(id, count, label, goal) {
+      var known = typeof count === 'number' && isFinite(count);
+      $(id).textContent = known ? num(count) : '—';
+      $(id + '-l').textContent = label;
+      $(id + '-p').textContent = !known ? 'Not entered yet' : goal ? Math.floor(count * 100 / goal) + '% of ' + num(goal) : '';
+      $(id + '-p').title = goal ? 'Goal: ' + num(goal) : '';
+    }
+
     function renderHub(r) {
       var h = r.hub, g = h.goals || {};
       var n = h.next.count === 1 ? '1 person' : num(h.next.count) + ' people';
@@ -1432,12 +1467,14 @@
       // A refresh keeps a revealed sign-up link on screen while it still applies to the same student.
       if (h.next.kind !== 'send_link' || $('next-link').dataset.actor !== r.actor.id) $('next-link').hidden = true;
       $('next-btn').dataset.kind = h.next.kind;
-      $('h-asks').textContent = num(h.counts.asks);
-      $('h-asks-l').textContent = g.asksPerStudent ? 'asks (goal ' + num(g.asksPerStudent) + ')' : 'asks';
-      $('h-yes').textContent = num(h.counts.said_yes);
-      $('h-yes-l').textContent = 'said yes, self-reported' + (g.judgesPerStudent ? ' (goal ' + num(g.judgesPerStudent) + ' judges)' : '');
-      $('h-club').textContent = num(r.club.slots);
-      $('h-club-l').textContent = 'club slots of ' + num(r.club.need);
+      $('next-btn').className = 'btn ' + (copy[1] === 'Log an invite' ? 'btn-gold' : 'btn-primary');
+      // Two rows, each tile against its goal: the student's own, then the whole club's.
+      var c = r.club || {};
+      tile('h-asks', h.counts.asks, 'asks', g.asksPerStudent);
+      tile('h-yes', h.counts.said_yes, 'said yes', g.judgesPerStudent);
+      tile('h-reg', h.counts.registered, 'registered', g.judgesPerStudent);
+      tile('h-casks', c.asks, 'club asks', c.ask_goal);
+      tile('h-cjudges', c.judges, 'judges registered', c.judge_goal);
       var by = function (stages) { return h.people.filter(function (p) { return stages.indexOf(p.stage) >= 0; }); };
       fillList('list-yes', by(['said_yes', 'registered']), 'No one yet. You’ve got this!');
       fillList('list-wait', by(['asked', 'interested']), h.people.length ? 'Everyone you asked has answered.' : 'No one waiting yet.');
@@ -1482,11 +1519,22 @@
       while (dl.firstChild) dl.removeChild(dl.firstChild);
       [['Email', p.email || '—'], ['Phone', p.phone || '—'], ['Connected through', labelFor(lk.relationships, p.relationship_id) || '—'],
         ['Judge type', labelFor(lk.judgeTypes, p.judge_type_id) || '—'], ['Logged', p.logged ? fmtDate(p.logged) : '—'],
-        ['Last contact', p.last_contact ? fmtDate(p.last_contact) : '—'], ['Contacts so far', num(p.contacts)], ['Note', p.notes || '—']]
+        ['Last contact', p.last_contact ? fmtDate(p.last_contact) : '—']]
         .forEach(function (row) { dl.appendChild(text('dt', row[0])); dl.appendChild(text('dd', row[1])); });
       // Registered is the club's to set: members don't see it as a choice, and can't change an invite the club confirmed.
       var confirmer = !!state.hub.can_confirm && !viewingAs(); // seen as a student, as their family sees it
       var locked = p.stage === 'registered' && !confirmer;
+      // Every contact, newest first, with what happened (the first one is the ask itself).
+      var hist = $('person-history');
+      while (hist.firstChild) hist.removeChild(hist.firstChild);
+      (p.history || []).forEach(function (h, i, all) {
+        var li = document.createElement('li');
+        li.appendChild(text('b', fmtDate(h.date) + ' · ' + (labelFor(lk.methods, h.method_id) || 'Contact') + (i === all.length - 1 ? ' (first ask)' : '')));
+        li.appendChild(text('span', h.outcome || 'No note', h.outcome ? '' : 'empty'));
+        hist.appendChild(li);
+      });
+      if (!hist.firstChild) hist.appendChild(text('li', 'No contacts logged yet.', 'empty'));
+      $('person-notes').value = p.notes || '';
       fillChips('person-status', confirmer ? lk.statuses : lk.statuses.filter(function (st) { return st.stage !== 'registered'; }), 'pstatus');
       $('person-status').hidden = locked;
       $('person-registered').hidden = !locked;
@@ -1509,6 +1557,8 @@
       var change = {};
       var status = $('person-status').hidden ? '' : chipValue('pstatus');
       if (status && status !== p.status_id) change.status_id = status;
+      var editedNotes = $('person-notes').value.trim();
+      if (editedNotes !== String(p.notes || '').trim()) change.notes = editedNotes;
       var method = chipValue('pmethod');
       var note = $('person-note').value.trim();
       if (note && !method) { say('msg-person', 'Pick how you followed up so your note is saved.', 'error'); return; }
@@ -1518,8 +1568,8 @@
         if (date > state.hub.today) { say('msg-person', 'The date can\u2019t be in the future.', 'error'); $('person-date').focus(); return; }
         change.follow_up = { method_id: method, contact_date: date, outcome: note };
       }
-      if (!change.status_id && !change.follow_up) {
-        say('msg-person', $('person-status').hidden ? 'Pick how you followed up.' : 'Change where things stand or pick how you followed up.', 'error');
+      if (!change.status_id && !change.follow_up && change.notes === undefined) {
+        say('msg-person', $('person-status').hidden ? 'Edit the note or pick how you followed up.' : 'Change where things stand, edit the note, or pick how you followed up.', 'error');
         return;
       }
       call('person', 'updateInvite', [store.get(TOKEN_KEY), state.hub.actor.id, p.id, change], function (r) {
@@ -2751,11 +2801,32 @@
       var q = $('orgs-search').value.trim().toLowerCase();
       var shown = d.orgs.filter(function (o) { return !q || o.name.toLowerCase().indexOf(q) >= 0; });
       if (!shown.length) { box.appendChild(text('p', q ? 'Not on the list yet. You can add it.' : 'No organizations yet. Add the first one.', 'empty')); return; }
+      // A recruiter sees their family's organizations first, then the rest. The Admin home keeps one list.
+      if (adminHome()) { orgGroups(box, shown, 'h3'); return; }
+      var mine = shown.filter(isMyOrg), other = shown.filter(function (o) { return !isMyOrg(o); });
+      box.appendChild(text('h3', 'My orgs'));
+      if (mine.length) orgGroups(box, mine, 'h4');
+      else box.appendChild(text('p', q ? 'None of yours match.' : 'None claimed yet. Claim one below or add one.', 'empty'));
+      box.appendChild(text('h3', 'Other orgs'));
+      if (other.length) orgGroups(box, other, 'h4');
+      else box.appendChild(text('p', q ? 'No others match.' : 'No other organizations yet.', 'empty'));
+    }
+
+    // Claimed for this family. Seen as a student, only that student's claims (an admin can edit them all).
+    function isMyOrg(o) {
+      if (!o.claimed_by_id) return false;
+      if (viewingAs()) return o.claimed_by_id === currentActor().id;
+      return Boolean(o.can_edit);
+    }
+
+    // One heading per category, with that category's organizations under it.
+    function orgGroups(box, shown, tag) {
+      var d = state.orgs;
       var cats = d.categories.concat([{ id: '', label: 'Other' }]);
       cats.forEach(function (c) {
         var inCat = shown.filter(function (o) { return c.id ? o.category_id === c.id : !d.categories.some(function (k) { return k.id === o.category_id; }); });
         if (!inCat.length) return;
-        box.appendChild(text('h3', c.label));
+        box.appendChild(text(tag, c.label));
         var list = document.createElement('ul');
         list.className = 'plist';
         inCat.forEach(function (o) {

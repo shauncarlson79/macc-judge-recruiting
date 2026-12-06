@@ -228,3 +228,30 @@ test('rosterSave: an email that differs only in capitals isn\u2019t a change tha
   assert.equal(env.context.rosterSave(admin, pat).ok, true);
   assert.equal(env.context.whoAmI(parent).ok, true);
 });
+
+// PR #45 review: full last names and phones on the server (Tier 2 src/server/admin.js).
+test('rosterSave and rosterData: last name and phone are saved and returned; the AuditLog never holds them', () => {
+  const env = setupEnv();
+  const token = env.signIn('admin@example.com');
+  const pat = { id: 'r-pa', first_name: 'Pat', last_name: 'Evans', email: 'parent@example.com', role: 'parent', family_id: 'fam-a' };
+  // Add someone with a full last name and a phone.
+  const added = plain(env.context.rosterSave(token, { ...NEW, last_name: 'Smithson', phone: '(218) 555-0142' }));
+  assert.equal(added.ok, true, added.message);
+  const row = added.people.find((p) => p.id === added.saved);
+  assert.equal(row.last_name, 'Smithson');
+  assert.equal(row.last_initial, 'S');
+  assert.equal(row.phone, '(218) 555-0142');
+  // A new last name moves the initial; a phone can be added to someone without one.
+  const edited = plain(env.context.rosterSave(token, { ...pat, last_name: 'Quill', phone: '218-555-0199' }));
+  assert.equal(edited.ok, true, edited.message);
+  const p = plain(env.context.rosterData(token)).people.find((x) => x.id === 'r-pa');
+  assert.deepEqual([p.last_name, p.last_initial, p.phone], ['Quill', 'Q', '218-555-0199']);
+  const stored = env.context.Db.readTable('Roster').find((x) => x.id === 'r-pa');
+  assert.deepEqual([stored.last_name, stored.last_initial, stored.phone], ['Quill', 'Q', '218-555-0199']);
+  // The AuditLog names the fields that changed, never the values.
+  const audit = env.context.Db.readTable('AuditLog').filter((a) => a.action === 'roster_save');
+  assert.equal(audit[audit.length - 1].summary, 'Changed last_name, last_initial, phone');
+  assert.doesNotMatch(JSON.stringify(audit), /Smithson|Quill|555-0142|555-0199/);
+  // Members never get the roster, so a phone can't reach them.
+  assert.match(env.context.rosterData(env.signIn('parent@example.com')).message || '', /Only an admin/);
+});

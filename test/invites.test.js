@@ -290,3 +290,37 @@ test('updateInvite: the Registered checks ignore stray spaces and capitals in sh
   assert.match(env.context.updateInvite(parent, 'r-s1', id, { status_id: 'st-declined' }).message, /club confirmed/);
   assert.equal(env.lock.held, false);
 });
+
+// Person page (Dec 6): follow-up history with "What happened?" notes, and an editable main Note.
+test('updateInvite: edits the Note and the hub lists contacts newest first with their notes', () => {
+  const env = setupEnv();
+  const parent = env.signIn('parent@example.com');
+  const id = env.context.logInvite(parent, 'r-s1', ENTRY).saved;
+  env.context.updateInvite(parent, 'r-s1', id, { follow_up: { method_id: 'cm-text', contact_date: '2026-11-30', outcome: 'Will sign up tonight' } });
+  const r = plain(env.context.updateInvite(parent, 'r-s1', id, { notes: '  Prefers texts  ' }));
+  assert.equal(r.ok, true);
+  const p = r.hub.people[0];
+  assert.equal(p.notes, 'Prefers texts');
+  assert.equal(p.history.length, 2);
+  assert.equal(p.history[0].outcome, 'Will sign up tonight');
+  assert.equal(p.history[1].outcome, '');
+  assert.match(env.context.updateInvite(parent, 'r-s1', id, { notes: 'x'.repeat(501) }).message, /500 characters/);
+  assert.match(env.context.updateInvite(parent, 'r-s1', id, { notes: 5 }).message, /can.t be saved/);
+  const audit = env.context.Db.readTable('AuditLog').filter((a) => a.action === 'invite_update').at(-1);
+  assert.equal(audit.summary, 'Note edited');
+  assert.equal(env.lock.held, false);
+});
+
+// Hub tiles (Dec 6): the Club row gets total asks and the NCFCA judges count, each with its goal.
+test('hubData: club totals for the hub tiles', () => {
+  const env = setupEnv();
+  const parent = env.signIn('parent@example.com');
+  env.context.logInvite(parent, 'r-s1', ENTRY);
+  env.context.logInvite(env.signIn('robin@example.com'), 'r-s3', { ...ENTRY, email: 'other@example.com', first_name: 'Other' });
+  env.cache.clear && env.cache.clear();
+  env.context.Db.forgetAll();
+  const c = plain(env.context.hubData(parent, 'r-s1')).club;
+  assert.equal(c.asks, 2);
+  assert.ok(c.ask_goal > 0 && c.judge_goal > 0);
+  assert.equal(c.judges, null, 'no NCFCA judges count entered yet');
+});

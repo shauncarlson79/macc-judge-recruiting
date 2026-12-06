@@ -222,7 +222,7 @@ const FAKE_SERVER = `
       lookups: { judgeTypes: slim(LOOKUPS.judgeTypes), relationships: slim(LOOKUPS.relationships), methods: slim(LOOKUPS.methods), statuses: slim(LOOKUPS.statuses) },
       retired_labels: Settings.retiredLabels([LOOKUPS.judgeTypes, LOOKUPS.relationships, LOOKUPS.methods, LOOKUPS.statuses]),
       hub: Invites.hub(mine, contacts, LOOKUPS.statuses, { totalJudges: 173, judgesPerStudent: 5, asksPerStudent: 7 }, TODAY, LOOKUPS.judgeTypes),
-      club: { slots: stats().slots, need: 356, target: 380 }
+      club: { slots: stats().slots, need: 356, target: 380, asks: invites.length + 6, ask_goal: 7 * 9, judges: stats().judges, judge_goal: 173 }
     };
   }
 
@@ -450,7 +450,7 @@ const FAKE_SERVER = `
       var row = JSON.parse(JSON.stringify(v.value));
       row.id = id; row.credited_to_id = actorId; row.created_at = TODAY + 'T12:00:00Z';
       invites.push(row);
-      contacts.push({ invite_id: id, contact_date: v.value.contact_date });
+      contacts.push({ invite_id: id, contact_date: v.value.contact_date, method_id: v.value.method_id, outcome: '' });
       var out = JSON.parse(JSON.stringify(hubFor(actorId)));
       out.saved = id;
       return out;
@@ -465,12 +465,14 @@ const FAKE_SERVER = `
       var isReg = function (id) { return LOOKUPS.statuses.some(function (st) { return st.id === id && st.stage === 'registered'; }); };
       if (isReg(change.status_id) && !club) return { ok: false, message: 'Only the club can mark someone Registered, once they\u2019ve signed up.' };
       if (change.status_id && isReg(row.status_id) && !club) return { ok: false, message: 'The club confirmed this person registered, so only the club can change where things stand.' };
+      // Everything is checked before anything changes, as on the server, so a refused save writes nothing.
+      var n = change.notes !== undefined ? Invites.validateNotes(change.notes) : null;
+      if (n && !n.ok) return n;
+      var f = change.follow_up ? Invites.validateFollowUp(change.follow_up, LOOKUPS.methods, TODAY, CONFIG.recruiting_start) : null;
+      if (f && !f.ok) return f;
+      if (n) row.notes = n.value;
       if (change.status_id) row.status_id = change.status_id;
-      if (change.follow_up) {
-        var f = Invites.validateFollowUp(change.follow_up, LOOKUPS.methods, TODAY, CONFIG.recruiting_start);
-        if (!f.ok) return f;
-        contacts.push({ invite_id: inviteId, contact_date: f.value.contact_date });
-      }
+      if (f) contacts.push({ invite_id: inviteId, contact_date: f.value.contact_date, method_id: f.value.method_id, outcome: f.value.outcome });
       return JSON.parse(JSON.stringify(hubFor(actorId)));
     },
     judgesData: function (token) {
