@@ -101,6 +101,7 @@
     .status { font-weight: 700; font-size: 15px; white-space: nowrap; }
     .st-met { color: var(--ok); }
     .st-missed { color: var(--error); }
+    .viewas { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 16px; background: var(--soft); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; margin-bottom: 12px; }
     .admin { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--line); padding-top: 14px; }
     .wiz-top { display: flex; flex-direction: column; gap: 6px; }
     .wiz-top p { margin: 0; color: var(--muted); font-size: 14px; }
@@ -264,6 +265,11 @@
   </header>
   <main>
     <div class="wrap">
+      <!-- An admin seeing the app as one student's family (view only: the server still knows they're an admin) -->
+      <div class="viewas" id="viewas-bar" role="region" aria-label="Viewing as a student" hidden>
+        <span>Viewing as <b id="viewas-name"></b></span>
+        <button type="button" class="link" id="viewas-back">Back to admin</button>
+      </div>
       <!-- Public page: live progress (PR 1c) -->
       <div class="stack" id="view-public">
         <section class="card" aria-labelledby="h-public">
@@ -353,8 +359,37 @@
       <!-- Step 3: who's recruiting -->
       <section class="card" id="view-picker" aria-labelledby="h-picker" hidden>
         <h2 id="h-picker" tabindex="-1">Who's recruiting today?</h2>
-        <p class="note">Invites you log will be credited to the person you pick. You can change this anytime.</p>
+        <p class="note" id="picker-note">Invites you log will be credited to the person you pick. You can change this anytime.</p>
         <ul class="people" id="people"></ul>
+      </section>
+
+      <!-- Admin home: everything an admin runs, without picking a student first -->
+      <section class="card" id="view-admin" aria-labelledby="h-admin" hidden>
+        <h2 id="h-admin" tabindex="-1">Admin</h2>
+        <p class="note">Run the club's recruiting here. To see exactly what a family sees, use Recruit as.</p>
+        <p class="msg" id="msg-admin" role="status" aria-live="polite"></p>
+        <button type="button" class="btn btn-primary" id="admin-recruit-as">Recruit as…</button>
+        <button type="button" class="btn btn-secondary" id="admin-board">Club progress &amp; big screen</button>
+        <button type="button" class="btn btn-secondary" id="admin-orgs">Churches &amp; organizations</button>
+        <button type="button" class="btn btn-secondary" id="admin-guide">Scripts, emails &amp; help</button>
+        <button type="button" class="btn btn-secondary" id="go-roster">Club roster</button>
+        <button type="button" class="btn btn-secondary" id="go-settings">Settings</button>
+        <button type="button" class="btn btn-secondary" id="go-library">Scripts &amp; links library</button>
+        <form id="form-snapshot" class="admin" novalidate>
+          <h3>Today's slot count</h3>
+          <p class="note">Copy the numbers from the NCFCA judge sign-up page. Saving a date again replaces it.</p>
+          <label for="snap-date">Date</label>
+          <input id="snap-date" type="date" required>
+          <label for="snap-slots">Slots filled</label>
+          <input id="snap-slots" type="text" inputmode="numeric" autocomplete="off" required>
+          <label for="snap-judges">Judges signed up (optional)</label>
+          <input id="snap-judges" type="text" inputmode="numeric" autocomplete="off">
+          <p class="msg" id="msg-snapshot" role="status" aria-live="polite"></p>
+          <button type="submit" class="btn btn-primary">Save count</button>
+        </form>
+        <div class="links">
+          <button type="button" class="link" id="admin-sign-out">Sign out</button>
+        </div>
       </section>
 
       <!-- Signed in -->
@@ -382,21 +417,6 @@
         <button type="button" class="btn btn-secondary" id="go-guide">Scripts, emails &amp; help</button>
         <button type="button" class="btn btn-secondary" id="go-orgs">Churches &amp; organizations</button>
         <button type="button" class="btn btn-secondary" id="go-board">Club progress</button>
-        <button type="button" class="btn btn-secondary" id="go-roster" hidden>Club roster</button>
-        <button type="button" class="btn btn-secondary" id="go-settings" hidden>Settings</button>
-        <button type="button" class="btn btn-secondary" id="go-library" hidden>Scripts &amp; links library</button>
-        <form id="form-snapshot" class="admin" novalidate hidden>
-          <h3>Today's slot count</h3>
-          <p class="note">Copy the numbers from the NCFCA judge sign-up page. Saving a date again replaces it.</p>
-          <label for="snap-date">Date</label>
-          <input id="snap-date" type="date" required>
-          <label for="snap-slots">Slots filled</label>
-          <input id="snap-slots" type="text" inputmode="numeric" autocomplete="off" required>
-          <label for="snap-judges">Judges signed up (optional)</label>
-          <input id="snap-judges" type="text" inputmode="numeric" autocomplete="off">
-          <p class="msg" id="msg-snapshot" role="status" aria-live="polite"></p>
-          <button type="submit" class="btn btn-primary">Save count</button>
-        </form>
         <div class="links">
           <button type="button" class="link" id="change-person" hidden>Change who's recruiting</button>
           <button type="button" class="link" id="sign-out">Sign out</button>
@@ -760,10 +780,11 @@
 
     var TOKEN_KEY = 'macc.token';
     var ACTOR_KEY = 'macc.actor';
+    var VIEWAS_KEY = 'macc.viewas'; // '1' while an admin is seeing the app as a student
     var STATS_KEY = 'macc.stats';
     var draft = null; // the invite being logged; kept while moving between steps
     var lastLog = null; // method, date and credit kept for "Log another" after a save
-    var VIEWS = ['public', 'email', 'code', 'picker', 'welcome', 'log1', 'log2', 'log3', 'log4', 'logdone', 'person', 'guide', 'roster', 'rperson', 'orgs', 'orgadd', 'org', 'board', 'settings', 'sedit', 'library', 'ledit', 'myscript', 'practice', 'print', 'big'];
+    var VIEWS = ['public', 'email', 'code', 'picker', 'admin', 'welcome', 'log1', 'log2', 'log3', 'log4', 'logdone', 'person', 'guide', 'roster', 'rperson', 'orgs', 'orgadd', 'org', 'board', 'settings', 'sedit', 'library', 'ledit', 'myscript', 'practice', 'print', 'big'];
     var state = { email: '', me: null, actors: [], seq: 0, guide: null, roster: null, rperson: null, orgs: null, org: null, board: null, settings: null, sedit: null, library: null, ledit: null, mine: null, myscript: null, practice: null, print: null, big: null };
     var pending = {}; // screen name -> number of the call that disabled its buttons
 
@@ -795,6 +816,9 @@
     function show(name, push) {
       if (VIEWS.indexOf(name) < 0) name = 'public';
       VIEWS.forEach(function (v) { $('view-' + v).hidden = v !== name; });
+      var asWho = viewingAs() ? currentActor() : null;
+      $('viewas-bar').hidden = !asWho || ['public', 'email', 'code', 'picker', 'admin'].indexOf(name) >= 0;
+      $('viewas-name').textContent = asWho ? fullName(asWho) : '';
       var heading = $('view-' + name).querySelector('h2');
       if (heading) heading.focus();
       if (name === 'public' && lastStats) drawChart(lastStats); // it may have been drawn while hidden
@@ -820,7 +844,9 @@
       if (/^log/.test(view) && !(state.me && state.hub && draft)) view = state.me ? 'welcome' : 'public';
       // Only land on a step whose earlier steps are filled in, so an older history entry can't skip ahead.
       if (/^log[2-4]$/.test(view)) view = 'log' + Math.min(Number(view.slice(3)), firstOpenStep());
-      if (view === 'picker') showPicker(false);
+      if (view === 'admin' && !isAdmin()) view = state.me ? 'welcome' : 'public';
+      if (view === 'admin') { store.del(VIEWAS_KEY); state.person = null; draft = null; showAdmin(false); }
+      else if (view === 'picker') showPicker(false);
       else if (view === 'welcome') showWelcome(false);
       else if (/^log[1-4]$/.test(view)) showStep(Number(view.slice(3)), false);
       else if (view === 'person') { if (hubIsCurrent() && state.person) showPerson(state.person, false); else showWelcome(false); }
@@ -902,6 +928,7 @@
     function forget() {
       store.del(TOKEN_KEY);
       store.del(ACTOR_KEY);
+      store.del(VIEWAS_KEY);
       state.me = null;
       state.actors = [];
       state.email = '';
@@ -913,6 +940,7 @@
       $('h-welcome').textContent = 'Welcome';
       $('recruiting-as').textContent = '';
       $('form-snapshot').hidden = true;
+      $('viewas-bar').hidden = true;
       ['snap-date', 'snap-slots', 'snap-judges'].forEach(function (id) { $(id).value = ''; });
       ['msg-email', 'msg-code', 'msg-welcome', 'msg-snapshot'].forEach(function (id) { say(id, ''); });
       draft = null;
@@ -1022,6 +1050,35 @@
       return null;
     }
 
+    // Admin mode. An admin lands on the Admin home with no student picked. "Recruit as" shows the app exactly as one
+    // student's family sees it; it only changes the screens, never what the server lets the admin do.
+    function isAdmin() { return !!state.me && state.me.role === 'admin'; }
+    function viewingAs() { return isAdmin() && store.get(VIEWAS_KEY) === '1' && !!currentActor() && currentActor().role === 'student'; }
+    function adminHome() { return isAdmin() && !viewingAs(); }
+    function home() { return adminHome() ? 'admin' : 'welcome'; } // the screen "Back" returns to, and where load errors show
+    function adminStudents() { return state.actors.filter(function (a) { return a.role === 'student'; }); }
+
+    function showAdmin(push) {
+      say('msg-admin', '');
+      $('go-roster').hidden = false;
+      $('go-settings').hidden = false;
+      $('go-library').hidden = false;
+      $('form-snapshot').hidden = false;
+      if (!$('snap-date').value) $('snap-date').value = todayCentral();
+      $('snap-date').max = todayCentral();
+      if (lastStats) $('snap-date').min = lastStats.chart.start;
+      $('admin-recruit-as').hidden = !adminStudents().length;
+      show('admin', push);
+    }
+
+    function backToAdmin() {
+      cancelCalls();
+      store.del(VIEWAS_KEY);
+      state.person = null;
+      draft = null;
+      showAdmin(true);
+    }
+
     /** True when the loaded hub belongs to the student being recruited for right now. */
     function hubIsCurrent() {
       var actor = currentActor() || state.actors[0];
@@ -1035,6 +1092,10 @@
     function signedIn(result, push) {
       state.me = result.me;
       state.actors = result.actors || [];
+      if (isAdmin()) {
+        if (viewingAs()) showWelcome(push); else { store.del(VIEWAS_KEY); showAdmin(push); }
+        return;
+      }
       if (state.actors.length <= 1) {
         if (state.actors[0]) store.set(ACTOR_KEY, state.actors[0].id);
         showWelcome(push);
@@ -1049,7 +1110,13 @@
       var list = $('people');
       while (list.firstChild) list.removeChild(list.firstChild);
       var chosen = store.get(ACTOR_KEY);
-      state.actors.forEach(function (p) {
+      // An admin picks a student to see the app as; invites they log then go to that student, never to the admin.
+      var admin = isAdmin();
+      $('h-picker').textContent = admin ? 'Recruit as…' : 'Who\u2019s recruiting today?';
+      $('picker-note').textContent = admin
+        ? 'See the app exactly as this student\u2019s family does. Invites you log are credited to them. Use Back to admin to return.'
+        : 'Invites you log will be credited to the person you pick. You can change this anytime.';
+      (admin ? adminStudents() : state.actors).forEach(function (p) {
         var li = document.createElement('li');
         var b = document.createElement('button');
         b.type = 'button';
@@ -1064,6 +1131,7 @@
         b.addEventListener('click', function () {
           if (p.id !== store.get(ACTOR_KEY)) state.person = null; // never reopen another student's invite
           store.set(ACTOR_KEY, p.id);
+          if (admin) store.set(VIEWAS_KEY, '1');
           showWelcome(true);
         });
         li.appendChild(b);
@@ -1073,19 +1141,14 @@
     }
 
     function showWelcome(push) {
+      if (adminHome()) { showAdmin(push); return; } // every "Back" lands an admin on the Admin home
       var actor = currentActor() || state.actors[0];
-      $('h-welcome').textContent = 'Welcome, ' + state.me.first_name;
+      var as = viewingAs();
+      // Seen as a student, the hub greets them, as it would on their family's screen.
+      $('h-welcome').textContent = 'Welcome, ' + (as ? actor.first_name : state.me.first_name);
       $('recruiting-as').textContent = actor ? 'Recruiting as: ' + fullName(actor) : '';
-      $('change-person').hidden = state.actors.length <= 1;
+      $('change-person').hidden = as || state.actors.length <= 1;
       say('msg-welcome', '');
-      var admin = state.me.role === 'admin';
-      $('form-snapshot').hidden = !admin;
-      $('go-roster').hidden = !admin;
-      $('go-settings').hidden = !admin;
-      $('go-library').hidden = !admin;
-      if (admin && !$('snap-date').value) $('snap-date').value = todayCentral();
-      if (admin) $('snap-date').max = todayCentral();
-      if (admin && lastStats) $('snap-date').min = lastStats.chart.start;
       if (hubIsCurrent()) renderHub(state.hub);
       else $('hub').hidden = true;
       show('welcome', push);
@@ -1165,12 +1228,14 @@
         setupChoices(r);
         var credit = $('log-credit');
         while (credit.firstChild) credit.removeChild(credit.firstChild);
-        state.actors.forEach(function (a) {
+        // Seen as a student, only that student, as on their family's screen; never credited to the admin.
+        var credits = viewingAs() ? [currentActor()] : state.actors;
+        credits.forEach(function (a) {
           var o = text('option', fullName(a) + (a.id === state.me.id ? ' (me)' : ''));
           o.value = a.id;
           credit.appendChild(o);
         });
-        $('log-credit-field').hidden = state.actors.length <= 1;
+        $('log-credit-field').hidden = credits.length <= 1;
         showStep(1, true);
       });
     }
@@ -1576,9 +1641,9 @@
 
     function showGuide(push) {
       if (state.guide) { say('msg-guide', ''); show('guide', push); return; }
-      call('welcome', 'memberContent', [store.get(TOKEN_KEY)], function (r) {
+      call(home(), 'memberContent', [store.get(TOKEN_KEY)], function (r) {
         if (authFailed(r)) return;
-        if (!r.ok || !r.guide) { say('msg-welcome', r.message || 'The guide didn\u2019t load. Please try again.', 'error'); return; }
+        if (!r.ok || !r.guide) { say('msg-' + home(), r.message || 'The guide didn\u2019t load. Please try again.', 'error'); return; }
         state.guide = r.guide;
         state.mine = r.mine || {};
         renderGuide(r.guide);
@@ -1885,9 +1950,9 @@
     }
 
     function showRoster(push) {
-      call('welcome', 'rosterData', [store.get(TOKEN_KEY)], function (r) {
+      call(home(), 'rosterData', [store.get(TOKEN_KEY)], function (r) {
         if (authFailed(r)) return;
-        if (!r.ok) { say('msg-welcome', r.message || 'The roster didn\u2019t load. Please try again.', 'error'); return; }
+        if (!r.ok) { say('msg-' + home(), r.message || 'The roster didn\u2019t load. Please try again.', 'error'); return; }
         state.roster = r;
         syncActors(r);
         renderRoster(r);
@@ -2023,9 +2088,9 @@
     }
 
     function showSettings(push) {
-      call('welcome', 'settingsData', [store.get(TOKEN_KEY)], function (r) {
+      call(home(), 'settingsData', [store.get(TOKEN_KEY)], function (r) {
         if (authFailed(r)) return;
-        if (!r.ok) { say('msg-welcome', r.message || 'Settings didn\u2019t load. Please try again.', 'error'); return; }
+        if (!r.ok) { say('msg-' + home(), r.message || 'Settings didn\u2019t load. Please try again.', 'error'); return; }
         state.settings = r;
         renderSettings();
         say('msg-settings', '');
@@ -2362,9 +2427,9 @@
     }
 
     function showLibrary(push) {
-      call('welcome', 'libraryData', [store.get(TOKEN_KEY)], function (r) {
+      call(home(), 'libraryData', [store.get(TOKEN_KEY)], function (r) {
         if (authFailed(r)) return;
-        if (!r.ok) { say('msg-welcome', r.message || 'The library didn\u2019t load. Please try again.', 'error'); return; }
+        if (!r.ok) { say('msg-' + home(), r.message || 'The library didn\u2019t load. Please try again.', 'error'); return; }
         state.library = r;
         renderLibrary();
         say('msg-library', '');
@@ -2444,6 +2509,7 @@
     // Organizations are claimed for a student: the one being recruited for. A parent recruiting as "Me" uses their
     // first student (their list holds only their own family). An admin recruiting as "Me" picks a student explicitly.
     function orgActor() {
+      if (adminHome()) return null; // the Admin home sees every organization and picks a student when claiming
       var a = currentActor() || state.actors[0];
       if (a && a.role === 'student') return a;
       if (state.me.role !== 'parent') return null;
@@ -2495,7 +2561,7 @@
     }
 
     function showOrgs(push) {
-      loadOrgs('welcome', function () { renderOrgs(); say('msg-orgs', ''); show('orgs', push); });
+      loadOrgs(home(), function () { renderOrgs(); say('msg-orgs', ''); show('orgs', push); });
     }
 
     function showOrgAdd(push) {
@@ -2768,9 +2834,9 @@
     }
 
     function showBoard(push) {
-      call('welcome', 'clubBoard', [store.get(TOKEN_KEY)], function (r) {
+      call(home(), 'clubBoard', [store.get(TOKEN_KEY)], function (r) {
         if (authFailed(r)) return;
-        if (!r.ok) { say('msg-welcome', r.message || 'Club progress didn\u2019t load. Please try again.', 'error'); return; }
+        if (!r.ok) { say('msg-' + home(), r.message || 'Club progress didn\u2019t load. Please try again.', 'error'); return; }
         state.board = r;
         fillChips('board-window', [{ id: 'season', label: 'Season' }, { id: 'week', label: 'Last 7 days' }], 'boardwindow');
         setChip('boardwindow', 'season');
@@ -3224,6 +3290,12 @@
     });
 
     $('change-person').addEventListener('click', function () { showPicker(true); });
+    $('viewas-back').addEventListener('click', backToAdmin);
+    $('admin-recruit-as').addEventListener('click', function () { showPicker(true); });
+    $('admin-board').addEventListener('click', function () { showBoard(true); });
+    $('admin-orgs').addEventListener('click', function () { showOrgs(true); });
+    $('admin-guide').addEventListener('click', function () { showGuide(true); });
+    $('admin-sign-out').addEventListener('click', function () { $('sign-out').click(); });
 
     // Sign out on this device right away, then end the session on the server in the background.
     $('sign-out').addEventListener('click', function () {
@@ -3513,7 +3585,7 @@
       if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { say('msg-snapshot', 'Pick a date.', 'error'); $('snap-date').focus(); return; }
       if (!/^\d+$/.test(slots)) { say('msg-snapshot', 'Slots filled must be a whole number, 0 or more.', 'error'); $('snap-slots').focus(); return; }
       if (judges && !/^\d+$/.test(judges)) { say('msg-snapshot', 'Judges must be a whole number, or left blank.', 'error'); $('snap-judges').focus(); return; }
-      call('welcome', 'saveSnapshot', [store.get(TOKEN_KEY), { date: date, slots: slots, judges: judges }], function (r) {
+      call(home(), 'saveSnapshot', [store.get(TOKEN_KEY), { date: date, slots: slots, judges: judges }], function (r) {
         if (r.signedIn === false) {
           forget();
           show('email', true);
