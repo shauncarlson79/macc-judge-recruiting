@@ -442,17 +442,14 @@ const FAKE_SERVER = `
       var isReg = function (id) { return LOOKUPS.statuses.some(function (st) { return st.id === id && st.stage === 'registered'; }); };
       if (isReg(change.status_id) && !club) return { ok: false, message: 'Only the club can mark someone Registered, once they\u2019ve signed up.' };
       if (change.status_id && isReg(row.status_id) && !club) return { ok: false, message: 'The club confirmed this person registered, so only the club can change where things stand.' };
-      if (change.notes !== undefined) {
-        var n = Invites.validateNotes(change.notes);
-        if (!n.ok) return n;
-        row.notes = n.value;
-      }
+      // Everything is checked before anything changes, as on the server, so a refused save writes nothing.
+      var n = change.notes !== undefined ? Invites.validateNotes(change.notes) : null;
+      if (n && !n.ok) return n;
+      var f = change.follow_up ? Invites.validateFollowUp(change.follow_up, LOOKUPS.methods, TODAY, CONFIG.recruiting_start) : null;
+      if (f && !f.ok) return f;
+      if (n) row.notes = n.value;
       if (change.status_id) row.status_id = change.status_id;
-      if (change.follow_up) {
-        var f = Invites.validateFollowUp(change.follow_up, LOOKUPS.methods, TODAY, CONFIG.recruiting_start);
-        if (!f.ok) return f;
-        contacts.push({ invite_id: inviteId, contact_date: f.value.contact_date, method_id: f.value.method_id, outcome: f.value.outcome });
-      }
+      if (f) contacts.push({ invite_id: inviteId, contact_date: f.value.contact_date, method_id: f.value.method_id, outcome: f.value.outcome });
       return JSON.parse(JSON.stringify(hubFor(actorId)));
     },
     saveSnapshot: function (token, e) {
