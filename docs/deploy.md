@@ -14,7 +14,7 @@ The deploy script (`scripts/deploy.mjs`) has no dependencies and only uploads co
 
 1. **Apps Script API:** on at https://script.google.com/home/usersettings (done Nov 30).
 2. **Staging sheet:** create an empty Google Sheet named **MACC Tracker – STAGING**. It will only ever hold made-up
-   test data.
+   test data, and it keeps that data so every change can be tried there before production.
 3. **Two Apps Script projects:** at https://script.google.com click **New project** twice and name them
    **MACC Judge Hub** and **MACC Judge Hub – STAGING**.
 4. **For each project:**
@@ -101,6 +101,7 @@ https://myaccount.google.com/permissions (signed in as MoorheadJudges@ncfca.org)
 ## Part D: Deploying
 
 - **Production:** merge an approved PR to `main`. Watch it under the repo's **Actions** tab → **Deploy**.
+- **Order for every change:** staging first, try it with the sample data, then production.
 - **Staging (to preview a change first):** **Actions** → **Deploy** → **Run workflow** → pick the branch → **Run
   workflow**. Manual runs always deploy to staging. Then open the staging web app URL.
 

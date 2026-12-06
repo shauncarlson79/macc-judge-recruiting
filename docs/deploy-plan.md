@@ -1,8 +1,9 @@
 # Deployment plan: first deploy, sample-data test, then production
 
 **Status:** proposed, for the Owner to review (Dec 5, 2026). Nothing in it has been done yet.
-**Goal:** get the app live as it is now (Phases 1 and 2), test it on staging with made-up data, wipe that data,
-then set up production, all before Phase 3 starts.
+**Goal:** get the app live as it is now (Phases 1 and 2), test it on staging with made-up data, then set up
+production, all before Phase 3 starts. Staging keeps its made-up data for good, as the place every change is tried
+before production (Owner decision, Dec 6).
 **How it gets used:** after the Owner approves this PR, Claude follows it step by step in Claude's built-in browser.
 It stops at every **Shaun does this** step and waits for the Owner. `docs/deploy.md` is still the full reference;
 this page is the order of work for the first deploy.
@@ -14,7 +15,7 @@ this page is the order of work for the first deploy.
 | Hosting | Google Apps Script web app, "Execute as: Me" (MoorheadJudges@ncfca.org), access "Anyone". Data lives in Google Sheets. No change from `docs/architecture.md`. |
 | How code gets deployed | **By hand from Google Cloud Shell** (`docs/deploy.md` Part E). The `CLASPRC_JSON` GitHub secret stays unset, so the Deploy workflow keeps showing "Deploy skipped." Switching to deploy-on-merge comes later (step 9). |
 | Environments | Two Apps Script projects. Staging: **MACC Judge Hub – STAGING**. Production: **MACC Judge Hub**. |
-| Staging data | The Owner's sample spreadsheet (owned by MoorheadJudges@ncfca.org, edit access for the Owner) **is** the staging tracker. It only ever holds made-up data. |
+| Staging data | The Owner's sample spreadsheet (owned by MoorheadJudges@ncfca.org, edit access for the Owner) **is** the staging tracker. It only ever holds made-up data, and it keeps that data for good so every change can be tried there first (Dec 6). |
 | Production data | **MACC Moorhead Recruiting Tracker**. No sample data ever goes in it. No AI tool reads it, ever. |
 | Sample emails | Aliases on the club inbox: `moorheadjudges+<alias>@ncfca.org`. Every sign-in code lands in the MoorheadJudges inbox. |
 | AI and Sheets | The repo blocks AI tools from Google Sheets (`.claude/settings.json`, `docs/no-ai-policy.md`). The Owner made **one exception: the staging sample sheet**. Claude may write to and read that sheet only. It never opens the production tracker or any other sheet. |
@@ -150,20 +151,25 @@ and type just the 6 digits into the chat. That's about 6 sign-ins in total. Code
 Claude reports pass or fail per row with a screenshot. Bugs become proposed issues (not built) for the Owner to
 approve.
 
-## Step 7: Wipe the staging sample data (Claude does this)
+## Step 7: Keep staging as the test copy (changed Dec 6: no wipe)
 
-The sample data never left staging, so production is already clean. This step resets staging so Phase 3 testing
-starts fresh.
+The Owner decided to keep the made-up data in staging for good, so every change is published and tried there before
+production. The sample data never left staging, so production is already clean.
 
-1. **Back up first:** File → Make a copy → "Staging sample run 2026-12-05" (kept in case a bug needs a second look).
-2. Delete every row **below the header** in these tabs: `Families`, `Roster`, `Sessions`, `Invites`, `Contacts`,
-   `Organizations`, `OrgContacts`, `Snapshots`, `ScriptLibrary`, `UserScripts`, `AuditLog`, `Imports`,
-   `RegisteredJudges`, `Matches`, `Resources`.
-3. Keep the lookup tabs and `Config` as they are. Undo any setting changes made in step 6 so they match the starter
-   values.
-4. Leave a single `+admin` Roster row so staging can still be signed into.
-5. Check: the public page shows zeros, and signing in as a deleted alias gets no code.
-6. Optional: set `MAIL_MODE` back to anything other than `live` until staging is needed again.
+1. Keep every staging tab as it is, sample rows included. `MAIL_MODE` stays `live`: every Roster email is a
+   club-inbox alias, so sign-in codes keep landing in the MoorheadJudges inbox.
+2. Remove any **real** person's details that got into staging during testing (only that row), so the sheet holds
+   made-up data only.
+3. If the sample data gets messy, refill it from step 1 (see Rollback).
+
+### Every change after this
+
+1. The Owner merges the approved PR to `main`.
+2. **Staging:** in Cloud Shell, pull `main` and run the step 5.1 line (staging IDs). Try the change on the staging
+   web app with the sample data.
+3. **Production:** only once staging looks right, run the step 8.2 line (production IDs).
+
+Until step 9, both deploys are by hand; merging alone deploys nothing.
 
 ## Step 8: Production (after the Owner says "go: production")
 
@@ -185,7 +191,7 @@ starts fresh.
 
 Once someone OKs storing the deploy credential in GitHub, follow `docs/deploy.md` Part C to add the `CLASPRC_JSON`
 secret. Every merge to `main` then deploys production automatically, and manual workflow runs deploy staging. Until
-then, every deploy repeats step 5.1 (staging) or step 8.2 (production) by hand.
+then, every deploy repeats step 5.1 (staging) or step 8.2 (production) by hand, staging first (step 7).
 
 ## Rollback
 
@@ -206,4 +212,5 @@ then, every deploy repeats step 5.1 (staging) or step 8.2 (production) by hand.
    personal address, so club-inbox access and admin access stay separate.*
 2. Should Claude read sign-in codes from the MoorheadJudges inbox itself (only searching for the code emails)?
    *Recommendation: no. That inbox may hold real judges' details, so Shaun relays the codes.*
-3. After step 7, should `MAIL_MODE` stay `live` on staging? *Recommendation: turn it off until Phase 3 testing.*
+3. ~~After step 7, should `MAIL_MODE` stay `live` on staging?~~ Settled Dec 6: yes, staging stays a working test
+   copy.
