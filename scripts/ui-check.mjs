@@ -655,6 +655,15 @@ async function signIn(page, email) {
   await page.click('#go-orgs');
   await page.waitForSelector('#view-orgs:not([hidden])');
   check(/Grace Bible Church/.test(await page.textContent('#orgs-list')) && /for Robin S\./.test(await page.textContent('#orgs-list')), 'orgs: list or claim missing');
+  // A recruiter sees My orgs, then Other orgs; another family's claim is under Other orgs.
+  const split = async () => {
+    const t = await page.textContent('#orgs-list');
+    const heads = await page.locator('#orgs-list h3').allTextContents();
+    return { heads, mine: t.split('Other orgs')[0], other: t.split('Other orgs')[1] || '' };
+  };
+  let sp = await split();
+  check(sp.heads[0] === 'My orgs' && sp.heads[1] === 'Other orgs', `orgs: recruiter headings wrong ${JSON.stringify(sp.heads)}`);
+  check(/Grace Bible/.test(sp.other) && !/Grace Bible/.test(sp.mine), 'orgs: another family\u2019s org shown under My orgs');
   await audit(page, 'orgs');
   // Someone else's organization: read-only, no notes.
   await page.click('#orgs-list .prow:has-text("Grace Bible")');
@@ -733,6 +742,8 @@ async function signIn(page, email) {
   await page.waitForSelector('#view-admin:not([hidden])'); // admins land on the Admin home, no student picked
   await page.click('#admin-orgs');
   await page.waitForSelector('#view-orgs:not([hidden])');
+  sp = await split();
+  check(!sp.heads.includes('My orgs') && !sp.heads.includes('Other orgs') && /Grace Bible/.test(sp.mine), 'orgs: the Admin home list was split');
   await page.click('#orgs-list .prow:has-text("Hope Lutheran")');
   await page.waitForSelector('#view-org:not([hidden])');
   check(await page.isHidden('#form-org') && !(await page.isHidden('#org-reassign-wrap')), 'orgs: admin controls wrong on an open org');
@@ -767,6 +778,36 @@ async function signIn(page, email) {
   const sw = await page.evaluate(() => document.documentElement.scrollWidth);
   check(sw <= 390, `orgs: page scrolls sideways (${sw})`);
   check(errors.length === 0, `orgs: errors ${JSON.stringify(errors)}`);
+  await page.close();
+}
+{
+  // Recruit as: an admin seeing the app as a student gets that student's claims under My orgs, and only theirs
+  // (an admin may edit every claimed org, so can_edit alone would put them all there).
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(base);
+  await signIn(page, 'admin@example.com');
+  await page.waitForSelector('#view-admin:not([hidden])');
+  const mineFor = async (who) => {
+    await page.click('#admin-recruit-as');
+    await page.waitForSelector('#view-picker:not([hidden])');
+    await page.click(`.person:has-text("${who}")`);
+    await page.waitForSelector('#view-welcome:not([hidden])');
+    await page.click('#go-orgs');
+    await page.waitForSelector('#view-orgs:not([hidden])');
+    const heads = await page.locator('#orgs-list h3').allTextContents();
+    const mine = (await page.textContent('#orgs-list')).split('Other orgs')[0];
+    await page.click('#orgs-back');
+    await page.click('#viewas-back');
+    await page.waitForSelector('#view-admin:not([hidden])');
+    return { heads, mine };
+  };
+  const robin = await mineFor('Robin');
+  check(robin.heads[0] === 'My orgs' && /Grace Bible/.test(robin.mine), 'orgs: Recruit as Robin did not show Robin\u2019s claim under My orgs');
+  const sam = await mineFor('Sam');
+  check(!/Grace Bible/.test(sam.mine), 'orgs: Recruit as Sam showed another student\u2019s claim under My orgs');
+  check(errors.length === 0, `orgs recruit-as: errors ${JSON.stringify(errors)}`);
   await page.close();
 }
 {
