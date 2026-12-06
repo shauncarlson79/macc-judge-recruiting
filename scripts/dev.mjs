@@ -427,7 +427,7 @@ const FAKE_SERVER = `
       var row = JSON.parse(JSON.stringify(v.value));
       row.id = id; row.credited_to_id = actorId; row.created_at = TODAY + 'T12:00:00Z';
       invites.push(row);
-      contacts.push({ invite_id: id, contact_date: v.value.contact_date });
+      contacts.push({ invite_id: id, contact_date: v.value.contact_date, method_id: v.value.method_id, outcome: '' });
       var out = JSON.parse(JSON.stringify(hubFor(actorId)));
       out.saved = id;
       return out;
@@ -442,11 +442,16 @@ const FAKE_SERVER = `
       var isReg = function (id) { return LOOKUPS.statuses.some(function (st) { return st.id === id && st.stage === 'registered'; }); };
       if (isReg(change.status_id) && !club) return { ok: false, message: 'Only the club can mark someone Registered, once they\u2019ve signed up.' };
       if (change.status_id && isReg(row.status_id) && !club) return { ok: false, message: 'The club confirmed this person registered, so only the club can change where things stand.' };
+      if (change.notes !== undefined) {
+        var n = Invites.validateNotes(change.notes);
+        if (!n.ok) return n;
+        row.notes = n.value;
+      }
       if (change.status_id) row.status_id = change.status_id;
       if (change.follow_up) {
         var f = Invites.validateFollowUp(change.follow_up, LOOKUPS.methods, TODAY, CONFIG.recruiting_start);
         if (!f.ok) return f;
-        contacts.push({ invite_id: inviteId, contact_date: f.value.contact_date });
+        contacts.push({ invite_id: inviteId, contact_date: f.value.contact_date, method_id: f.value.method_id, outcome: f.value.outcome });
       }
       return JSON.parse(JSON.stringify(hubFor(actorId)));
     },

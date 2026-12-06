@@ -5,7 +5,7 @@
  * - hubData: lookups for the wizard, the student's goals, their invites and next step, and the club total.
  * - logInvite: one new invite (one ask) plus its first contact. A person the club already invited gets a warning
  *   (with only the date, never who) unless the recruiter confirms.
- * - updateInvite: change where an invite stands and/or add a follow-up contact (follow-ups never add asks).
+ * - updateInvite: change where an invite stands, edit its Note, and/or add a follow-up contact (follow-ups never add asks).
  *   Registered is the club's to set (an admin now; Phase 3 matching later): members can't pick it, and once an
  *   invite is Registered they can add follow-ups but not change where it stands.
  *
@@ -149,11 +149,16 @@ var InvitesApi = (function () {
         return refuse('Only the club can mark someone Registered, once they\u2019ve signed up.');
       }
     }
+    var notes = null;
+    if (c.notes !== undefined) {
+      notes = Invites.validateNotes(c.notes);
+      if (!notes.ok) return notes;
+    }
     if (c.follow_up) {
       follow = Invites.validateFollowUp(c.follow_up, lk.methods, todayFor(cfg), cfg.recruiting_start);
       if (!follow.ok) return follow;
     }
-    if (!status && !follow) return refuse('Nothing to save.');
+    if (!status && !follow && !notes) return refuse('Nothing to save.');
     var done = Db.withLock(function () {
       // The first row whose trimmed id matches is the one Db.update changes, so check that same row.
       var row = Db.readTable('Invites').filter(function (r) { return String(r.id).trim() === wanted; })[0];
@@ -165,6 +170,7 @@ var InvitesApi = (function () {
       var now = new Date(authNow_()).toISOString();
       var patch = { updated_at: now };
       if (status) patch.status_id = status.id;
+      if (notes) patch.notes = notes.value;
       if (!Db.update('Invites', 'id', wanted, patch)) return refuse('That invite wasn\u2019t found.');
       if (follow) {
         Db.append('Contacts', {
@@ -175,7 +181,8 @@ var InvitesApi = (function () {
       }
       Db.append('AuditLog', {
         at: now, actor_id: g.s.me.id, action: 'invite_update', table: 'Invites', row_id: row.id,
-        summary: [status ? 'Status ' + status.id : '', follow ? 'Follow-up ' + follow.value.method_id : ''].filter(String).join(', ')
+        // Names the change only, never the note's words.
+        summary: [status ? 'Status ' + status.id : '', notes ? 'Note edited' : '', follow ? 'Follow-up ' + follow.value.method_id : ''].filter(String).join(', ')
       });
       return { ok: true };
     });
