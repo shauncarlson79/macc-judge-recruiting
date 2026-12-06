@@ -247,8 +247,7 @@ async function signIn(page, email) {
   check(await page.isHidden('#form-snapshot'), 'parent can see the admin slot count box');
   await page.click('#sign-out');
   await signIn(page, 'admin@example.com');
-  await page.waitForSelector('#view-picker:not([hidden])');
-  await page.click('.person >> nth=0');
+  await page.waitForSelector('#view-admin:not([hidden])');
   await page.waitForSelector('#form-snapshot:not([hidden])');
   await audit(page, 'admin box');
   check(/^\d{4}-\d{2}-\d{2}$/.test(await page.inputValue('#snap-date')), 'admin: date not filled in');
@@ -259,7 +258,7 @@ async function signIn(page, email) {
   await page.fill('#snap-judges', '60');
   await page.click('#form-snapshot button[type=submit]');
   await page.waitForFunction(() => /Saved/.test(document.getElementById('msg-snapshot').textContent));
-  await page.click('#sign-out');
+  await page.click('#admin-sign-out');
   await page.waitForSelector('#view-public:not([hidden])');
   check(await page.textContent('#slots-now') === '150', 'admin: public page did not show the saved count');
   check(await page.textContent('#t-judges') === '60', 'admin: public page did not show the judges count');
@@ -520,9 +519,7 @@ async function signIn(page, email) {
   check(await page.isHidden('#go-roster'), 'roster: a parent sees the Club roster button');
   await page.click('#sign-out');
   await signIn(page, 'admin@example.com');
-  await page.waitForSelector('#view-picker:not([hidden])');
-  await page.click('.person >> nth=0');
-  await page.waitForSelector('#view-welcome:not([hidden])');
+  await page.waitForSelector('#view-admin:not([hidden])'); // admins land on the Admin home, no student picked
   await page.click('#go-roster');
   await page.waitForSelector('#view-roster:not([hidden])');
   const listText = await page.textContent('#roster-list');
@@ -580,12 +577,27 @@ async function signIn(page, email) {
   await page.click('#form-rperson button[type=submit]');
   await page.waitForSelector('#view-roster:not([hidden])');
   await page.click('#roster-back');
-  await page.waitForSelector('#view-welcome:not([hidden])');
-  await page.click('#change-person');
+  await page.waitForSelector('#view-admin:not([hidden])');
+  await page.click('#admin-recruit-as');
   await page.waitForSelector('#view-picker:not([hidden])');
   check(await page.locator('.person:has-text("Sky")').count() === 0, 'roster: an inactive student is still in the picker');
+  check(await page.locator('.person:has-text("Alex")').count() === 0, 'admin: Recruit as offers the admin themself');
   await page.click('.person >> nth=0');
   await page.waitForSelector('#view-welcome:not([hidden])');
+  check(await page.isVisible('#viewas-bar') && /Viewing as Sam E\./.test(await page.textContent('#viewas-bar')), 'admin: no Viewing as bar');
+  check(await page.isHidden('#change-person') && await page.isHidden('#go-roster'), 'admin: student view shows admin controls');
+  await page.click('#go-orgs');
+  await page.waitForSelector('#view-orgs:not([hidden])');
+  await page.click('#orgs-list .prow >> nth=0');
+  await page.waitForSelector('#view-org:not([hidden])');
+  check(await page.isHidden('#org-reassign-wrap') && await page.isVisible('#viewas-bar'), 'admin: student view shows the admin Reassign control');
+  await page.click('#org-back');
+  await page.waitForSelector('#view-orgs:not([hidden])');
+  await page.click('#orgs-back');
+  await page.waitForSelector('#view-welcome:not([hidden])');
+  await page.click('#viewas-back');
+  await page.waitForSelector('#view-admin:not([hidden])');
+  check(await page.isHidden('#viewas-bar'), 'admin: Viewing as bar still shown on the Admin home');
   // A student added on the roster can be picked and recruited as right away.
   await page.click('#go-roster');
   await page.waitForSelector('#view-roster:not([hidden])');
@@ -597,14 +609,13 @@ async function signIn(page, email) {
   await page.click('#form-rperson button[type=submit]');
   await page.waitForSelector('#view-roster:not([hidden])');
   await page.click('#roster-back');
-  await page.waitForSelector('#view-welcome:not([hidden])');
-  await page.click('#change-person');
+  await page.waitForSelector('#view-admin:not([hidden])');
+  await page.click('#admin-recruit-as');
   await page.click('.person:has-text("Lee")');
   await page.waitForSelector('#hub:not([hidden])');
   check(/Lee E\./.test(await page.textContent('#recruiting-as')) && !/can.t log/.test(await page.textContent('#msg-welcome')), 'roster: a new student could not be recruited as');
-  await page.click('#change-person');
-  await page.click('.person >> nth=0');
-  await page.waitForSelector('#view-welcome:not([hidden])');
+  await page.click('#viewas-back');
+  await page.waitForSelector('#view-admin:not([hidden])');
   await page.click('#go-roster');
   await page.waitForSelector('#view-roster:not([hidden])');
   // Deactivating someone moves them to Inactive.
@@ -618,8 +629,8 @@ async function signIn(page, email) {
   await page.waitForTimeout(300);
   check(await page.isHidden('#view-rperson'), 'roster: Back reopened a person form');
   await page.click('#roster-back');
-  await page.waitForSelector('#view-welcome:not([hidden])');
-  await page.click('#sign-out');
+  await page.waitForSelector('#view-admin:not([hidden])');
+  await page.click('#admin-sign-out');
   check((await page.textContent('#roster-list')) === '' && (await page.inputValue('#rp-email')) === '', 'sign-out left the roster in the page');
   check((await page.textContent('#h-rperson')) === 'Add a person' && await page.locator('#rp-role input, #rp-status input').count() === 0,
     'sign-out left the last person\u2019s name or role in the page');
@@ -719,10 +730,8 @@ async function signIn(page, email) {
   check(await page.isHidden('#view-orgs') && await page.isHidden('#view-org'), 'Back after sign-out reopened organizations');
   // An admin can assign an open organization to a student, but can't edit it until it's claimed.
   await signIn(page, 'admin@example.com');
-  await page.waitForSelector('#view-picker:not([hidden])');
-  await page.click('.person >> nth=0');
-  await page.waitForSelector('#view-welcome:not([hidden])');
-  await page.click('#go-orgs');
+  await page.waitForSelector('#view-admin:not([hidden])'); // admins land on the Admin home, no student picked
+  await page.click('#admin-orgs');
   await page.waitForSelector('#view-orgs:not([hidden])');
   await page.click('#orgs-list .prow:has-text("Hope Lutheran")');
   await page.waitForSelector('#view-org:not([hidden])');
@@ -825,9 +834,7 @@ async function signIn(page, email) {
   check(await page.isHidden('#go-settings'), 'settings: a parent sees the Settings button');
   await page.click('#sign-out');
   await signIn(page, 'admin@example.com');
-  await page.waitForSelector('#view-picker:not([hidden])');
-  await page.click('.person >> nth=1'); // recruiting for Sam, so the invite form can be checked in this session
-  await page.waitForSelector('#view-welcome:not([hidden])');
+  await page.waitForSelector('#view-admin:not([hidden])');
   await page.click('#go-settings');
   await page.waitForSelector('#view-settings:not([hidden])');
   check((await page.locator('#set-tour li').count()) === 13, 'settings: not 13 settings');
@@ -896,8 +903,22 @@ async function signIn(page, email) {
   check(/60% by Jan 10/.test(await page.textContent('#set-ms')), 'settings: new milestone not listed');
   // The invite form no longer offers the retired item (same page, so the preview keeps the changes).
   await page.click('#settings-back');
+  await page.waitForSelector('#view-admin:not([hidden])');
+  await page.click('#admin-recruit-as'); // recruiting as Sam, so the invite form can be checked in this session
+  await page.waitForSelector('#view-picker:not([hidden])');
+  check(await page.isVisible('#picker-back'), 'admin: Recruit as has no Back to admin button');
+  await page.click('#picker-back');
+  await page.waitForSelector('#view-admin:not([hidden])');
+  await page.click('#admin-recruit-as');
+  await page.waitForSelector('#view-picker:not([hidden])');
+  await page.click('.person >> nth=0');
   await page.waitForSelector('#view-welcome:not([hidden])');
+  check(/Welcome, Sam/.test(await page.textContent('#h-welcome')), 'admin: student view does not greet the student');
   await page.click('#go-log');
+  await page.waitForSelector('#view-log1:not([hidden])');
+  // Seen as a student, invites are credited to that student only, never to the admin.
+  const credits = await page.locator('#log-credit option').evaluateAll((o) => o.map((x) => x.value));
+  check(JSON.stringify(credits) === '["s1"]' && await page.locator('#log-credit-field').isHidden(), `admin: student view offers other credits ${credits}`);
   await page.fill('#log-first', 'Maria');
   await page.fill('#log-last', 'Lopez');
   await page.click('#form-log1 button[type=submit]');
@@ -907,11 +928,13 @@ async function signIn(page, email) {
   await page.click('#view-log2 [data-log-back="1"]');
   await page.click('#view-log1 [data-log-back="0"]');
   await page.waitForSelector('#view-welcome:not([hidden])');
+  await page.click('#viewas-back');
+  await page.waitForSelector('#view-admin:not([hidden])');
   await page.click('#go-settings');
   await page.waitForSelector('#view-settings:not([hidden])');
   await page.click('#settings-back');
-  await page.waitForSelector('#view-welcome:not([hidden])');
-  await page.click('#sign-out');
+  await page.waitForSelector('#view-admin:not([hidden])');
+  await page.click('#admin-sign-out');
   check((await page.textContent('#set-items')) === '' && (await page.textContent('#set-tour')) === '', 'sign-out left settings in the page');
   for (let i = 0; i < 3; i++) {
     await page.goBack();
@@ -935,9 +958,7 @@ async function signIn(page, email) {
   check(await page.isHidden('#go-library'), 'library: a parent sees the library button');
   await page.click('#sign-out');
   await signIn(page, 'admin@example.com');
-  await page.waitForSelector('#view-picker:not([hidden])');
-  await page.click('.person >> nth=0');
-  await page.waitForSelector('#view-welcome:not([hidden])');
+  await page.waitForSelector('#view-admin:not([hidden])'); // admins land on the Admin home, no student picked
   await page.click('#go-library');
   await page.waitForSelector('#view-library:not([hidden])');
   check(await page.isVisible('#lib-starters'), 'library: starter note not shown');
@@ -999,8 +1020,8 @@ async function signIn(page, email) {
   check((await links()).slice(-2)[0] === 'Club flyer', 'library: move up did not reorder');
   // The Guide shows the new script with its bold word, and nothing unsafe ran.
   await page.click('#library-back');
-  await page.waitForSelector('#view-welcome:not([hidden])');
-  await page.click('#go-guide');
+  await page.waitForSelector('#view-admin:not([hidden])');
+  await page.click('#admin-guide');
   await page.waitForSelector('#view-guide:not([hidden])');
   const guide = await page.textContent('#guide-body');
   check(/Quick text/.test(guide) && /Club flyer/.test(guide), 'library: the Guide does not show the change');
@@ -1016,8 +1037,8 @@ async function signIn(page, email) {
     '<p><a href="https://ncfca.org/judge" target="_blank" rel="noopener noreferrer"><b>Sign</b> <i>up</i></a> today</p><p>Form text</p><p>After form</p><p>Loose item</p>',
     `library: pasted markup was not tidied ${pasted}`);
   await page.click('#guide-back');
-  await page.waitForSelector('#view-welcome:not([hidden])');
-  await page.click('#sign-out');
+  await page.waitForSelector('#view-admin:not([hidden])');
+  await page.click('#admin-sign-out');
   check((await page.textContent('#lib-scripts')) === '' && (await page.textContent('#lib-links')) === '', 'sign-out left the library in the page');
   for (let i = 0; i < 3; i++) {
     await page.goBack();
@@ -1090,7 +1111,8 @@ async function signIn(page, email) {
   // The club changes the original: my version is kept and flagged.
   await page.click('#guide-back');
   await page.click('#sign-out');
-  await signInAs('admin@example.com', 0);
+  await signIn(page, 'admin@example.com');
+  await page.waitForSelector('#view-admin:not([hidden])');
   await page.click('#go-library');
   await page.waitForSelector('#view-library:not([hidden])');
   await page.click('#lib-scripts li:nth-child(1) .prow');
@@ -1101,7 +1123,7 @@ async function signIn(page, email) {
   await page.click('#form-ledit button[type=submit]');
   await page.waitForSelector('#view-library:not([hidden])');
   await page.click('#library-back');
-  await page.click('#sign-out');
+  await page.click('#admin-sign-out');
   await signInAs('parent@example.com', 0);
   await page.click('#go-guide');
   await page.waitForSelector('#view-guide:not([hidden])');
@@ -1399,8 +1421,7 @@ for (const theme of ['light', 'dark']) {
   await page.fill('#code', '123456');
   await page.click('#form-code button[type=submit]');
   await tick();
-  if (await page.isVisible('#view-picker')) { await page.click('.person >> nth=0'); await tick(); }
-  await page.click('#go-board');
+  await page.click('#admin-board');
   await tick();
   await page.click('#go-big');
   await tick();
@@ -1438,7 +1459,7 @@ for (const theme of ['light', 'dark']) {
   check(await page.isHidden('#view-big'), 'big admin: a refresh after leaving reopened the big screen');
   await page.click('#board-back');
   await tick();
-  await page.click('#sign-out');
+  await page.click('#admin-sign-out');
   await tick();
   check((await page.textContent('#big-lb')) === '' && (await page.textContent('#big-club-students')) === '', 'sign-out left the big screen in the page');
   check(errors.length === 0, `big admin: errors ${JSON.stringify(errors)}`);
@@ -1449,10 +1470,8 @@ for (const theme of ['light', 'dark']) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   await page.goto(base);
   await signIn(page, 'admin@example.com');
-  await page.waitForSelector('#view-picker:not([hidden])');
-  await page.click('.person >> nth=0');
-  await page.waitForSelector('#view-welcome:not([hidden])');
-  await page.click('#go-board');
+  await page.waitForSelector('#view-admin:not([hidden])'); // admins land on the Admin home, no student picked
+  await page.click('#admin-board');
   await page.waitForSelector('#view-board:not([hidden])');
   await page.click('#go-big');
   await page.waitForSelector('#view-big:not([hidden])');
@@ -1467,7 +1486,7 @@ for (const theme of ['light', 'dark']) {
   await page.mouse.move(600, 400);
   await page.click('#big-close');
   await page.click('#board-back');
-  await page.click('#sign-out');
+  await page.click('#admin-sign-out');
   check(await page.evaluate(() => document.getElementById('big-meter-fill').style.width === '0px' || document.getElementById('big-meter-fill').style.width === '0'), 'sign-out left the progress bar filled');
   await page.close();
 }
