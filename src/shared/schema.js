@@ -18,7 +18,7 @@ var Schema = (function () {
     OrgCategories: ['id', 'label', 'sort', 'active'],
     Resources: ['id', 'title', 'url', 'category', 'audience', 'sort', 'active'],
     Families: ['id', 'name', 'active'],
-    Roster: ['id', 'email', 'first_name', 'last_initial', 'role', 'family_id', 'is_student', 'active'],
+    Roster: ['id', 'email', 'first_name', 'last_initial', 'role', 'family_id', 'is_student', 'active', 'last_name', 'phone'],
     Sessions: ['token_hash', 'roster_id', 'created_at', 'expires_at', 'last_seen_at'],
     Invites: ['id', 'first_name', 'last_name', 'email', 'phone', 'judge_type_id', 'relationship_id', 'status_id',
       'credited_to_id', 'entered_by_id', 'finals_candidate', 'notes', 'created_at', 'updated_at'],

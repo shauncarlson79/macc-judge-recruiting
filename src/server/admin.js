@@ -3,7 +3,7 @@
  * Every call checks the session and the admin role here on the server. People are never deleted; making someone
  * inactive signs them out on their next action, because every call checks the roster (Auth.session).
  *
- * - rosterData: families and people (with emails) for the roster screen. Admins only.
+ * - rosterData: families and people (with emails, full last names, and phones) for the roster screen. Admins only.
  * - rosterSave: add or change one person, optionally creating their family. Written under the lock, with an
  *   AuditLog row that names only the fields changed, never emails or names.
  *
@@ -29,7 +29,8 @@ var AdminApi = (function () {
       .map(function (f) { return { id: String(f.id).trim(), name: String(f.name) }; }).sort(byName);
     var people = Db.readTable('Roster').filter(function (r) { return r.id; }).map(function (r) {
       return {
-        id: String(r.id).trim(), first_name: r.first_name, last_initial: r.last_initial, email: r.email, role: r.role,
+        id: String(r.id).trim(), first_name: r.first_name, last_name: String(r.last_name || ''), last_initial: r.last_initial,
+        phone: String(r.phone || ''), email: r.email, role: r.role,
         family_id: String(r.family_id || '').trim(), is_student: String(r.is_student).trim().toUpperCase() === 'TRUE', active: Access.isActive(r)
       };
     }).sort(function (a, b) {

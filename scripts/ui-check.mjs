@@ -531,7 +531,8 @@ async function signIn(page, email) {
   await page.waitForSelector('#view-rperson:not([hidden])');
   check(await page.isHidden('#rp-status'), 'roster: status shown when adding');
   await page.fill('#rp-first', 'Jordan');
-  await page.fill('#rp-initial', 'k');
+  await page.fill('#rp-last', 'kim');
+  await page.fill('#rp-phone', '218-555-0142');
   await page.fill('#rp-email', 'jordan@example.com');
   await page.selectOption('#rp-family', '__new');
   check(!(await page.isHidden('#rp-new')), 'roster: new family name field not shown');
@@ -542,18 +543,18 @@ async function signIn(page, email) {
   await page.click('#form-rperson button[type=submit]');
   await page.waitForSelector('#view-roster:not([hidden])');
   check(/Saved\. Jordan/.test(await page.textContent('#msg-roster')), 'roster: no saved message');
-  check(/Kim/.test(await page.textContent('#roster-list')) && /Jordan K\./.test(await page.textContent('#roster-list')), 'roster: new person or family missing');
+  check(/Kim/.test(await page.textContent('#roster-list')) && /Jordan kim/.test(await page.textContent('#roster-list')), 'roster: new person or family missing');
   // A duplicate email is refused.
   await page.click('#roster-add');
   await page.fill('#rp-first', 'Dup');
-  await page.fill('#rp-initial', 'D');
+  await page.fill('#rp-last', 'Doe');
   await page.fill('#rp-email', 'parent@example.com');
   await page.selectOption('#rp-family', 'fam-1');
   await page.click('#form-rperson button[type=submit]');
   await page.waitForFunction(() => /already uses/.test(document.getElementById('msg-rperson').textContent));
   await page.click('#rperson-back');
   // An admin can't make themselves inactive.
-  await page.click('#roster-list .prow:has-text("Alex A.")');
+  await page.click('#roster-list .prow:has-text("Alex Admin")');
   await page.waitForSelector('#view-rperson:not([hidden])');
   await page.click('#rp-status label.chip:has-text("Inactive")');
   await page.click('#form-rperson button[type=submit]');
@@ -564,15 +565,17 @@ async function signIn(page, email) {
   await page.waitForSelector('#view-rperson:not([hidden])');
   check(await page.inputValue('#rp-family') === 'fam-3', 'roster: a retired family was blanked');
   check(/Current family \(inactive\)/.test(await page.textContent('#rp-family')), 'roster: retired family not labeled');
+  check(await page.inputValue('#rp-last') === '', 'roster: a missing last name was filled in');
+  await page.fill('#rp-last', 'Quist'); // people saved before full last names need one on their next edit
   await page.fill('#rp-email', 'quinn2@example.com');
   await page.click('#form-rperson button[type=submit]');
   await page.waitForSelector('#view-roster:not([hidden])');
   check(/Saved\. Quinn/.test(await page.textContent('#msg-roster')), 'roster: saving a person in a retired family failed');
-  await page.click('#roster-list .prow:has-text("Quinn Q.")');
+  await page.click('#roster-list .prow:has-text("Quinn Quist")');
   await page.click('#rperson-back');
   check((await page.textContent('#msg-roster')) === '', 'roster: a cancelled edit left the Saved message');
   // Making a student inactive takes them off "who's recruiting" right away.
-  await page.click('#roster-list .prow:has-text("Sky E.")');
+  await page.click('#roster-list .prow:has-text("Sky Evans")');
   await page.click('#rp-status label.chip:has-text("Inactive")');
   await page.click('#form-rperson button[type=submit]');
   await page.waitForSelector('#view-roster:not([hidden])');
@@ -603,7 +606,7 @@ async function signIn(page, email) {
   await page.waitForSelector('#view-roster:not([hidden])');
   await page.click('#roster-add');
   await page.fill('#rp-first', 'Lee');
-  await page.fill('#rp-initial', 'E');
+  await page.fill('#rp-last', 'Evans');
   await page.click('#rp-role label.chip:has-text("Student")');
   await page.selectOption('#rp-family', 'fam-1');
   await page.click('#form-rperson button[type=submit]');
@@ -619,7 +622,7 @@ async function signIn(page, email) {
   await page.click('#go-roster');
   await page.waitForSelector('#view-roster:not([hidden])');
   // Deactivating someone moves them to Inactive.
-  await page.click('#roster-list .prow:has-text("Pat E.")');
+  await page.click('#roster-list .prow:has-text("Pat Evans")');
   await page.click('#rp-status label.chip:has-text("Inactive")');
   await page.click('#form-rperson button[type=submit]');
   await page.waitForSelector('#view-roster:not([hidden])');
