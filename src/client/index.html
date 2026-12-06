@@ -361,6 +361,7 @@
         <h2 id="h-picker" tabindex="-1">Who's recruiting today?</h2>
         <p class="note" id="picker-note">Invites you log will be credited to the person you pick. You can change this anytime.</p>
         <ul class="people" id="people"></ul>
+        <button type="button" class="btn btn-secondary" id="picker-back" hidden>Back to admin</button>
       </section>
 
       <!-- Admin home: everything an admin runs, without picking a student first -->
@@ -818,7 +819,7 @@
       if (VIEWS.indexOf(name) < 0) name = 'public';
       VIEWS.forEach(function (v) { $('view-' + v).hidden = v !== name; });
       var asWho = viewingAs() ? currentActor() : null;
-      $('viewas-bar').hidden = !asWho || ['public', 'email', 'code', 'picker', 'admin'].indexOf(name) >= 0;
+      $('viewas-bar').hidden = !asWho || ['public', 'email', 'code', 'picker', 'admin', 'big'].indexOf(name) >= 0; // the big screen is full-screen
       $('viewas-name').textContent = asWho ? fullName(asWho) : '';
       var heading = $('view-' + name).querySelector('h2');
       if (heading) heading.focus();
@@ -1076,6 +1077,7 @@
       cancelCalls();
       store.del(VIEWAS_KEY);
       state.person = null;
+      state.big = null; // the big screen opens in the admin's own mode again
       draft = null;
       showAdmin(true);
     }
@@ -1116,9 +1118,11 @@
       var chosen = store.get(ACTOR_KEY);
       // An admin picks a student to see the app as; invites they log then go to that student, never to the admin.
       var admin = isAdmin();
+      if (admin && !adminStudents().length) { showAdmin(push); return; } // no student to see the app as
+      $('picker-back').hidden = !admin;
       $('h-picker').textContent = admin ? 'Recruit as…' : 'Who\u2019s recruiting today?';
       $('picker-note').textContent = admin
-        ? 'See the app exactly as this student\u2019s family does. Invites you log are credited to them. Use Back to admin to return.'
+        ? 'See the app exactly as this student\u2019s family does. Invites you log are credited to them. Back to admin returns you here.'
         : 'Invites you log will be credited to the person you pick. You can change this anytime.';
       (admin ? adminStudents() : state.actors).forEach(function (p) {
         var li = document.createElement('li');
@@ -1135,7 +1139,7 @@
         b.addEventListener('click', function () {
           if (p.id !== store.get(ACTOR_KEY)) state.person = null; // never reopen another student's invite
           store.set(ACTOR_KEY, p.id);
-          if (admin) store.set(VIEWAS_KEY, '1');
+          if (admin) { store.set(VIEWAS_KEY, '1'); state.big = null; }
           showWelcome(true);
         });
         li.appendChild(b);
@@ -1427,7 +1431,7 @@
         ['Last contact', p.last_contact ? fmtDate(p.last_contact) : '—'], ['Contacts so far', num(p.contacts)], ['Note', p.notes || '—']]
         .forEach(function (row) { dl.appendChild(text('dt', row[0])); dl.appendChild(text('dd', row[1])); });
       // Registered is the club's to set: members don't see it as a choice, and can't change an invite the club confirmed.
-      var confirmer = !!state.hub.can_confirm;
+      var confirmer = !!state.hub.can_confirm && !viewingAs(); // seen as a student, as their family sees it
       var locked = p.stage === 'registered' && !confirmer;
       fillChips('person-status', confirmer ? lk.statuses : lk.statuses.filter(function (st) { return st.stage !== 'registered'; }), 'pstatus');
       $('person-status').hidden = locked;
@@ -2534,7 +2538,7 @@
       var d = state.orgs, box = $('orgs-list');
       while (box.firstChild) box.removeChild(box.firstChild);
       // Adding claims for a student; without one (a parent whose student isn't on the roster yet), explain instead.
-      var canAdd = Boolean(orgActor()) || (state.me.role === 'admin' && studentsForAdmin().length > 0);
+      var canAdd = Boolean(orgActor()) || (adminHome() && studentsForAdmin().length > 0);
       $('orgs-add').hidden = !canAdd;
       $('orgs-add-note').hidden = canAdd;
       var q = $('orgs-search').value.trim().toLowerCase();
@@ -2581,7 +2585,7 @@
       ['oa-name', 'oa-contact', 'oa-notes'].forEach(function (id) { $(id).value = ''; });
       $('oa-name').value = $('orgs-search').value.trim();
       fillChips('oa-cat', d.categories, 'oacat');
-      var pick = !orgActor() && state.me.role === 'admin';
+      var pick = !orgActor() && adminHome();
       var sel = $('oa-student');
       while (sel.firstChild) sel.removeChild(sel.firstChild);
       if (pick) {
@@ -2637,7 +2641,7 @@
         $('org-notes').value = o.notes || '';
       }
       // Admins can assign any organization, open or claimed, to a student (the server allows only students).
-      var admin = state.me.role === 'admin';
+      var admin = adminHome(); // seen as a student, the screen matches their family's
       $('org-reassign-wrap').hidden = !admin;
       if (admin) {
         var sel = $('org-reassign');
@@ -2877,7 +2881,7 @@
       try { if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(function () {}); } catch (e) { /* not supported */ }
     }
 
-    function bigAdmin() { return Boolean(state.me && state.me.role === 'admin'); }
+    function bigAdmin() { return adminHome(); } // seen as a student, the big screen is the members' one
 
     function bigRank() { return state.big.board.slots_ready && chipValue('bigrank') !== 'asks' ? 'slots' : 'asks'; }
 
@@ -3303,6 +3307,7 @@
 
     $('change-person').addEventListener('click', function () { showPicker(true); });
     $('viewas-back').addEventListener('click', backToAdmin);
+    $('picker-back').addEventListener('click', backToAdmin);
     $('admin-recruit-as').addEventListener('click', function () { showPicker(true); });
     $('admin-board').addEventListener('click', function () { showBoard(true); });
     $('admin-orgs').addEventListener('click', function () { showOrgs(true); });

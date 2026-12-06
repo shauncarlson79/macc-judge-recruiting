@@ -586,6 +586,15 @@ async function signIn(page, email) {
   await page.waitForSelector('#view-welcome:not([hidden])');
   check(await page.isVisible('#viewas-bar') && /Viewing as Sam E\./.test(await page.textContent('#viewas-bar')), 'admin: no Viewing as bar');
   check(await page.isHidden('#change-person') && await page.isHidden('#go-roster'), 'admin: student view shows admin controls');
+  await page.click('#go-orgs');
+  await page.waitForSelector('#view-orgs:not([hidden])');
+  await page.click('#orgs-list .prow >> nth=0');
+  await page.waitForSelector('#view-org:not([hidden])');
+  check(await page.isHidden('#org-reassign-wrap') && await page.isVisible('#viewas-bar'), 'admin: student view shows the admin Reassign control');
+  await page.click('#org-back');
+  await page.waitForSelector('#view-orgs:not([hidden])');
+  await page.click('#orgs-back');
+  await page.waitForSelector('#view-welcome:not([hidden])');
   await page.click('#viewas-back');
   await page.waitForSelector('#view-admin:not([hidden])');
   check(await page.isHidden('#viewas-bar'), 'admin: Viewing as bar still shown on the Admin home');
@@ -897,9 +906,19 @@ async function signIn(page, email) {
   await page.waitForSelector('#view-admin:not([hidden])');
   await page.click('#admin-recruit-as'); // recruiting as Sam, so the invite form can be checked in this session
   await page.waitForSelector('#view-picker:not([hidden])');
+  check(await page.isVisible('#picker-back'), 'admin: Recruit as has no Back to admin button');
+  await page.click('#picker-back');
+  await page.waitForSelector('#view-admin:not([hidden])');
+  await page.click('#admin-recruit-as');
+  await page.waitForSelector('#view-picker:not([hidden])');
   await page.click('.person >> nth=0');
   await page.waitForSelector('#view-welcome:not([hidden])');
+  check(/Welcome, Sam/.test(await page.textContent('#h-welcome')), 'admin: student view does not greet the student');
   await page.click('#go-log');
+  await page.waitForSelector('#view-log1:not([hidden])');
+  // Seen as a student, invites are credited to that student only, never to the admin.
+  const credits = await page.locator('#log-credit option').evaluateAll((o) => o.map((x) => x.value));
+  check(JSON.stringify(credits) === '["s1"]' && await page.locator('#log-credit-field').isHidden(), `admin: student view offers other credits ${credits}`);
   await page.fill('#log-first', 'Maria');
   await page.fill('#log-last', 'Lopez');
   await page.click('#form-log1 button[type=submit]');
