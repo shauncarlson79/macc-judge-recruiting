@@ -75,6 +75,8 @@
     .tiles-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .tiles-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .tiles-h { font-size: 15px; margin: 4px 0 -2px; }
+    .family-card { border: 2px solid var(--line); border-radius: 14px; padding: 12px; }
+    .family-card h4 { margin: 0 0 8px; font-size: 17px; }
     .legend { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 14px; color: var(--muted); margin: 0; padding: 0; list-style: none; }
     .key { display: inline-block; width: 16px; height: 10px; margin-right: 6px; vertical-align: middle; border-radius: 2px; }
     .key-area { background: var(--chart-actual); }
@@ -417,6 +419,10 @@
             <div class="tile"><b id="h-reg">0</b><span id="h-reg-l">registered judges</span><small class="pct" id="h-reg-p"></small></div>
           </div>
           <p class="note">Said yes is what you report; registered is confirmed by the club. Each tile shows the share of its goal.</p>
+          <section class="stack" id="family-wrap" aria-labelledby="h-family-tiles" hidden>
+            <h3 class="tiles-h" id="h-family-tiles">Your students</h3>
+            <div class="stack" id="family-cards"></div>
+          </section>
           <h3 class="tiles-h" id="h-club-tiles">Club</h3>
           <div class="tiles tiles-2" aria-labelledby="h-club-tiles">
             <div class="tile"><b id="h-casks">0</b><span id="h-casks-l">club asks</span><small class="pct" id="h-casks-p"></small></div>
@@ -963,6 +969,8 @@
       state.hub = null;
       state.person = null;
       $('hub').hidden = true;
+      $('family-wrap').hidden = true; // a family's student stats never stay on screen after sign-out
+      clearEl('family-cards');
       $('next-link').hidden = true;
       delete $('next-link').dataset.actor;
       state.guide = null;
@@ -1390,6 +1398,32 @@
       $(id + '-p').title = goal ? 'Goal: ' + num(goal) : '';
     }
 
+    // A parent recruiting as "Me": one card per student in their family, with the same three tiles as "You".
+    function renderFamily(r) {
+      var box = $('family-cards'), list = r.family || [], g = (r.hub && r.hub.goals) || {};
+      while (box.firstChild) box.removeChild(box.firstChild);
+      $('family-wrap').hidden = !list.length;
+      list.forEach(function (st) {
+        var card = document.createElement('div');
+        card.className = 'family-card';
+        card.appendChild(text('h4', fullName(st)));
+        var row = document.createElement('div');
+        row.className = 'tiles tiles-3';
+        [[st.asks, 'asks', g.asksPerStudent], [st.said_yes, 'said yes', g.judgesPerStudent], [st.registered, 'registered', g.judgesPerStudent]].forEach(function (t) {
+          var el = document.createElement('div');
+          el.className = 'tile';
+          el.appendChild(text('b', num(t[0] || 0)));
+          el.appendChild(text('span', t[1]));
+          var pct = text('small', t[2] ? Math.floor((t[0] || 0) * 100 / t[2]) + '% of ' + num(t[2]) : '');
+          pct.className = 'pct';
+          el.appendChild(pct);
+          row.appendChild(el);
+        });
+        card.appendChild(row);
+        box.appendChild(card);
+      });
+    }
+
     function renderHub(r) {
       var h = r.hub, g = h.goals || {};
       var n = h.next.count === 1 ? '1 person' : num(h.next.count) + ' people';
@@ -1407,6 +1441,7 @@
       tile('h-reg', h.counts.registered, 'registered', g.judgesPerStudent);
       tile('h-casks', c.asks, 'club asks', c.ask_goal);
       tile('h-cjudges', c.judges, 'judges registered', c.judge_goal);
+      renderFamily(r);
       var by = function (stages) { return h.people.filter(function (p) { return stages.indexOf(p.stage) >= 0; }); };
       fillList('list-yes', by(['said_yes', 'registered']), 'No one yet. You’ve got this!');
       fillList('list-wait', by(['asked', 'interested']), h.people.length ? 'Everyone you asked has answered.' : 'No one waiting yet.');

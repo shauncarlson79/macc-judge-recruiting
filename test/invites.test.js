@@ -304,3 +304,16 @@ test('hubData: club totals for the hub tiles', () => {
   assert.ok(c.ask_goal > 0 && c.judge_goal > 0);
   assert.equal(c.judges, null, 'no NCFCA judges count entered yet');
 });
+
+test('hubData: a parent recruiting as themselves sees only their own family’s students', () => {
+  const env = setupEnv();
+  const parent = env.signIn('parent@example.com');
+  env.context.logInvite(parent, 'r-s1', ENTRY);
+  env.context.logInvite(env.signIn('robin@example.com'), 'r-s3', { ...ENTRY, email: 'other@example.com', first_name: 'Other' });
+  env.context.Db.forgetAll();
+  const fam = plain(env.context.hubData(parent, 'r-pa')).family;
+  assert.deepEqual(fam, [{ id: 'r-s1', first_name: 'Sam', last_initial: 'E', asks: 1, said_yes: 0, registered: 0 }]);
+  // Recruiting as a student, or signed in as a student, there is no family section.
+  assert.equal(plain(env.context.hubData(parent, 'r-s1')).family, undefined);
+  assert.equal(plain(env.context.hubData(env.signIn('robin@example.com'), 'r-s3')).family, undefined);
+});
