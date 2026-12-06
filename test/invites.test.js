@@ -276,3 +276,17 @@ test('updateInvite: only an admin may set Registered; members can follow up but 
   assert.equal(env.context.updateInvite(admin, 'r-s1', id, { status_id: 'st-said-yes' }).ok, true);
   assert.equal(env.lock.held, false);
 });
+
+// Gemini review on PR #39: hand-edited cells with stray spaces or capitals must not open the Registered lock.
+test('updateInvite: the Registered checks ignore stray spaces and capitals in sheet cells', () => {
+  const env = setupEnv();
+  const parent = env.signIn('parent@example.com');
+  const id = env.context.logInvite(parent, 'r-s1', ENTRY).saved;
+  env.context.Db.update('Statuses', 'id', 'st-registered', { stage: ' Registered ' });
+  assert.match(env.context.updateInvite(parent, 'r-s1', id, { status_id: 'st-registered' }).message, /Only the club/);
+  const h = plain(env.context.hubData(parent, 'r-s1'));
+  assert.equal(h.lookups.statuses.find((s) => s.id === 'st-registered').stage, 'registered');
+  env.context.Db.update('Invites', 'id', id, { status_id: ' st-registered ' });
+  assert.match(env.context.updateInvite(parent, 'r-s1', id, { status_id: 'st-declined' }).message, /club confirmed/);
+  assert.equal(env.lock.held, false);
+});

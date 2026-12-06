@@ -18,9 +18,12 @@ var InvitesApi = (function () {
   function refuse(message) { return { ok: false, message: message }; }
 
   function isAdmin(me) { return !!me && me.role === 'admin'; }
+  // Hand-edited cells can carry stray spaces or capitals, so match loosely: the Registered checks must fail closed.
+  function cleanStage(stage) { return String(stage || '').trim().toLowerCase(); }
   function stageOf(statuses, id) {
-    var row = statuses.filter(function (r) { return r.id === id; })[0];
-    return row ? String(row.stage || '').trim() : '';
+    var key = String(id || '').trim();
+    var row = statuses.filter(function (r) { return String(r.id || '').trim() === key; })[0];
+    return row ? cleanStage(row.stage) : '';
   }
 
   function active(rows) {
@@ -28,7 +31,7 @@ var InvitesApi = (function () {
       .sort(function (a, b) { return Number(a.sort) - Number(b.sort); })
       .map(function (r) {
         var o = { id: r.id, label: r.label };
-        if (r.stage) o.stage = r.stage;
+        if (r.stage) o.stage = cleanStage(r.stage); // so the screen hides the Registered chip the same way
         if (r.counts_toward_goal !== undefined) o.counts_toward_goal = String(r.counts_toward_goal).trim().toUpperCase() !== 'FALSE';
         return o;
       });
@@ -142,7 +145,7 @@ var InvitesApi = (function () {
     if (c.status_id !== undefined) {
       status = lk.statuses.filter(function (r) { return r.id === c.status_id && Access.isActive(r); })[0];
       if (!status) return refuse('Pick where things stand.');
-      if (String(status.stage || '').trim() === 'registered' && !isAdmin(g.s.me)) {
+      if (cleanStage(status.stage) === 'registered' && !isAdmin(g.s.me)) {
         return refuse('Only the club can mark someone Registered, once they\u2019ve signed up.');
       }
     }
@@ -156,7 +159,7 @@ var InvitesApi = (function () {
       var row = Db.readTable('Invites').filter(function (r) { return String(r.id).trim() === wanted; })[0];
       // Only an invite credited to this student; anything else looks the same as a missing one.
       if (!row || row.credited_to_id !== actorId) return refuse('That invite wasn\u2019t found.');
-      if (status && status.id !== row.status_id && stageOf(lk.statuses, row.status_id) === 'registered' && !isAdmin(g.s.me)) {
+      if (status && status.id !== String(row.status_id || '').trim() && stageOf(lk.statuses, row.status_id) === 'registered' && !isAdmin(g.s.me)) {
         return refuse('The club confirmed this person registered, so only the club can change where things stand.');
       }
       var now = new Date(authNow_()).toISOString();
