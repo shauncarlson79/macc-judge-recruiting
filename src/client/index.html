@@ -74,6 +74,8 @@
     .tile .pct { display: block; font-size: 13px; font-weight: 700; margin-top: 4px; }
     .tiles-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .tiles-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .tile span, .tile .pct { overflow-wrap: anywhere; }
+    @media (max-width: 400px) { .tiles-3 { gap: 6px; } .tiles-3 .tile { padding: 10px 8px; } .tiles-3 .tile b { font-size: 22px; } }
     .tiles-h { font-size: 15px; margin: 4px 0 -2px; }
     .family-card { border: 2px solid var(--line); border-radius: 14px; padding: 12px; }
     .family-card h4 { margin: 0 0 8px; font-size: 17px; }
