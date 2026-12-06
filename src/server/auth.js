@@ -16,7 +16,7 @@ var Auth = (function () {
   var CODE_TRIES = 5;
   var PER_EMAIL = { limit: 3, windowMs: 15 * 60 * 1000 };
   var GLOBAL = { limit: 100, windowMs: 60 * 60 * 1000 };
-  var SESSION_CACHE_SECONDS = 300;
+  var SESSION_CACHE_SECONDS = 1800; // ended sign-ins clear their entry (signOut, revokeSessions); the roster is still read every call
   var SENT = 'If that email is on the club roster, a sign-in code is on its way. It expires in 10 minutes.';
   var BAD_CODE = 'That code is wrong or has expired. Check your newest email, or ask for a new code.';
 
