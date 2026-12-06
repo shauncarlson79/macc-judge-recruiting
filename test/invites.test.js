@@ -255,3 +255,38 @@ test('updateInvite: a follow-up on a row whose id has stray spaces shows in the 
   assert.equal(r.hub.people[0].contacts, 1);
   assert.equal(r.hub.people[0].last_contact, '2026-11-30');
 });
+
+// Registered is the club's to set (Owner decision, Dec 6): members can't pick it or change it once confirmed.
+test('updateInvite: only an admin may set Registered; members can follow up but not change a confirmed invite', () => {
+  const env = setupEnv();
+  const parent = env.signIn('parent@example.com');
+  const admin = env.signIn('admin@example.com');
+  const id = env.context.logInvite(parent, 'r-s1', ENTRY).saved;
+  assert.equal(plain(env.context.hubData(parent, 'r-s1')).can_confirm, false);
+  assert.equal(plain(env.context.hubData(admin, 'r-s1')).can_confirm, true);
+  assert.match(env.context.updateInvite(parent, 'r-s1', id, { status_id: 'st-registered' }).message, /Only the club/);
+  assert.equal(env.context.Db.readTable('Invites')[0].status_id, 'st-asked');
+  const r = plain(env.context.updateInvite(admin, 'r-s1', id, { status_id: 'st-registered' }));
+  assert.equal(r.ok, true);
+  assert.equal(r.hub.counts.registered, 1);
+  assert.match(env.context.updateInvite(parent, 'r-s1', id, { status_id: 'st-declined' }).message, /club confirmed/);
+  const f = plain(env.context.updateInvite(parent, 'r-s1', id, { follow_up: { method_id: 'cm-text', contact_date: '2026-11-30', outcome: 'Thanks!' } }));
+  assert.equal(f.ok, true);
+  assert.equal(env.context.Db.readTable('Invites')[0].status_id, 'st-registered');
+  assert.equal(env.context.updateInvite(admin, 'r-s1', id, { status_id: 'st-said-yes' }).ok, true);
+  assert.equal(env.lock.held, false);
+});
+
+// Gemini review on PR #39: hand-edited cells with stray spaces or capitals must not open the Registered lock.
+test('updateInvite: the Registered checks ignore stray spaces and capitals in sheet cells', () => {
+  const env = setupEnv();
+  const parent = env.signIn('parent@example.com');
+  const id = env.context.logInvite(parent, 'r-s1', ENTRY).saved;
+  env.context.Db.update('Statuses', 'id', 'st-registered', { stage: ' Registered ' });
+  assert.match(env.context.updateInvite(parent, 'r-s1', id, { status_id: 'st-registered' }).message, /Only the club/);
+  const h = plain(env.context.hubData(parent, 'r-s1'));
+  assert.equal(h.lookups.statuses.find((s) => s.id === 'st-registered').stage, 'registered');
+  env.context.Db.update('Invites', 'id', id, { status_id: ' st-registered ' });
+  assert.match(env.context.updateInvite(parent, 'r-s1', id, { status_id: 'st-declined' }).message, /club confirmed/);
+  assert.equal(env.lock.held, false);
+});
