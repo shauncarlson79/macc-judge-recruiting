@@ -177,3 +177,44 @@ test('Db.update: spaces around a key are ignored on both sides; an all-space key
   assert.equal(Db.update('Families', 'id', '   ', { name: 'X' }), false);
   assert.deepEqual(Db.readTable('Families').map((r) => r.name), ['C', 'Blank']);
 });
+
+// Issue 66: the chart grows by each judge's date registered.
+test('Stats: from the judges list, an area that steps up on each date registered and runs to today', () => {
+  const judges = [
+    { id: 'rj-1', slots: '3', first_seen_date: '2026-11-10', active: 'TRUE' },
+    { id: 'rj-2', slots: '4', first_seen_date: '2026-11-11', active: 'TRUE' },
+    { id: 'rj-3', slots: '5', first_seen_date: '', active: 'TRUE' }, // no date: counts from the recruiting start
+    { id: 'rj-4', slots: '0', first_seen_date: '2026-11-20', active: 'TRUE' }, // a judge, no slots
+    { id: 'rj-5', slots: '9', first_seen_date: '2026-11-12', active: 'FALSE' }, // removed: counts for no one
+    { id: 'rj-6', slots: '2', first_seen_date: '2026-10-01', active: 'TRUE' }, // before the start: counts from it
+    { id: 'rj-7', slots: '1', first_seen_date: '2027-03-01' }, // after today: counts today (blank active = active)
+  ];
+  const s = build([{ date: '2026-11-05', slots_filled: '99', judges: '40' }], '2026-11-30', { judges });
+  assert.equal(s.slots, 15);
+  assert.equal(s.judges, 6);
+  assert.equal(s.updated, '2026-11-30');
+  assert.deepEqual(s.chart.points.map((p) => [p.date, p.slots, Boolean(p.step)]), [
+    ['2026-11-01', 7, false], ['2026-11-09', 7, true], ['2026-11-10', 10, false], ['2026-11-11', 14, false],
+    ['2026-11-19', 14, true], ['2026-11-20', 14, false], ['2026-11-29', 14, true], ['2026-11-30', 15, false],
+  ]);
+  assert.doesNotMatch(JSON.stringify(s), /rj-/); // totals and dates only
+  // A milestone is judged by the curve on its date.
+  const later = build([], '2027-01-27', { judges: [{ id: 'a', slots: '200', first_seen_date: '2026-12-20' }] });
+  assert.equal(later.milestones.find((m) => m.date === '2026-12-25').status, 'met');
+});
+
+test('Stats: the first registration after the start gets a 0 point at the start; no active judge falls back to Snapshots', () => {
+  const s = build([], '2026-11-30', { judges: [{ id: 'a', slots: '3', first_seen_date: '2026-11-30', active: 'TRUE' }] });
+  assert.deepEqual(s.chart.points.map((p) => [p.date, p.slots, Boolean(p.step)]), [['2026-11-01', 0, true], ['2026-11-29', 0, true], ['2026-11-30', 3, false]]);
+  const snap = build([{ date: '2026-11-05', slots_filled: '9', judges: '4' }], '2026-11-30', { judges: [{ id: 'a', slots: '3', active: 'FALSE' }] });
+  assert.equal(snap.slots, 9);
+  assert.deepEqual(snap.chart.points, [{ date: '2026-11-05', slots: 9 }]);
+});
+
+test('Stats: after the tournament starts, the judges area still runs to the first tournament day (Gemini review on #69)', () => {
+  const s = build([], '2027-01-29', { judges: [{ id: 'a', slots: '30', first_seen_date: '2027-01-15' }] });
+  const pts = s.chart.points;
+  assert.deepEqual(pts[pts.length - 1], { date: '2027-01-28', slots: 30, step: true });
+  assert.ok(pts.every((p) => p.date <= '2027-01-28'));
+  assert.equal(s.slots, 30);
+});

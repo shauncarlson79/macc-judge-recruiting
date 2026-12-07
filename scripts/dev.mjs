@@ -90,19 +90,19 @@ const FAKE_SERVER = `
   var snaps = [];
   // Registered judges: the real rules from src/shared/judges.js on made-up judges (two not assigned yet).
   var judgeRows = [
-    { id: 'pj1', first_name: 'Ada', last_name: 'Lovelace', judge_type_id: 'jt-community', judge_type: 'Community', email: 'ada@example.com', phone: '', slots: '6', active: 'TRUE' },
-    { id: 'pj2', first_name: 'Alan', last_name: 'Turing', judge_type_id: 'jt-community', judge_type: 'Community', email: '', phone: '218-555-0111', slots: '4', active: 'TRUE' },
-    { id: 'pj3', first_name: 'Grace', last_name: 'Hopper', judge_type_id: '', judge_type: 'Alumni parent', /* saved before the id column existed */ email: '', phone: '', slots: '3', active: 'TRUE' },
-    { id: 'pj4', first_name: 'Katherine', last_name: 'Johnson', judge_type_id: '', judge_type: 'Martian', /* a name typed into the sheet */ email: 'kj@example.com', phone: '', slots: '2', active: 'TRUE' },
-    { id: 'pj5', first_name: 'Edsger', last_name: 'Dijkstra', judge_type_id: 'jt-alumni-parent', judge_type: 'Alumni parent', email: '', phone: '', slots: '5', active: 'TRUE' },
-    { id: 'pj6', first_name: 'Barbara', last_name: 'Liskov', judge_type_id: 'jt-community', judge_type: 'Community', /* registered, no slots yet */ email: '', phone: '', slots: '0', active: 'TRUE' }
+    { id: 'pj1', first_seen_date: '2026-11-06', first_name: 'Ada', last_name: 'Lovelace', judge_type_id: 'jt-community', judge_type: 'Community', email: 'ada@example.com', phone: '', slots: '6', active: 'TRUE' },
+    { id: 'pj2', first_seen_date: '2026-11-14', first_name: 'Alan', last_name: 'Turing', judge_type_id: 'jt-community', judge_type: 'Community', email: '', phone: '218-555-0111', slots: '4', active: 'TRUE' },
+    { id: 'pj3', first_seen_date: '2026-11-20', first_name: 'Grace', last_name: 'Hopper', judge_type_id: '', judge_type: 'Alumni parent', /* saved before the id column existed */ email: '', phone: '', slots: '3', active: 'TRUE' },
+    { id: 'pj4', first_seen_date: '2026-11-27', first_name: 'Katherine', last_name: 'Johnson', judge_type_id: '', judge_type: 'Martian', /* a name typed into the sheet */ email: 'kj@example.com', phone: '', slots: '2', active: 'TRUE' },
+    { id: 'pj5', first_seen_date: '2026-12-02', first_name: 'Edsger', last_name: 'Dijkstra', judge_type_id: 'jt-alumni-parent', judge_type: 'Alumni parent', email: '', phone: '', slots: '5', active: 'TRUE' },
+    { id: 'pj6', first_seen_date: '2026-12-04', first_name: 'Barbara', last_name: 'Liskov', judge_type_id: 'jt-community', judge_type: 'Community', /* registered, no slots yet */ email: '', phone: '', slots: '0', active: 'TRUE' }
   ];
   var judgeMatches = [{ registered_judge_id: 'pj1', credited_to_id: 's9' }, { registered_judge_id: 'pj2', credited_to_id: 's1' },
     { registered_judge_id: 'pj3', credited_to_id: 's9' }, { registered_judge_id: 'pj6', credited_to_id: 's1' }];
   function judgesView() {
     return { ok: true, judges: Judges.list(judgeRows, judgeMatches, rosterRows, LOOKUPS.judgeTypes),
       judge_types: slim(LOOKUPS.judgeTypes).map(function (t) { return { id: t.id, label: t.label }; }),
-      people: Judges.referrers(rosterRows).map(function (p) { return { id: p.id, name: p.name, role: p.role }; }), totals: Judges.totals(judgeRows) };
+      people: Judges.referrers(rosterRows).map(function (p) { return { id: p.id, name: p.name, role: p.role }; }), totals: Judges.totals(judgeRows), today: TODAY };
   }
   function setJudgeRef(id, ref) {
     judgeMatches = judgeMatches.filter(function (m) { return m.registered_judge_id !== id; }).concat([{ registered_judge_id: id, credited_to_id: ref }]);
@@ -245,7 +245,8 @@ const FAKE_SERVER = `
   }
 
   function stats() {
-    var s = Stats.build({ config: CONFIG, milestones: MILESTONES, snapshots: snaps, today: TODAY });
+    // The chart grows by each judge's date registered (issue 66); ?empty shows the page before any count.
+    var s = Stats.build({ config: CONFIG, milestones: MILESTONES, snapshots: snaps, judges: /[?&]empty/.test(location.search) ? [] : judgeRows, today: TODAY });
     s.ok = true;
     return JSON.parse(JSON.stringify(s));
   }
@@ -501,7 +502,7 @@ const FAKE_SERVER = `
     },
     judgeSave: function (token, j) {
       if (!isAdminNow(token)) return { ok: false, message: 'Only an admin can manage registered judges.' };
-      var c = Judges.validate(j, { rows: judgeRows, judgeTypes: LOOKUPS.judgeTypes, roster: rosterRows, matches: judgeMatches });
+      var c = Judges.validate(j, { rows: judgeRows, judgeTypes: LOOKUPS.judgeTypes, roster: rosterRows, matches: judgeMatches, today: TODAY, recruitingStart: CONFIG.recruiting_start });
       if (!c.ok) return c;
       var id = j.id;
       if (id) { var row = judgeRows.filter(function (r) { return r.id === id; })[0]; Object.keys(c.value).forEach(function (k) { row[k] = c.value[k]; }); }

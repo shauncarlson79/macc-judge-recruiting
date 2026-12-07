@@ -37,6 +37,64 @@ var Stats = (function () {
     return Object.keys(byDate).sort().map(function (d) { return byDate[d]; });
   }
 
+  /**
+   * Issue 66: slots filled over time from the Registered judges list. Each active judge counts from their date
+   * registered (first_seen_date); a blank, bad, or earlier date counts from the recruiting start, and a later one than
+   * `last` from `last`. Removed judges count for no one; 0-slot judges add a judge but no slots.
+   * One point per day the total changed, plus helper points (step: true) so the area steps up on those days and runs
+   * to `last`: the day before each change at the old total, the recruiting start at 0, and `last` at today's total.
+   * Returns [] when the list has no active judge (the Snapshots series is used then).
+   */
+  function judgeSeries(rows, start, last) {
+    var byDay = Object.create(null);
+    var any = false;
+    (rows || []).forEach(function (r) {
+      if (!r || !String(r.id == null ? '' : r.id).trim() || String(r.active == null ? '' : r.active).trim().toUpperCase() === 'FALSE') return;
+      any = true;
+      var d = String(r.first_seen_date == null ? '' : r.first_seen_date).trim();
+      if (!realDate(d) || d < start) d = start;
+      if (d > last) d = last;
+      var n = Number(String(r.slots == null ? '' : r.slots).trim());
+      var b = byDay[d] = byDay[d] || { slots: 0, judges: 0 };
+      b.judges++;
+      if (isFinite(n) && n > 0) b.slots += Math.floor(n);
+    });
+    if (!any) return [];
+    var out = [], slots = 0, judges = 0;
+    Object.keys(byDay).sort().forEach(function (d) {
+      var prev = out.length ? out[out.length - 1].date : null;
+      if (!prev && d > start) out.push({ date: start, slots: 0, judges: 0, step: true });
+      var before = addDay(d, -1);
+      if (d > start && (out.length ? out[out.length - 1].date : start) < before) out.push({ date: before, slots: slots, judges: judges, step: true });
+      slots += byDay[d].slots;
+      judges += byDay[d].judges;
+      out.push({ date: d, slots: slots, judges: judges });
+    });
+    if (out[out.length - 1].date < last) out.push({ date: last, slots: slots, judges: judges, step: true });
+    return out;
+  }
+
+  function addDay(d, n) {
+    var t = new Date(d + 'T00:00:00Z');
+    t.setUTCDate(t.getUTCDate() + n);
+    return t.toISOString().slice(0, 10);
+  }
+
+  /**
+   * Points up to the first tournament day. For the judges curve, once today is past that day the area still runs to
+   * it at the latest total (a helper point), rather than stopping at the last registration.
+   */
+  function chartPoints(points, end, fromJudges) {
+    var kept = points.filter(function (p) { return p.date <= end; }).map(function (p) {
+      return p.step ? { date: p.date, slots: p.slots, step: true } : { date: p.date, slots: p.slots };
+    });
+    var lastKept = kept[kept.length - 1];
+    if (fromJudges && lastKept && lastKept.date < end && points[points.length - 1].date > end) {
+      kept.push({ date: end, slots: lastKept.slots, step: true });
+    }
+    return kept;
+  }
+
   /** Active milestones that can be drawn: real date strictly inside the chart, pct in (0, 1], rising over time. */
   function cleanMilestones(rows, need, start, end) {
     var list = [];
@@ -63,7 +121,9 @@ var Stats = (function () {
   }
 
   /**
-   * input: { config: Db.config().values, milestones: rows, snapshots: rows, today: 'YYYY-MM-DD' }
+   * input: { config: Db.config().values, milestones: rows, snapshots: rows, judges: RegisteredJudges rows (optional),
+   * today: 'YYYY-MM-DD' }. With any active judge, the numbers and chart come from the judges list (issue 66);
+   * otherwise from the daily Snapshots.
    */
   function build(input) {
     var c = input.config;
@@ -72,7 +132,8 @@ var Stats = (function () {
     var end = c.tournament_start;
     var need = c.slot_need;
     var last = today < c.tournament_end ? today : c.tournament_end;
-    var points = series(input.snapshots, start, last);
+    var fromJudges = start <= last ? judgeSeries(input.judges, start, last) : [];
+    var points = fromJudges.length ? fromJudges : series(input.snapshots, start, last);
     var latest = points.length ? points[points.length - 1] : null;
     var slots = latest ? latest.slots : 0;
     var lastJudges = null;
@@ -111,7 +172,8 @@ var Stats = (function () {
       chart: {
         start: start,
         end: end,
-        points: points.filter(function (p) { return p.date <= end; }).map(function (p) { return { date: p.date, slots: p.slots }; }),
+        // step: a helper point that shapes the area; the table lists only the days the total changed.
+        points: chartPoints(points, end, fromJudges.length > 0),
         pace: pacePoints
       }
     };

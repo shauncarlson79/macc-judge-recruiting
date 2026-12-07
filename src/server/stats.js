@@ -1,8 +1,9 @@
 /**
  * Public progress.
  *
- * - publicStats: no sign-in. Totals and dates only (src/shared/stats.js), cached for 5 minutes. The daily Snapshots
- *   rows come from the Registered judges list (src/server/admin-judges.js writes today's row on every change).
+ * - publicStats: no sign-in. Totals and dates only (src/shared/stats.js), cached for 5 minutes. Built from the
+ *   Registered judges list by each judge's date registered (issue 66); the daily Snapshots rows (written by
+ *   src/server/admin-judges.js on every change) are the fallback before any judge is entered.
  *
  * Browser-callable: publicStats (pinned by test/schema.test.js).
  */
@@ -28,6 +29,7 @@ var StatsApi = (function () {
       config: cfg,
       milestones: Db.readTable('Milestones'),
       snapshots: Db.readTable('Snapshots'),
+      judges: Db.readTable('RegisteredJudges'), // the chart grows by each judge's date registered (issue 66)
       today: todayFor(cfg)
     });
     out.ok = true;

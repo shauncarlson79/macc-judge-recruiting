@@ -20,7 +20,7 @@ const check = (patch) => Judges.validate({ ...GOOD, ...patch }, { rows: [], judg
 test('Judges.validate: cleans a good judge', () => {
   const r = check({});
   assert.equal(r.ok, true, r.message);
-  assert.deepEqual(r.value, { first_name: 'Maria', last_name: 'Lopez', judge_type_id: 'jt-community', judge_type: 'Community', email: 'maria@example.com', phone: '(555) 010-2000', slots: '3' });
+  assert.deepEqual(r.value, { first_name: 'Maria', last_name: 'Lopez', judge_type_id: 'jt-community', judge_type: 'Community', email: 'maria@example.com', phone: '(555) 010-2000', slots: '3', first_seen_date: '' });
   assert.equal(r.referred_by_id, 'r-s1');
   assert.equal(check({ referred_by_id: '', email: '', phone: '' }).ok, true); // unassigned, no contact details
   assert.equal(check({ referred_by_id: 'r-pa' }).ok, true); // parents can be credited
@@ -29,6 +29,37 @@ test('Judges.validate: cleans a good judge', () => {
   assert.equal(zero.ok, true, zero.message);
   assert.equal(zero.value.slots, '0');
   assert.match(check({ slots: '100' }).message, /from 0 to 99/);
+});
+
+test('Judges.validate: date registered defaults to today, from the recruiting start to today; an edit keeps its date', () => {
+  const opts = { rows: [], judgeTypes: TYPES, roster: ROSTER, today: '2026-12-07', recruitingStart: '2026-11-01' };
+  const v = (patch, o = opts) => Judges.validate({ ...GOOD, ...patch }, o);
+  assert.equal(v({}).value.first_seen_date, '2026-12-07'); // blank = today
+  assert.equal(v({ date_registered: ' 2026-11-15 ' }).value.first_seen_date, '2026-11-15');
+  assert.equal(v({ date_registered: '2026-11-01' }).ok, true); // the first day counts
+  assert.match(v({ date_registered: '2026-12-08' }).message, /future/);
+  assert.match(v({ date_registered: '2026-10-31' }).message, /before recruiting started/);
+  assert.match(v({ date_registered: '2026-02-30' }).message, /look right/);
+  assert.match(v({ date_registered: '12/1/2026' }).message, /look right/);
+  // An edit may keep a date outside today's range (typed into the sheet, or before a recruiting start change).
+  const rows = [{ id: 'rj-1', first_name: 'Maria', last_name: 'Lopez', judge_type_id: 'jt-community', slots: '3', first_seen_date: '2026-10-20', active: 'TRUE' }];
+  const kept = v({ id: 'rj-1', date_registered: '2026-10-20' }, { ...opts, rows });
+  assert.equal(kept.ok, true, kept.message);
+  assert.equal(kept.value.first_seen_date, '2026-10-20');
+  assert.match(v({ id: 'rj-1', date_registered: '2026-10-21' }, { ...opts, rows }).message, /before recruiting started/);
+  // Gemini review on #69: an edit with a blank date keeps the saved value, even a blank or bad one (not today).
+  const noDate = [{ ...rows[0], first_seen_date: '' }];
+  assert.equal(v({ id: 'rj-1', date_registered: '' }, { ...opts, rows: noDate }).value.first_seen_date, '');
+  assert.equal(v({ id: 'rj-1', date_registered: '' }, { ...opts, rows }).value.first_seen_date, '2026-10-20');
+  assert.equal(v({ id: 'rj-1', date_registered: '2026-11-20' }, { ...opts, rows: noDate }).value.first_seen_date, '2026-11-20');
+  // Before recruiting starts, judges can still be added: an earlier date is allowed, and blank is today.
+  const early = { ...opts, today: '2026-10-20' };
+  assert.equal(v({}, early).value.first_seen_date, '2026-10-20');
+  assert.equal(v({ date_registered: '2026-10-15' }, early).ok, true);
+  assert.match(v({ date_registered: '2026-10-21' }, early).message, /future/);
+  // The admin list shows it; a blank or bad date shows as blank.
+  const list = Judges.list([...rows, { id: 'rj-2', first_name: 'A', last_name: 'B', slots: '1', first_seen_date: 'soon', active: 'TRUE' }], [], ROSTER, TYPES);
+  assert.deepEqual(list.map((j) => j.date_registered), ['', '2026-10-20']);
 });
 
 test('Judges.creditFor: judges and slots credited to one recruiter; 0-slot judges count as judges and are listed', () => {
@@ -150,6 +181,22 @@ function setupEnv() {
   return env;
 }
 const ENTRY = { first_name: 'Maria', last_name: 'Lopez', judge_type_id: 'jt-community', email: 'maria@example.com', phone: '', referred_by_id: 'r-s1', slots: '3' };
+
+test('judgeSave: saves the date registered, and the public chart grows from it (issue 66)', () => {
+  const env = setupEnv();
+  const admin = env.signIn('admin@example.com');
+  assert.equal(plain(env.context.judgesData(admin)).today, '2026-11-30');
+  const r = plain(env.context.judgeSave(admin, { ...ENTRY, date_registered: '2026-11-10' }));
+  assert.equal(r.ok, true, r.message);
+  assert.equal(r.judges[0].date_registered, '2026-11-10');
+  assert.match(env.context.judgeSave(admin, { ...ENTRY, first_name: 'Ana', email: '', date_registered: '2026-12-01' }).message, /future/);
+  plain(env.context.judgeSave(admin, { ...ENTRY, first_name: 'Ana', email: '', slots: '2' })); // blank date = today
+  const s = plain(env.context.publicStats());
+  assert.equal(s.slots, 5);
+  assert.equal(s.judges, 2);
+  assert.deepEqual(s.chart.points.filter((p) => !p.step).map((p) => [p.date, p.slots]), [['2026-11-10', 3], ['2026-11-30', 5]]);
+  assert.deepEqual(plain(env.context.Db.readTable('RegisteredJudges')).map((x) => x.first_seen_date), ['2026-11-10', '2026-11-30']);
+});
 
 test('judges calls: need a valid session and the admin role', () => {
   const env = setupEnv();
