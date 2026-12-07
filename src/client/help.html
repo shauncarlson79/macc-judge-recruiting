@@ -1,0 +1,146 @@
+<!--
+  "How to use the hub": the help screen's words, loaded only when someone opens it (helpPage in src/server/main.js).
+  Plain HTML only: no scripts, styles, or links to other sites. Words in <b data-ui="..."> are a button or heading
+  exactly as it reads in the app; data-ui names that element's id in src/client/index.html.
+  Pictures come from src/client/help-shots.html (made by scripts/help-shots.mjs from the preview's made-up people).
+  data-help says who sees a part: "signin" shows to everyone, even before signing in; "start" and "recruit" show to
+  anyone signed in.
+-->
+<p class="note" data-help="start">Tap a question to see the steps. Still stuck? Email MoorheadJudges@ncfca.org.</p>
+
+<section class="stack help-part" data-help="signin" aria-labelledby="hh-start">
+  <h3 id="hh-start">Getting started</h3>
+
+  <details class="help-q" id="help-signin">
+    <summary>How do I sign in?</summary>
+    <p>You sign in with a code sent to your email. There&rsquo;s no password to remember.</p>
+    <ol>
+      <li>On the main page, tap <b data-ui="go-signin">Recruiter sign-in</b>.</li>
+      <li>Type your email and tap <b>Send my code</b>. Use the email the club has on file. Students can use a parent&rsquo;s email.</li>
+      <li>Open your email and find the 6-digit code.</li>
+      <li>Type the code and tap <b>Sign in</b>.</li>
+      <li>If you see <b data-ui="h-picker">Who&rsquo;s recruiting today?</b>, tap the person who should get credit.</li>
+    </ol>
+    <img class="help-shot" data-shot="code" alt="The sign-in code screen, with a box around the Sign in button.">
+    <p><b>If it doesn&rsquo;t work:</b> the code works for 10 minutes. Check your spam folder, or tap <b data-ui="resend">Send a new code</b>. If no code comes at all, your email may not be on the club roster.</p>
+    <p><b>Need help signing in?</b> Email MoorheadJudges@ncfca.org or call or text Shaun at 701-446-8898.</p>
+  </details>
+</section>
+
+<section class="stack help-part" data-help="start" aria-labelledby="hh-hub">
+  <h3 id="hh-hub">Your hub</h3>
+
+  <details class="help-q">
+    <summary>What do the numbers on my hub mean?</summary>
+    <p>Your hub shows how you and the club are doing against your goals.</p>
+    <ul>
+      <li><b>Your next step</b> tells you the one thing to do now. Tap its button to do it.</li>
+      <li><b data-ui="h-you-tiles">You</b> shows three numbers: <b>asks</b> (people you invited), <b>said yes</b> (people who told you yes), and <b>registered judges</b> (people who actually signed up on NCFCA).</li>
+      <li><b data-ui="h-club-tiles">Club</b> shows the whole club&rsquo;s asks and registered judges.</li>
+      <li>The small &ldquo;% of&rdquo; line under each number shows how close you are to that goal. It can go past 100%.</li>
+      <li>&ldquo;Said yes&rdquo; is what you report. &ldquo;Registered&rdquo; is confirmed by the club, so it may be lower until an admin adds new sign-ups.</li>
+      <li>Below the numbers are your lists: <b data-ui="h-list-yes">Said yes</b>, <b data-ui="h-list-wait">Asked, not signed up yet</b>, and <b>Declined</b>.</li>
+    </ul>
+    <img class="help-shot" data-shot="hub" alt="The hub with the You and Club numbers, with a box around Your next step.">
+  </details>
+
+  <details class="help-q">
+    <summary>How do I switch who I&rsquo;m recruiting for?</summary>
+    <p>Parents and students who share an email can switch at any time.</p>
+    <ol>
+      <li>At the bottom of the hub, tap <b data-ui="change-person">Change who&rsquo;s recruiting</b>.</li>
+      <li>Tap the right person.</li>
+    </ol>
+    <p>Invites you log after that are credited to that person.</p>
+  </details>
+
+  <details class="help-q">
+    <summary>How do I change light or dark mode?</summary>
+    <ol>
+      <li>Scroll to the very bottom of any page.</li>
+      <li>Under <b>Color theme</b>, tap <b>System</b>, <b>Light</b>, or <b>Dark</b>. System matches your phone.</li>
+    </ol>
+  </details>
+
+  <details class="help-q">
+    <summary>How do I sign out?</summary>
+    <p>At the bottom of the hub, tap <b data-ui="sign-out">Sign out</b>. Do this on a shared computer.</p>
+  </details>
+</section>
+
+<section class="stack help-part" data-help="recruit" aria-labelledby="hh-recruit">
+  <h3 id="hh-recruit">Recruiting judges</h3>
+
+  <details class="help-q">
+    <summary>How do I log an invite?</summary>
+    <p>Log every person you ask, even if they say no. It takes about a minute.</p>
+    <ol>
+      <li>On the hub, tap the yellow <b data-ui="go-log">Log an invite</b> button.</li>
+      <li><b data-ui="h-log1">Who did you ask?</b> Type their first and last name. Email and phone are optional, but they help the club match them when they sign up. Tap <b>Next</b>.</li>
+      <li><b>How do you know them?</b> Pick how you&rsquo;re connected and what kind of judge they&rsquo;d be. Not sure? Pick Community. Tap <b>Next</b>.</li>
+      <li><b data-ui="h-log3">How did you ask?</b> Pick how you asked, the date, and where things stand. Tap <b>Next</b>.</li>
+      <li><b data-ui="h-log4">Check and save</b>. Look it over, add a note if you like, and tap <b>Save</b>.</li>
+    </ol>
+    <img class="help-shot" data-shot="log" alt="The hub, with a box around the yellow Log an invite button.">
+    <img class="help-shot" data-shot="logsave" alt="Step 4 of Log an invite, with a box around the Save button.">
+    <p><b>If it doesn&rsquo;t work:</b> if you see a warning that this person may already be logged, tap <b data-ui="log-cancel">Don&rsquo;t log it</b> if it&rsquo;s the same person, or <b data-ui="log-anyway">Log it anyway</b> if it&rsquo;s someone different.</p>
+  </details>
+
+  <details class="help-q">
+    <summary>How do I follow up with someone I asked?</summary>
+    <p>Following up is how most &ldquo;maybe&rdquo;s become judges.</p>
+    <ol>
+      <li>On the hub, tap their name in <b data-ui="h-list-yes">Said yes</b> or <b data-ui="h-list-wait">Asked, not signed up yet</b>.</li>
+      <li>Under <b>Where do things stand?</b>, pick what&rsquo;s true now (for example, Said yes).</li>
+      <li>Under <b>Log a follow-up</b>, pick how you followed up and the date.</li>
+      <li>In <b>What happened?</b>, write a few words, like &ldquo;Texted the sign-up link.&rdquo;</li>
+      <li>Tap <b>Save</b>.</li>
+    </ol>
+    <p>You can also change the main <b>Note</b> at the top any time. Past follow-ups show under <b data-ui="h-person-history">Contacts so far</b>.</p>
+    <img class="help-shot" data-shot="person" alt="A person&rsquo;s page, with a box around Log a follow-up.">
+    <p><b>If it doesn&rsquo;t work:</b> if you write in <b>What happened?</b>, you must also pick how you followed up, or the note won&rsquo;t save.</p>
+  </details>
+
+  <details class="help-q">
+    <summary>How do I use the scripts and emails?</summary>
+    <p>The club has ready-made texts, phone scripts, and emails you can copy.</p>
+    <ol>
+      <li>On the hub, tap <b data-ui="go-guide">Scripts &amp; emails</b>.</li>
+      <li>Find the script you want.</li>
+      <li>Tap <b>Copy text</b> (or <b>Copy subject</b> and <b>Copy email</b> for an email).</li>
+      <li>Paste it into your text or email app, then send it.</li>
+    </ol>
+    <p><b>Extras:</b></p>
+    <ul>
+      <li><b>Make it my own</b> lets you save your own version. Only you see it.</li>
+      <li><b>Practice</b> shows one line at a time so you can say it out loud, with a timer.</li>
+      <li><b data-ui="go-print">Print scripts and links</b> makes a paper copy.</li>
+    </ul>
+    <img class="help-shot" data-shot="guide" alt="The Scripts and emails page, with a box around a Copy text button.">
+  </details>
+
+  <details class="help-q">
+    <summary>How do I claim a church or organization?</summary>
+    <p>Claiming a place means only your family contacts it, so nobody gets asked twice.</p>
+    <ol>
+      <li>On the hub, tap <b data-ui="go-orgs">Churches &amp; organizations</b>.</li>
+      <li>Type the name in <b>Search</b>. <b>My orgs</b> shows places you&rsquo;ve claimed. <b>Other orgs</b> shows everyone else&rsquo;s.</li>
+      <li>If it&rsquo;s there and open, tap it, then tap <b>Claim it for</b> your name.</li>
+      <li>If it&rsquo;s not there, tap <b data-ui="orgs-add">Add an organization</b>, fill in the name and category, and tap <b>Add and claim</b>.</li>
+      <li>After you contact them, open it, pick <b>Where do things stand?</b>, log the contact, and tap <b>Save</b>.</li>
+    </ol>
+    <img class="help-shot" data-shot="orgs" alt="The organizations list showing My orgs and Other orgs, with a box around Add an organization.">
+    <p><b>If it doesn&rsquo;t work:</b> if someone else already claimed it, ask an admin. If you&rsquo;re done with a place, tap <b data-ui="org-release">Release so others can claim it</b>.</p>
+  </details>
+
+  <details class="help-q">
+    <summary>How do I see how the club is doing?</summary>
+    <ol>
+      <li>On the hub, tap <b data-ui="go-board">Club progress</b>.</li>
+      <li>Under <b>Show</b>, pick <b>Season</b> or <b>Last 7 days</b>.</li>
+      <li>Under <b>Rank by</b>, pick <b>Asks</b> or <b>Said yes</b>.</li>
+    </ol>
+    <p>You&rsquo;ll see the top students and families, club asks each week, and where invites stand.</p>
+    <img class="help-shot" data-shot="board" alt="Club progress, with a box around Last 7 days.">
+  </details>
+</section>

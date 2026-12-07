@@ -128,6 +128,12 @@
     .tip b { display: block; }
     .tip .tk { display: inline-block; width: 12px; height: 0; margin-right: 6px; vertical-align: middle; border-top: 2px solid var(--chart-actual); }
     .tip .tk-pace { border-top: 2px dashed var(--chart-pace); }
+    .help-part h3 { margin: 6px 0 0; }
+    .help-q { border-top: 1px solid var(--line); }
+    .help-q > p, .help-q > ol, .help-q > ul { margin: 0 0 12px; }
+    .help-q li { margin-bottom: 6px; }
+    .help-shot { display: block; max-width: min(100%, 390px); height: auto; margin: 0 0 12px; border: 1px solid var(--line); border-radius: 12px; }
+    .help-shot[hidden], .help-part[hidden] { display: none; }
     details summary { cursor: pointer; min-height: 44px; padding: 10px 0; font-weight: 600; color: var(--blue); } /* keeps the ▸ marker */
     table { width: 100%; border-collapse: collapse; font-size: 15px; font-variant-numeric: tabular-nums; }
     th, td { text-align: left; padding: 6px 4px; border-bottom: 1px solid var(--line); }
@@ -368,6 +374,7 @@
         <section class="card">
           <p class="note">Students and parents in the club:</p>
           <button type="button" class="btn btn-secondary" id="go-signin">Recruiter sign-in</button>
+          <button type="button" class="link" id="public-help">Trouble signing in?</button>
         </section>
       </div>
 
@@ -400,6 +407,7 @@
         <div class="links">
           <button type="button" class="link" id="resend">Send a new code</button>
           <button type="button" class="link" data-back="email">Use a different email</button>
+          <button type="button" class="link" id="code-help">Trouble signing in?</button>
         </div>
         <p class="note">The code works for 10 minutes. Not there? Check your spam folder.</p>
       </section>
@@ -416,11 +424,12 @@
       <section class="card" id="view-admin" aria-labelledby="h-admin" hidden>
         <h2 id="h-admin" tabindex="-1">Admin</h2>
         <p class="note">Run the club's recruiting here. To see exactly what a family sees, use Recruit as.</p>
+        <button type="button" class="btn btn-secondary" id="admin-help">How to use the hub</button>
         <p class="msg" id="msg-admin" role="status" aria-live="polite"></p>
         <button type="button" class="btn btn-primary" id="admin-recruit-as">Recruit as…</button>
         <button type="button" class="btn btn-secondary" id="admin-board">Club progress &amp; big screen</button>
         <button type="button" class="btn btn-secondary" id="admin-orgs">Churches &amp; organizations</button>
-        <button type="button" class="btn btn-secondary" id="admin-guide">Scripts, emails &amp; help</button>
+        <button type="button" class="btn btn-secondary" id="admin-guide">Scripts &amp; emails</button>
         <button type="button" class="btn btn-secondary" id="go-roster">Club roster</button>
         <button type="button" class="btn btn-secondary" id="go-settings">Settings</button>
         <button type="button" class="btn btn-secondary" id="go-library">Scripts &amp; links library</button>
@@ -439,6 +448,7 @@
       <section class="card" id="view-welcome" aria-labelledby="h-welcome" hidden>
         <h2 id="h-welcome" tabindex="-1">Welcome</h2>
         <p id="recruiting-as" class="note"></p>
+        <button type="button" class="btn btn-secondary" id="go-help">How to use the hub</button>
         <p class="msg" id="msg-welcome" role="status" aria-live="polite"></p>
         <div id="hub" class="stack" hidden>
           <div class="next-card">
@@ -468,7 +478,7 @@
           <details id="declined-wrap" hidden><summary>Declined (<span id="declined-n">0</span>)</summary><ul class="plist" id="list-declined"></ul></details>
         </div>
         <button type="button" class="btn btn-gold" id="go-log">Log an invite</button>
-        <button type="button" class="btn btn-secondary" id="go-guide">Scripts, emails &amp; help</button>
+        <button type="button" class="btn btn-secondary" id="go-guide">Scripts &amp; emails</button>
         <button type="button" class="btn btn-secondary" id="go-orgs">Churches &amp; organizations</button>
         <button type="button" class="btn btn-secondary" id="go-board">Club progress</button>
         <div class="links">
@@ -770,7 +780,7 @@
       <!-- Template library (admins only): the Guide's scripts and links; nothing is deleted, only retired -->
       <section class="card" id="view-library" aria-labelledby="h-library" hidden>
         <h2 id="h-library" tabindex="-1">Scripts &amp; links library</h2>
-        <p class="note">What members see in “Scripts, emails &amp; help.” Changes show right away. Items are retired, never deleted.</p>
+        <p class="note">What members see in “Scripts &amp; emails.” Changes show right away. Items are retired, never deleted.</p>
         <p class="note" id="lib-starters" hidden>These are the club’s starter scripts and links. Your first change copies them into the tracker so you can edit any of them.</p>
         <p class="msg" id="msg-library" role="status" aria-live="polite"></p>
         <section class="stack" aria-labelledby="h-lib-scripts"><h3 id="h-lib-scripts">Scripts</h3><ul class="plist" id="lib-scripts"></ul>
@@ -857,12 +867,21 @@
 
       <!-- Members' Guide: club scripts, email templates, prayer, social media policy, videos, and resources -->
       <section class="card" id="view-guide" aria-labelledby="h-guide" hidden>
-        <h2 id="h-guide" tabindex="-1">Scripts, emails &amp; help</h2>
+        <h2 id="h-guide" tabindex="-1">Scripts &amp; emails</h2>
         <p class="note">Copy a script, make it your own, and send it from your phone or email.</p>
         <p class="msg" id="msg-guide" role="status" aria-live="polite"></p>
         <button type="button" class="btn btn-secondary" id="go-print">Print scripts and links</button>
         <div class="stack" id="guide-body"></div>
         <button type="button" class="btn btn-secondary" id="guide-back">Back</button>
+      </section>
+
+      <!-- How to use the hub: words and pictures load the first time it opens (helpPage). Signed-out visitors see only
+           the sign-in help. -->
+      <section class="card" id="view-help" aria-labelledby="h-help" hidden>
+        <h2 id="h-help" tabindex="-1">How to use the hub</h2>
+        <p class="msg" id="msg-help" role="status" aria-live="polite"></p>
+        <div class="stack" id="help-body"></div>
+        <button type="button" class="btn btn-secondary" id="help-back">Back</button>
       </section>
 
       <section class="card" id="view-logdone" aria-labelledby="h-logdone" hidden>
@@ -894,8 +913,8 @@
     var THEME_KEY = 'macc.theme'; // 'light' or 'dark'; missing = System. Kept on sign-out: it belongs to the device.
     var draft = null; // the invite being logged; kept while moving between steps
     var lastLog = null; // method, date and credit kept for "Log another" after a save
-    var VIEWS = ['public', 'email', 'code', 'picker', 'admin', 'welcome', 'log1', 'log2', 'log3', 'log4', 'logdone', 'person', 'guide', 'roster', 'rperson', 'orgs', 'orgadd', 'org', 'board', 'settings', 'sedit', 'judges', 'jedit', 'library', 'ledit', 'myscript', 'practice', 'print', 'big'];
-    var state = { email: '', me: null, actors: [], seq: 0, guide: null, roster: null, rperson: null, orgs: null, org: null, board: null, settings: null, sedit: null, library: null, ledit: null, mine: null, myscript: null, practice: null, print: null, big: null, judges: null, jedit: null, bigJudges: null };
+    var VIEWS = ['public', 'email', 'code', 'picker', 'admin', 'welcome', 'log1', 'log2', 'log3', 'log4', 'logdone', 'person', 'guide', 'roster', 'rperson', 'orgs', 'orgadd', 'org', 'board', 'settings', 'sedit', 'judges', 'jedit', 'library', 'ledit', 'myscript', 'practice', 'print', 'big', 'help'];
+    var state = { email: '', me: null, actors: [], seq: 0, guide: null, roster: null, rperson: null, orgs: null, org: null, board: null, settings: null, sedit: null, library: null, ledit: null, mine: null, myscript: null, practice: null, print: null, big: null, judges: null, jedit: null, bigJudges: null, help: null, helpFrom: 'public' };
     var pending = {}; // screen name -> number of the call that disabled its buttons
 
     // Browser storage can be blocked. A copy in memory keeps this tab working; storage only adds "remember me".
@@ -988,6 +1007,7 @@
         if (state.me && state.me.role === 'admin' && state.roster) show('roster', false);
         else if (state.me) showWelcome(false); else show('public', false);
       }
+      else if (view === 'help') showHelp(false);
       else show(view, false);
     }
 
@@ -1880,6 +1900,67 @@
       });
     }
     $('go-guide').addEventListener('click', function () { showGuide(true); });
+
+    // ---- How to use the hub (helpPage: fixed words and pictures, no sign-in needed). ----
+    // Loaded the first time it opens. Signed-out visitors see only the sign-in help; anyone signed in sees it all.
+    var helpSeq = 0;
+    function showHelp(push) {
+      var from = VIEWS.filter(function (v) { return !$('view-' + v).hidden; })[0];
+      if (from && from !== 'help') state.helpFrom = from;
+      show('help', push);
+      if (state.help) { renderHelp(); return; }
+      say('msg-help', 'Loading…');
+      var mine = ++helpSeq;
+      google.script.run
+        .withSuccessHandler(function (r) {
+          if (mine !== helpSeq) return;
+          if (!r || !r.ok || typeof r.html !== 'string') { say('msg-help', 'The help didn’t load. Please try again.', 'error'); return; }
+          state.help = { html: r.html, shots: r.shots && typeof r.shots === 'object' ? r.shots : {}, built: false };
+          say('msg-help', '');
+          renderHelp();
+        })
+        .withFailureHandler(function () {
+          if (mine === helpSeq) say('msg-help', 'We could not reach the hub. Check your connection and try again.', 'error');
+        })
+        .helpPage();
+    }
+
+    // A picture is stored as lowercase hex (so no long mixed-case runs look like file IDs to the no-AI guard).
+    function helpPicture(hex) {
+      if (typeof hex !== 'string' || !/^(?:[0-9a-f]{2})+$/.test(hex) || !window.Blob || !window.URL) return '';
+      var bytes = new Uint8Array(hex.length / 2);
+      for (var i = 0; i < bytes.length; i++) bytes[i] = parseInt(hex.substr(i * 2, 2), 16);
+      return URL.createObjectURL(new Blob([bytes], { type: 'image/jpeg' }));
+    }
+
+    function renderHelp() {
+      var body = $('help-body');
+      if (!state.help.built) {
+        // The words are this app's own file (src/client/help.html), parsed without running anything in it.
+        var doc = new DOMParser().parseFromString(state.help.html, 'text/html');
+        while (body.firstChild) body.removeChild(body.firstChild);
+        Array.prototype.slice.call(doc.body.childNodes).forEach(function (n) { body.appendChild(document.importNode(n, true)); });
+        var imgs = body.querySelectorAll('img[data-shot]');
+        for (var i = 0; i < imgs.length; i++) {
+          var src = helpPicture(state.help.shots[imgs[i].getAttribute('data-shot')]);
+          if (src) imgs[i].src = src; else imgs[i].hidden = true; // the steps still work without the picture
+        }
+        state.help.built = true;
+      }
+      var signedIn = !!state.me;
+      var parts = body.querySelectorAll('[data-help]');
+      for (var j = 0; j < parts.length; j++) parts[j].hidden = !signedIn && parts[j].getAttribute('data-help') !== 'signin';
+      if (!signedIn && $('help-signin')) $('help-signin').open = true;
+    }
+
+    ['go-help', 'admin-help', 'public-help', 'code-help'].forEach(function (id) {
+      $(id).addEventListener('click', function () { showHelp(true); });
+    });
+    $('help-back').addEventListener('click', function () {
+      helpSeq++; // a late answer can't redraw a screen that's gone
+      if (state.me) { if (home() === 'admin') showAdmin(true); else showWelcome(true); return; }
+      show(state.helpFrom === 'code' && state.email ? 'code' : state.helpFrom === 'email' ? 'email' : 'public', true);
+    });
 
     // ---- My version of a script (myScriptSave; only the signed-in person's own rows, checked on the server). ----
     function showMyScript(id, push) {

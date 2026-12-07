@@ -6,7 +6,8 @@
 // no console errors, wrong-code message, back button, and that a one-person account skips the picker.
 // Then at 390 px: blocked browser storage, leaving a screen mid-request, Back after a reload, and that sign-out
 // clears the last person's details. Also the public progress numbers, chart readout, table, empty state, and the
-// admin's daily slot count, the "log an invite" wizard, the hub, the members' Guide, roster admin, the organization tracker, and club progress.
+// admin's daily slot count, the "log an invite" wizard, the hub, the members' Guide, roster admin, the organization tracker, club progress,
+// and the "How to use the hub" help screen.
 import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -1729,6 +1730,73 @@ for (const scheme of ['light', 'dark']) {
   await page.click('#theme-pick input[value=system]');
   check((await bg() === light) === (scheme === 'light') && await page.evaluate(() => !document.documentElement.hasAttribute('data-theme') && localStorage.getItem('macc.theme') === null), `theme ${scheme}: System did not go back to the device setting`);
   check(errors.length === 0, `theme ${scheme}: console errors ${JSON.stringify(errors)}`);
+  await page.close();
+}
+
+// How to use the hub: signed out it shows only the sign-in help (opened); signed in it shows every part with its
+// pictures; Back returns to where it was opened. Phone and desktop, light and dark.
+for (const [width, theme] of [[390, 'light'], [390, 'dark'], [1280, 'light'], [1280, 'dark']]) {
+  const tag = `help-${width}-${theme}`;
+  const page = await browser.newPage({ viewport: { width, height: 844 }, colorScheme: theme });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  const shown = () => page.evaluate(() => [...document.querySelectorAll('#help-body [data-help]')].filter((el) => !el.hidden).map((el) => el.getAttribute('data-help')));
+  const pictures = () => page.evaluate(() => Promise.all([...document.querySelectorAll('#help-body img[data-shot]')].filter((i) => i.offsetParent !== null)
+    .map((i) => (i.complete ? i.naturalWidth : new Promise((r) => { i.onload = () => r(i.naturalWidth); i.onerror = () => r(0); })))));
+  await page.goto(base);
+  await page.click('#public-help');
+  await page.waitForSelector('#help-signin');
+  check(JSON.stringify(await shown()) === '["signin"]', `${tag}: signed out should see only the sign-in help, saw ${await shown()}`);
+  check(await page.evaluate(() => document.getElementById('help-signin').open), `${tag}: sign-in help not opened`);
+  check(/701-446-8898/.test(await page.textContent('#help-signin')), `${tag}: sign-in help is missing the phone number`);
+  const signinPics = await pictures();
+  check(signinPics.length === 1 && signinPics.every((w) => w > 0), `${tag}: sign-in picture missing ${JSON.stringify(signinPics)}`);
+  await audit(page, `${tag} signed out`);
+  await page.screenshot({ path: join(out, `${tag}-signed-out.png`), fullPage: true });
+  await page.click('#help-back');
+  await page.waitForSelector('#view-public:not([hidden])');
+  // From the code screen, Back returns to the code screen.
+  await page.click('#go-signin');
+  await page.fill('#email', 'student@example.com');
+  await page.click('#form-email button[type=submit]');
+  await page.waitForSelector('#view-code:not([hidden])');
+  await page.click('#code-help');
+  await page.waitForSelector('#view-help:not([hidden])');
+  await page.click('#help-back');
+  await page.waitForSelector('#view-code:not([hidden])');
+  await page.fill('#code', '123456');
+  await page.click('#form-code button[type=submit]');
+  await page.waitForSelector('#view-welcome:not([hidden])');
+  check(await page.textContent('#go-guide') === 'Scripts & emails', `${tag}: Guide button not renamed`);
+  await page.click('#go-help');
+  await page.waitForSelector('#view-help:not([hidden])');
+  check(JSON.stringify(await shown()) === '["start","signin","start","recruit"]', `${tag}: signed in should see every part, saw ${await shown()}`);
+  await page.evaluate(() => document.querySelectorAll('#help-body details').forEach((d) => { d.open = true; }));
+  const pics = await pictures();
+  check(pics.length === 8 && pics.every((w) => w > 0), `${tag}: pictures missing ${JSON.stringify(pics)}`);
+  await audit(page, `${tag} signed in`);
+  await page.screenshot({ path: join(out, `${tag}-signed-in.png`), fullPage: true });
+  await page.goBack();
+  await page.waitForSelector('#view-welcome:not([hidden])');
+  await page.goForward();
+  await page.waitForSelector('#view-help:not([hidden])');
+  await page.click('#help-back');
+  await page.waitForSelector('#view-welcome:not([hidden])');
+  check(errors.length === 0, `${tag}: console errors ${JSON.stringify(errors)}`);
+  await page.close();
+}
+{
+  // Admins reach the help from Admin home, and Back returns there.
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await page.goto(base);
+  await signIn(page, 'admin@example.com');
+  await page.waitForSelector('#view-admin:not([hidden])');
+  await page.click('#admin-help');
+  await page.waitForSelector('#view-help:not([hidden])');
+  await page.click('#help-back');
+  await page.waitForSelector('#view-admin:not([hidden])');
+  check(true, 'admin help');
   await page.close();
 }
 
