@@ -25,11 +25,11 @@ const FAKE_SERVER = `
 (function () {
   var TOKEN = 'a'.repeat(64);
   var family = [
-    { id: 'p1', first_name: 'Pat', last_initial: 'E', role: 'parent' },
-    { id: 's1', first_name: 'Sam', last_initial: 'E', role: 'student' },
-    { id: 's2', first_name: 'Sky', last_initial: 'E', role: 'student' }
+    { id: 'p1', first_name: 'Pat', last_initial: 'E', last_name: 'Evans', role: 'parent' },
+    { id: 's1', first_name: 'Sam', last_initial: 'E', last_name: 'Evans', role: 'student' },
+    { id: 's2', first_name: 'Sky', last_initial: 'E', last_name: 'Evans', role: 'student' }
   ];
-  var solo = [{ id: 's9', first_name: 'Robin', last_initial: 'S', role: 'student' }];
+  var solo = [{ id: 's9', first_name: 'Robin', last_initial: 'S', last_name: 'Smith', role: 'student' }];
   var adminPeople = [{ id: 'a1', first_name: 'Alex', last_initial: 'A', last_name: 'Admin', role: 'admin' }, family[0], family[1], family[2], solo[0]];
   var signedInAs = null;
   var rosterRows = [
@@ -43,7 +43,7 @@ const FAKE_SERVER = `
     { id: 'p9', email: 'quinn@example.com', first_name: 'Quinn', last_initial: 'Q', role: 'parent', family_id: 'fam-3', is_student: 'FALSE', active: 'TRUE' }
   ];
   var rosterFamilies = [{ id: 'fam-1', name: 'Evans', active: 'TRUE' }, { id: 'fam-2', name: 'Smith', active: 'TRUE' }, { id: 'fam-3', name: 'Old', active: 'FALSE' }];
-  // The admin may act for every active student and parent, as on the server (Access.actorsFor, which adds full last names for an admin); kept in step with roster saves.
+  // The admin may act for every active student and parent, as on the server (Access.actorsFor, with full last names); kept in step with roster saves.
   function syncAdminPeople() {
     var pub = function (r) { return { id: r.id, first_name: r.first_name, last_initial: r.last_initial, last_name: r.last_name || '', role: r.role }; };
     var list = [adminPeople[0]].concat(rosterRows.filter(function (r) {
@@ -230,7 +230,7 @@ const FAKE_SERVER = `
       ? rosterRows.filter(function (r) { return r.active === 'TRUE' && r.is_student === 'TRUE' && r.role === 'student' && r.family_id === parentRow.family_id; }).map(function (st) {
         var c = Invites.hub(invites.filter(function (r) { return r.credited_to_id === st.id; }), [], LOOKUPS.statuses, goals, TODAY, LOOKUPS.judgeTypes).counts;
         var got = Judges.creditFor(judgeRows, judgeMatches, st.id);
-        return { id: st.id, first_name: st.first_name, last_initial: st.last_initial, asks: c.asks, said_yes: c.said_yes, judges: got.judges, slots: got.slots, no_slots: got.no_slots };
+        return { id: st.id, first_name: st.first_name, last_initial: st.last_initial, last_name: st.last_name || '', asks: c.asks, said_yes: c.said_yes, judges: got.judges, slots: got.slots, no_slots: got.no_slots };
       }) : undefined;
     return {
       family: fam,

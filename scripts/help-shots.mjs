@@ -49,7 +49,7 @@ async function shot(name, target, { from, height = 460 } = {}) {
 await page.goto(base);
 await page.waitForTimeout(300);
 
-// Sign in as the preview's family account and pick the first student (Sam E.).
+// Sign in as the preview's family account and pick the first student (Sam Evans).
 await page.click('#go-signin');
 await page.fill('#email', 'parent@example.com');
 await page.click('#form-email button[type=submit]');

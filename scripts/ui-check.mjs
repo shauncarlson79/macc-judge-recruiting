@@ -70,12 +70,12 @@ for (const [width, theme] of [[390, 'light'], [390, 'dark'], [1280, 'light'], [1
   await page.screenshot({ path: join(out, `${tag}-4-picker.png`), fullPage: true });
   await page.click('.person >> nth=1');
   await page.waitForSelector('#view-welcome:not([hidden])');
-  check(/Sam E\./.test(await page.textContent('#recruiting-as')), `${tag}: wrong person on welcome`);
+  check(/Sam Evans/.test(await page.textContent('#recruiting-as')), `${tag}: wrong person on welcome`);
   await page.screenshot({ path: join(out, `${tag}-5-welcome.png`), fullPage: true });
 
   await page.reload();
   await page.waitForSelector('#view-welcome:not([hidden])');
-  check(/Sam E\./.test(await page.textContent('#recruiting-as')), `${tag}: sign-in not remembered after reload`);
+  check(/Sam Evans/.test(await page.textContent('#recruiting-as')), `${tag}: sign-in not remembered after reload`);
   await page.click('#sign-out');
   await page.waitForSelector('#view-public:not([hidden])');
 
@@ -86,7 +86,7 @@ for (const [width, theme] of [[390, 'light'], [390, 'dark'], [1280, 'light'], [1
   await page.fill('#code', '123456');
   await page.click('#form-code button[type=submit]');
   await page.waitForSelector('#view-welcome:not([hidden])');
-  check(/Robin S\./.test(await page.textContent('#recruiting-as')), `${tag}: one-person account did not skip the picker`);
+  check(/Robin Smith/.test(await page.textContent('#recruiting-as')), `${tag}: one-person account did not skip the picker`);
 
   check(errors.length === 0, `${tag}: console errors ${JSON.stringify(errors)}`);
   await page.close();
@@ -112,7 +112,7 @@ async function signIn(page, email) {
   await page.waitForSelector('#view-picker:not([hidden])');
   await page.click('.person >> nth=1');
   await page.waitForSelector('#view-welcome:not([hidden])');
-  check(/Sam E\./.test(await page.textContent('#recruiting-as')), 'blocked storage: chosen student did not stick');
+  check(/Sam Evans/.test(await page.textContent('#recruiting-as')), 'blocked storage: chosen student did not stick');
   await page.goBack();
   await page.waitForSelector('#view-picker:not([hidden])');
   check(await page.getAttribute('.person >> nth=1', 'aria-pressed') === 'true', 'blocked storage: Back lost the picker state');
@@ -349,7 +349,7 @@ async function signIn(page, email) {
   await page.click('#form-log3 button[type=submit]');
   await page.click('#form-log4 button[type=submit]');
   await page.waitForSelector('#view-logdone:not([hidden])');
-  check(/Maria Lopez is logged for Sam E\.$/.test(await page.textContent('#done-text')), 'wizard: wrong saved message');
+  check(/Maria Lopez is logged for Sam Evans\.$/.test(await page.textContent('#done-text')), 'wizard: wrong saved message');
   await page.click('#log-another');
   await page.waitForSelector('#view-log1:not([hidden])');
   check(await page.inputValue('#log-first') === '', 'wizard: Log another kept the last name');
@@ -471,7 +471,7 @@ async function signIn(page, email) {
   check(await page.inputValue('#log-notes') === 'Coworker', 'wizard: note lost after Back');
   await page.click('#form-log4 button[type=submit]');
   await page.waitForSelector('#view-logdone:not([hidden])');
-  check(/for Sky E\./.test(await page.textContent('#done-text')), 'wizard: saved for the wrong student');
+  check(/for Sky Evans/.test(await page.textContent('#done-text')), 'wizard: saved for the wrong student');
   await page.click('#log-another');
   await page.waitForSelector('#view-log1:not([hidden])');
   await page.goBack();
@@ -643,7 +643,7 @@ async function signIn(page, email) {
   await page.click('.person:has-text("Pat")');
   await page.waitForSelector('#hub:not([hidden])');
   check(/Viewing as Pat Evans/.test(await page.textContent('#viewas-bar')), 'admin: no Viewing as bar for a parent');
-  check(!(await page.isHidden('#family-wrap')) && /Sam E\./.test(await page.textContent('#family-cards')), 'admin: parent view has no family cards');
+  check(!(await page.isHidden('#family-wrap')) && /Sam Evans/.test(await page.textContent('#family-cards')), 'admin: parent view has no family cards');
   // Issue 57 and 59: Sam's card shows asks and slots filled, and a follow-up note for a judge with no slots yet.
   const famText = await page.textContent('#family-cards');
   check(/slots filled/.test(famText) && /from 2 judges/.test(famText) && /Barbara L\. is registered but hasn.t signed up/.test(famText), `admin: family card slots or 0-slot note missing ${famText}`);
@@ -683,7 +683,7 @@ async function signIn(page, email) {
   await page.click('#admin-recruit-as');
   await page.click('.person:has-text("Lee")');
   await page.waitForSelector('#hub:not([hidden])');
-  check(/Lee E\./.test(await page.textContent('#recruiting-as')) && !/can.t log/.test(await page.textContent('#msg-welcome')), 'roster: a new student could not be recruited as');
+  check(/Lee Evans/.test(await page.textContent('#recruiting-as')) && !/can.t log/.test(await page.textContent('#msg-welcome')), 'roster: a new student could not be recruited as');
   await page.click('#viewas-back');
   await page.waitForSelector('#view-admin:not([hidden])');
   await page.click('#go-roster');
@@ -720,11 +720,11 @@ async function signIn(page, email) {
   await page.goto(base);
   await signIn(page, 'parent@example.com');
   await page.waitForSelector('#view-picker:not([hidden])');
-  await page.click('.person >> nth=1'); // Sam E.
+  await page.click('.person >> nth=1'); // Sam Evans
   await page.waitForSelector('#view-welcome:not([hidden])');
   await page.click('#go-orgs');
   await page.waitForSelector('#view-orgs:not([hidden])');
-  check(/Grace Bible Church/.test(await page.textContent('#orgs-list')) && /for Robin S\./.test(await page.textContent('#orgs-list')), 'orgs: list or claim missing');
+  check(/Grace Bible Church/.test(await page.textContent('#orgs-list')) && /for Robin Smith/.test(await page.textContent('#orgs-list')), 'orgs: list or claim missing');
   // A recruiter sees My orgs, then Other orgs; another family's claim is under Other orgs.
   const split = async () => {
     const t = await page.textContent('#orgs-list');
@@ -745,7 +745,7 @@ async function signIn(page, email) {
   // Claim an open one and log a contact.
   await page.click('#orgs-list .prow:has-text("Riverside Library")');
   await page.waitForSelector('#view-org:not([hidden])');
-  check(/Sam E\./.test(await page.textContent('#org-claim')), 'orgs: claim button not for the student');
+  check(/Sam Evans/.test(await page.textContent('#org-claim')), 'orgs: claim button not for the student');
   await page.click('#org-claim');
   await page.waitForFunction(() => /Claimed/.test(document.getElementById('msg-org').textContent));
   check(!(await page.isHidden('#form-org')), 'orgs: claimed org not editable');
@@ -778,7 +778,7 @@ async function signIn(page, email) {
   await page.fill('#oa-name', 'Hope Lutheran');
   await page.click('#form-orgadd button[type=submit]');
   await page.waitForSelector('#view-org:not([hidden])');
-  check(/Added and claimed for Sam E\./.test(await page.textContent('#msg-org')), 'orgs: add not confirmed');
+  check(/Added and claimed for Sam Evans/.test(await page.textContent('#msg-org')), 'orgs: add not confirmed');
   // A contact saves but the notes change fails: the status chips follow the server's Claimed to Contacted move,
   // so retrying the notes can't move it back (PR #19 follow-up).
   await page.evaluate(() => { window.previewOrgFail = 'notes'; });
@@ -826,13 +826,13 @@ async function signIn(page, email) {
   await page.selectOption('#org-reassign', 's9');
   await page.click('#org-reassign-go');
   await page.waitForFunction(() => /Assigned/.test(document.getElementById('msg-org').textContent));
-  check(/Robin S\./.test(await page.textContent('#org-info')) && !(await page.isHidden('#form-org')), 'orgs: admin assign did not take');
+  check(/Robin Smith/.test(await page.textContent('#org-info')) && !(await page.isHidden('#form-org')), 'orgs: admin assign did not take');
   // Reassigning a claimed organization asks first, since it can clear the family's notes.
   await page.selectOption('#org-reassign', 's1');
   await page.click('#org-reassign-go');
   check(!(await page.isHidden('#org-reassign-confirm')), 'orgs: reassigning a claimed org did not ask first');
   await page.click('#org-reassign-no');
-  check(await page.isHidden('#org-reassign-confirm') && /Robin S\./.test(await page.textContent('#org-info')), 'orgs: Keep it did not cancel the reassign');
+  check(await page.isHidden('#org-reassign-confirm') && /Robin Smith/.test(await page.textContent('#org-info')), 'orgs: Keep it did not cancel the reassign');
   // An admin recruiting as Me picks the student when adding.
   await page.click('#org-back');
   await page.click('#orgs-add');
@@ -845,7 +845,7 @@ async function signIn(page, email) {
   await page.selectOption('#oa-student', 's9');
   await page.click('#form-orgadd button[type=submit]');
   await page.waitForSelector('#view-org:not([hidden])');
-  check(/Added and claimed for Robin S\./.test(await page.textContent('#msg-org')), 'orgs: admin add not for the picked student');
+  check(/Added and claimed for Robin Smith/.test(await page.textContent('#msg-org')), 'orgs: admin add not for the picked student');
   const sw = await page.evaluate(() => document.documentElement.scrollWidth);
   check(sw <= 390, `orgs: page scrolls sideways (${sw})`);
   check(errors.length === 0, `orgs: errors ${JSON.stringify(errors)}`);
@@ -913,7 +913,7 @@ async function signIn(page, email) {
   check(!(await page.isHidden('#board-progress')) && /judge slots filled/.test(await page.textContent('#board-progress')), 'board: overall progress missing');
   check(await page.locator('#board-progress #chart svg').count() === 1, 'board: burn-up chart missing');
   const byAsks = await page.textContent('#board-students');
-  check(/^1\. Robin S\./.test(byAsks.trim()) && /3 asks/.test(byAsks), `board: wrong order by asks ${byAsks}`);
+  check(/^1\. Robin Smith/.test(byAsks.trim()) && /3 asks/.test(byAsks), `board: wrong order by asks ${byAsks}`);
   check(/Evans/.test(await page.textContent('#board-families')) && /Smith/.test(await page.textContent('#board-families')), 'board: families missing');
   // Issue 59: rank by asks or slots; self-reported "said yes" and the funnel are gone from the club screen.
   check(/asks? \u00b7 (\d+|\u2013) slots?/.test(byAsks), `board: slots not beside asks ${byAsks}`);
@@ -1503,7 +1503,7 @@ for (const theme of ['light', 'dark']) {
   check(/Ranked by slots filled/.test(await page.textContent('#big-stamp')), 'big: not ranked by slots');
   check(await page.locator('#big-club .lb li.empty').count() === 0, 'big: an empty "No one yet" table shows next to real rows');
   const first = await page.locator('#big-club-students .lb li >> nth=0').textContent();
-  check(/^1RobinS\.39$/.test(first.replace(/\s+/g, '')), `big: wrong top student by slots ${first}`);
+  check(/^1RobinSmith39$/.test(first.replace(/\s+/g, '')), `big: wrong top student by slots ${first}`);
   check(await page.locator('#big-club .lb li').evaluateAll((li) => li.every((x) => x.children.length !== 4 || x.children[2].textContent !== '0')), 'big: a student with no asks was named');
   await page.click('#big-rank label:has-text("Asks")');
   check(/Ranked by asks/.test(await page.textContent('#big-stamp')), 'big: Asks did not re-rank');
@@ -1657,7 +1657,7 @@ for (const theme of ['light', 'dark']) {
   await page.goto(base);
   await signIn(page, 'parent@example.com');
   await page.waitForSelector('#view-picker:not([hidden])');
-  await page.click('.person >> nth=1'); // Sam E.
+  await page.click('.person >> nth=1'); // Sam Evans
   await page.waitForSelector('#view-welcome:not([hidden])');
   // Give Sam a person on the hub, then sign in again so no hub is loaded yet.
   await page.click('#go-log');
