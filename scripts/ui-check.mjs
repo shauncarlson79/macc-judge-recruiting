@@ -635,10 +635,12 @@ async function signIn(page, email) {
   // Parents are on the list too, tagged as parents; seen as a parent, the hub shows that family's student cards.
   check(/Parent/.test(await page.textContent('.person:has-text("Pat")')), 'admin: Recruit as has no parent (Pat)');
   check(/Student/.test(await page.textContent('.person:has-text("Sam")')), 'admin: Recruit as student not tagged');
+  // Admin screens show full names (#58).
+  check(/Sam Evans/.test(await page.textContent('.person:has-text("Sam")')), 'admin: Recruit as shows no full last name');
   check(await page.locator('.person:has-text("Fran")').count() === 0, 'admin: Recruit as offers an inactive parent');
   await page.click('.person:has-text("Pat")');
   await page.waitForSelector('#hub:not([hidden])');
-  check(/Viewing as Pat E\./.test(await page.textContent('#viewas-bar')), 'admin: no Viewing as bar for a parent');
+  check(/Viewing as Pat Evans/.test(await page.textContent('#viewas-bar')), 'admin: no Viewing as bar for a parent');
   check(!(await page.isHidden('#family-wrap')) && /Sam E\./.test(await page.textContent('#family-cards')), 'admin: parent view has no family cards');
   // Issue 57 and 59: Sam's card shows asks and slots filled, and a follow-up note for a judge with no slots yet.
   const famText = await page.textContent('#family-cards');
@@ -650,7 +652,7 @@ async function signIn(page, email) {
   await page.waitForSelector('#view-picker:not([hidden])');
   await page.click('.person:has-text("Sam")');
   await page.waitForSelector('#view-welcome:not([hidden])');
-  check(await page.isVisible('#viewas-bar') && /Viewing as Sam E\./.test(await page.textContent('#viewas-bar')), 'admin: no Viewing as bar');
+  check(await page.isVisible('#viewas-bar') && /Viewing as Sam Evans/.test(await page.textContent('#viewas-bar')), 'admin: no Viewing as bar');
   check(await page.isHidden('#change-person') && await page.isHidden('#go-roster'), 'admin: student view shows admin controls');
   await page.click('#go-orgs');
   await page.waitForSelector('#view-orgs:not([hidden])');

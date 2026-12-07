@@ -966,7 +966,7 @@
       VIEWS.forEach(function (v) { $('view-' + v).hidden = v !== name; });
       var asWho = viewingAs() ? currentActor() : null;
       $('viewas-bar').hidden = !asWho || ['public', 'email', 'code', 'picker', 'admin', 'big'].indexOf(name) >= 0; // the big screen is full-screen
-      $('viewas-name').textContent = asWho ? fullName(asWho) : '';
+      $('viewas-name').textContent = asWho ? adminName(asWho) : ''; // only an admin views as someone
       var heading = $('view-' + name).querySelector('h2');
       if (heading) heading.focus();
       placeChart(name);
@@ -1211,6 +1211,11 @@
     function fullName(p) {
       return p.first_name + (p.last_initial ? ' ' + p.last_initial + '.' : '');
     }
+    // Admin screens only: first and full last name, or first name and last initial when no last name is on file.
+    function adminName(p) {
+      var last = String(p.last_name || '').trim();
+      return last ? p.first_name + ' ' + last : fullName(p);
+    }
 
     function currentActor() {
       var id = store.get(ACTOR_KEY);
@@ -1226,11 +1231,12 @@
     function adminHome() { return isAdmin() && !viewingAs(); }
     function home() { return adminHome() ? 'admin' : 'welcome'; } // the screen "Back" returns to, and where load errors show
     function isRecruitAsRole(a) { return a.role === 'student' || a.role === 'parent'; }
-    // Everyone an admin may see the app as: active students and parents (never an admin), by last initial, then first name.
+    // Everyone an admin may see the app as: active students and parents (never an admin), by last name, then first name.
     function recruitAsPeople() {
-      var key = function (a) { return (a.last_initial || '') + ' ' + (a.first_name || ''); };
+      // Last name first, then first name only on a tie, so "Van" sorts before "Van Dyke".
+      var last = function (a) { return String(a.last_name || '').trim() || a.last_initial || ''; };
       return state.actors.filter(function (a) { return a.id !== state.me.id && isRecruitAsRole(a); })
-        .sort(function (a, b) { return key(a).localeCompare(key(b)); });
+        .sort(function (a, b) { return last(a).localeCompare(last(b)) || String(a.first_name || '').localeCompare(String(b.first_name || '')); });
     }
 
     function showAdmin(push) {
@@ -1336,7 +1342,7 @@
         b.className = 'person';
         b.setAttribute('aria-pressed', String(p.id === chosen));
         var name = document.createElement('span');
-        name.textContent = fullName(p);
+        name.textContent = admin ? adminName(p) : fullName(p);
         var role = document.createElement('small');
         role.textContent = p.id === state.me.id ? 'Me' : p.role === 'parent' ? 'Parent' : 'Student';
         b.appendChild(name);
@@ -2502,7 +2508,8 @@
       var meId = String(state.me.id).trim();
       var meRow = r.people.filter(function (p) { return p.id === meId; })[0];
       if (meRow) { state.me.first_name = meRow.first_name; state.me.last_initial = meRow.last_initial; }
-      var pub = function (p) { return { id: p.id, first_name: p.first_name, last_initial: p.last_initial, role: p.role }; };
+      // Admin only (this runs on the roster screen), so the full last name may stay for "Recruit as".
+      var pub = function (p) { return { id: p.id, first_name: p.first_name, last_initial: p.last_initial, last_name: p.last_name || '', role: p.role }; };
       // Only people the server would let the admin act for: active students and parents with a known role.
       var students = r.people.filter(function (p) { return p.active && ((p.is_student && p.role === 'student') || p.role === 'parent') && r.roles.indexOf(p.role) >= 0 && p.id !== meId; });
       state.actors = [pub(state.me)].concat(students.map(pub));
@@ -2551,7 +2558,7 @@
       $('rp-phone').value = p ? p.phone || '' : '';
       $('rp-email').value = p ? p.email || '' : '';
       fillChips('rp-role', state.roster.roles.map(function (role) { return { id: role, label: ROLE_LABEL[role] || role }; }), 'rprole');
-      setChip('rprole', p ? p.role : 'parent');
+      setChip('rprole', p ? p.role : ''); // a new person starts with no role, so the admin must pick one (#56)
       fillFamilies(p ? p.family_id : '');
       fillChips('rp-status', [{ id: 'TRUE', label: 'Active' }, { id: 'FALSE', label: 'Inactive' }], 'rpstatus');
       setChip('rpstatus', p && !p.active ? 'FALSE' : 'TRUE');

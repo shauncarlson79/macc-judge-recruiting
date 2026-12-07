@@ -30,7 +30,7 @@ const FAKE_SERVER = `
     { id: 's2', first_name: 'Sky', last_initial: 'E', role: 'student' }
   ];
   var solo = [{ id: 's9', first_name: 'Robin', last_initial: 'S', role: 'student' }];
-  var adminPeople = [{ id: 'a1', first_name: 'Alex', last_initial: 'A', role: 'admin' }, family[0], family[1], family[2], solo[0]];
+  var adminPeople = [{ id: 'a1', first_name: 'Alex', last_initial: 'A', last_name: 'Admin', role: 'admin' }, family[0], family[1], family[2], solo[0]];
   var signedInAs = null;
   var rosterRows = [
     { id: 'a1', email: 'admin@example.com', first_name: 'Alex', last_name: 'Admin', last_initial: 'A', phone: '', role: 'admin', family_id: '', is_student: 'FALSE', active: 'TRUE' },
@@ -43,9 +43,9 @@ const FAKE_SERVER = `
     { id: 'p9', email: 'quinn@example.com', first_name: 'Quinn', last_initial: 'Q', role: 'parent', family_id: 'fam-3', is_student: 'FALSE', active: 'TRUE' }
   ];
   var rosterFamilies = [{ id: 'fam-1', name: 'Evans', active: 'TRUE' }, { id: 'fam-2', name: 'Smith', active: 'TRUE' }, { id: 'fam-3', name: 'Old', active: 'FALSE' }];
-  // The admin may act for every active student and parent, as on the server (Access.actorsFor); kept in step with roster saves.
+  // The admin may act for every active student and parent, as on the server (Access.actorsFor, which adds full last names for an admin); kept in step with roster saves.
   function syncAdminPeople() {
-    var pub = function (r) { return { id: r.id, first_name: r.first_name, last_initial: r.last_initial, role: r.role }; };
+    var pub = function (r) { return { id: r.id, first_name: r.first_name, last_initial: r.last_initial, last_name: r.last_name || '', role: r.role }; };
     var list = [adminPeople[0]].concat(rosterRows.filter(function (r) {
       return r.active === 'TRUE' && ((r.is_student === 'TRUE' && r.role === 'student') || r.role === 'parent');
     }).map(pub));
