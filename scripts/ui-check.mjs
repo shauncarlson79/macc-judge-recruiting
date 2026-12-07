@@ -1795,9 +1795,18 @@ for (const [width, theme] of [[390, 'light'], [390, 'dark'], [1280, 'light'], [1
   const pics = await pictures();
   check(pics.length === 8 && pics.every((w) => w > 0), `${tag}: pictures missing ${JSON.stringify(pics)}`);
   // Print a quick start: on paper only the quick start shows, and the screen is back to normal afterwards.
+  // Like a phone, print() returns before printing ends; the class must stay until "afterprint".
   await page.evaluate(() => { window.print = () => { window.printedQuick = document.body.classList.contains('print-quick'); }; });
   await page.click('#help-print');
-  check(await page.evaluate(() => window.printedQuick === true && !document.body.classList.contains('print-quick')), `${tag}: quick start print did not set and clear its class`);
+  check(await page.evaluate(() => window.printedQuick === true && document.body.classList.contains('print-quick')), `${tag}: quick start class missing while printing`);
+  await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+  check(await page.evaluate(() => !document.body.classList.contains('print-quick')), `${tag}: quick start class not cleared after printing`);
+  await page.click('#help-print');
+  await page.click('#help-back');
+  await page.waitForSelector('#view-welcome:not([hidden])');
+  check(await page.evaluate(() => !document.body.classList.contains('print-quick')), `${tag}: quick start class not cleared on leaving the help`);
+  await page.click('#go-help');
+  await page.waitForSelector('#view-help:not([hidden])');
   await page.evaluate(() => document.body.classList.add('print-quick'));
   await page.emulateMedia({ media: 'print' });
   check(await page.isVisible('#help-quick') && !(await page.isVisible('#help-signin')) && !(await page.isVisible('#help-back')), `${tag}: quick start print shows more than the quick start`);

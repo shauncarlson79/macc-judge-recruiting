@@ -974,6 +974,7 @@
       if ((name === 'public' || name === 'board') && lastStats) drawChart(lastStats); // it may have been drawn while hidden
       if (name !== 'practice') stopPracticeTimer(); // the timer only runs while you can see it
       if (name !== 'big') stopBig(); // so do the big screen's refresh, turns, and scrolling
+      if (name !== 'help') document.body.classList.remove('print-quick'); // a quick-start print never outlives the help
       if (!push) return;
       var replace = push === 'replace';
       if (hasHistoryApi()) google.script.history[replace ? 'replace' : 'push']({ view: name }, null, name);
@@ -1991,17 +1992,20 @@
       // Signed out: only the sign-in help. Parents and admins also see the parent part; only admins see the admin part.
       var role = state.me ? state.me.role : '';
       var allowed = { signin: true, start: !!role, recruit: !!role, faq: !!role, parent: role === 'parent' || role === 'admin', admin: role === 'admin' };
-      var parts = body.querySelectorAll('[data-help]');
-      for (var j = 0; j < parts.length; j++) parts[j].hidden = !allowed[parts[j].getAttribute('data-help')];
+      // Every top-level part is hidden unless its data-help names someone allowed (a part with no tag stays hidden).
+      var parts = body.children;
+      for (var j = 0; j < parts.length; j++) parts[j].hidden = allowed[parts[j].getAttribute('data-help')] !== true;
       if (!role && $('help-signin')) $('help-signin').open = true;
       $('help-print').hidden = !role || !$('help-quick');
     }
 
-    // Prints only the one-page quick start (the print styles hide the rest while body has .print-quick).
+    // Prints only the one-page quick start (the print styles hide the rest while body has .print-quick). Phones open the
+    // print sheet after print() returns, so the class comes off when printing ends, or when the help screen is left.
+    function endQuickPrint() { document.body.classList.remove('print-quick'); }
     $('help-print').addEventListener('click', function () {
       document.body.classList.add('print-quick');
+      window.addEventListener('afterprint', endQuickPrint, { once: true });
       window.print();
-      document.body.classList.remove('print-quick');
     });
 
     ['go-help', 'admin-help', 'public-help', 'code-help'].forEach(function (id) {
