@@ -192,12 +192,20 @@ const FAKE_SERVER = `
   function hubFor(actorId) {
     var mine = invites.filter(function (r) { return r.credited_to_id === actorId; });
     var actor = signedInAs.filter(function (p) { return p.id === actorId; })[0];
+    var goals = { totalJudges: 173, judgesPerStudent: 5, asksPerStudent: 7 };
+    // A parent recruiting as "Me" also gets each family student's counts, as on the server.
+    var fam = signedInAs[0].role === 'parent' && actorId === signedInAs[0].id
+      ? signedInAs.filter(function (p) { return p.role === 'student'; }).map(function (st) {
+        var c = Invites.hub(invites.filter(function (r) { return r.credited_to_id === st.id; }), [], LOOKUPS.statuses, goals, TODAY, LOOKUPS.judgeTypes).counts;
+        return { id: st.id, first_name: st.first_name, last_initial: st.last_initial, asks: c.asks, said_yes: c.said_yes, registered: c.registered };
+      }) : undefined;
     return {
+      family: fam,
       ok: true, actor: actor, today: TODAY, recruiting_start: CONFIG.recruiting_start,
       can_confirm: signedInAs[0].role === 'admin',
       lookups: { judgeTypes: slim(LOOKUPS.judgeTypes), relationships: slim(LOOKUPS.relationships), methods: slim(LOOKUPS.methods), statuses: slim(LOOKUPS.statuses) },
       retired_labels: Settings.retiredLabels([LOOKUPS.judgeTypes, LOOKUPS.relationships, LOOKUPS.methods, LOOKUPS.statuses]),
-      hub: Invites.hub(mine, contacts, LOOKUPS.statuses, { totalJudges: 173, judgesPerStudent: 5, asksPerStudent: 7 }, TODAY, LOOKUPS.judgeTypes),
+      hub: Invites.hub(mine, contacts, LOOKUPS.statuses, goals, TODAY, LOOKUPS.judgeTypes),
       club: { slots: stats().slots, need: 356, target: 380, asks: invites.length + 6, ask_goal: 7 * 9, judges: stats().judges, judge_goal: 173 }
     };
   }

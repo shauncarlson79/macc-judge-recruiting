@@ -77,6 +77,19 @@ var InvitesApi = (function () {
     });
   }
 
+  /** Each student in the parent's family (Access.actorsFor: only their own) with asks, said yes, and registered. */
+  function familyStats(s, lk, goals, cfg) {
+    var students = Access.actorsFor(s.me, s.roster).filter(function (a) { return a.role === 'student'; });
+    if (!students.length) return [];
+    var invites = Db.readTable('Invites');
+    var today = todayFor(cfg);
+    return students.map(function (st) {
+      var theirs = invites.filter(function (r) { return r.credited_to_id === st.id; });
+      var c = Invites.hub(theirs, [], lk.statuses, goals, today, lk.judgeTypes, cfg.timezone).counts;
+      return { id: st.id, first_name: st.first_name, last_initial: st.last_initial, asks: c.asks, said_yes: c.said_yes, registered: c.registered };
+    });
+  }
+
   function build(s, actorId) {
     var cfg = Db.config().values;
     var lk = lookups();
@@ -87,7 +100,7 @@ var InvitesApi = (function () {
     var actor = Access.actorsFor(s.me, s.roster).filter(function (a) { return a.id === actorId; })[0];
     var club = StatsApi.publicStats();
     var goals = studentGoals(cfg, s.roster);
-    return {
+    var out = {
       ok: true,
       actor: actor,
       can_confirm: isAdmin(s.me), // may set Registered; the server checks again on save
@@ -103,6 +116,9 @@ var InvitesApi = (function () {
         judges: club.judges == null ? null : club.judges, judge_goal: goals.totalJudges
       }
     };
+    // A parent recruiting as themselves also sees each of their family's students against the same goals.
+    if (s.me.role === 'parent' && actorId === String(s.me.id).trim()) out.family = familyStats(s, lk, goals, cfg);
+    return out;
   }
 
   function hubData(token, actorId) {
