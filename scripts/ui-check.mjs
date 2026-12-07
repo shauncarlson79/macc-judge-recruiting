@@ -261,8 +261,16 @@ async function signIn(page, email) {
   await page.waitForFunction(() => /Slots/.test(document.getElementById('msg-jedit').textContent));
   await audit(page, 'judge form');
   await page.fill('#je-slots', '7');
+  // Issue 66: Date registered starts on today, and a future date is refused.
+  const todayDate = await page.inputValue('#je-date');
+  check(/^\d{4}-\d{2}-\d{2}$/.test(todayDate), `judges: Date registered did not default to today (${todayDate})`);
+  await page.fill('#je-date', '2099-01-01');
+  await page.click('#form-jedit button[type=submit]');
+  await page.waitForFunction(() => /future/.test(document.getElementById('msg-jedit').textContent));
+  await page.fill('#je-date', todayDate);
   await page.click('#form-jedit button[type=submit]');
   await page.waitForSelector('#view-judges:not([hidden])');
+  check(/registered /.test(await page.textContent('#judges-list .prow:has-text("Curie")')), 'judges: list line has no date registered');
   check(/Saved\. Marie Curie/.test(await page.textContent('#msg-judges')), 'judges: no saved message');
   check(/7 judges, 27 slots · 3 unassigned/.test(await page.textContent('#judges-total')), 'judges: totals wrong');
   const names = async () => page.locator('#judges-list .prow span').allTextContents();
@@ -296,6 +304,7 @@ async function signIn(page, email) {
   await page.click('#judges-list .prow:has-text("Barbara Liskov")');
   await page.waitForSelector('#view-jedit:not([hidden])');
   check(await page.inputValue('#je-slots') === '0', 'judges: a 0-slot judge did not open with 0 slots');
+  check(await page.inputValue('#je-date') === '2026-12-04', 'judges: an edit did not open with the saved date registered');
   await page.click('#form-jedit button[type=submit]');
   await page.waitForSelector('#view-judges:not([hidden])');
   check(/Saved\. Barbara Liskov/.test(await page.textContent('#msg-judges')) && /No slots yet/.test(await page.textContent('#judges-list .prow:has-text("Barbara Liskov")')), 'judges: a 0-slot judge did not save as 0');

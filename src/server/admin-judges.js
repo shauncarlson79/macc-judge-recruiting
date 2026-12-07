@@ -41,7 +41,8 @@ var JudgesApi = (function () {
       judges: Judges.list(rows, Db.readTable('Matches'), roster, allTypes),
       judge_types: types,
       people: Judges.referrers(roster).map(function (p) { return { id: p.id, name: p.name, role: p.role }; }),
-      totals: Judges.totals(rows)
+      totals: Judges.totals(rows),
+      today: todayFor(Db.config().values) // the form's default date registered
     };
   }
 
@@ -104,7 +105,11 @@ var JudgesApi = (function () {
       if (no) return no;
       var rows = Db.readTable('RegisteredJudges');
       var roster = Db.readTable('Roster');
-      var checked = Judges.validate(judge, { rows: rows, judgeTypes: Db.readTable('JudgeTypes'), roster: roster, matches: Db.readTable('Matches') });
+      var cfg = Db.config().values;
+      var checked = Judges.validate(judge, {
+        rows: rows, judgeTypes: Db.readTable('JudgeTypes'), roster: roster, matches: Db.readTable('Matches'),
+        today: todayFor(cfg), recruitingStart: cfg.recruiting_start // date registered: recruiting start to today
+      });
       if (!checked.ok) return checked;
       var v = checked.value;
       var now = new Date(authNow_()).toISOString();
@@ -118,7 +123,6 @@ var JudgesApi = (function () {
         v.import_id = '';
         v.active = 'TRUE';
         v.entered_by_id = meId;
-        v.first_seen_date = todayFor(Db.config().values);
         Db.append('RegisteredJudges', v);
       }
       var who = roster.filter(function (p) { return trimmed(p.id) === checked.referred_by_id; })[0]; // may be inactive (kept on an edit)

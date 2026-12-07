@@ -50,8 +50,11 @@ var Judges = (function () {
 
   /**
    * Checks one judge from the entry form. input: { id, first_name, last_name, judge_type_id, email, phone,
-   * referred_by_id, slots }. opts: { rows (RegisteredJudges), judgeTypes, roster, matches }. An edit may keep
-   * the judge's current type and referrer even if since retired or made inactive.
+   * referred_by_id, slots, date_registered }. opts: { rows (RegisteredJudges), judgeTypes, roster, matches, today,
+   * recruitingStart }. An edit may keep the judge's current type, referrer, and date registered even if since retired,
+   * made inactive, or (for the date) outside today's allowed range.
+   * date_registered (issue 66): the day they signed up on NCFCA, 'YYYY-MM-DD', blank = today; from the recruiting start
+   * to today. Saved in the first_seen_date column.
    * Returns { ok: true, value, referred_by_id } or { ok: false, message }.
    */
   function validate(input, opts) {
@@ -84,14 +87,33 @@ var Judges = (function () {
     var oldRef = old ? (referrerOf(o.matches)[id] || '') : '';
     var ref = wantRef && wantRef === oldRef ? { ok: true, value: oldRef } : checkReferrer(e.referred_by_id, o.roster);
     if (!ref.ok) return ref;
+    var date = checkDate(e.date_registered, old ? trimmed(old.first_seen_date) : '', trimmed(o.today), trimmed(o.recruitingStart));
+    if (!date.ok) return date;
     return {
       ok: true,
       value: {
         first_name: first, last_name: last, judge_type_id: typeId, judge_type: text(type.label), email: email, phone: phone,
-        slots: String(Number(slotsText))
+        slots: String(Number(slotsText)), first_seen_date: date.value
       },
       referred_by_id: ref.value
     };
+  }
+
+  function isDay(v) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+    var d = new Date(v + 'T00:00:00Z');
+    return !isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v;
+  }
+
+  /** Date registered: blank means today; a real day from the recruiting start to today, or the judge's saved date. */
+  function checkDate(input, saved, today, start) {
+    var want = trimmed(input) || today;
+    if (!want) return { ok: true, value: '' }; // no date and no today given: counts from the recruiting start
+    if (!isDay(want)) return fail('Date registered doesn\u2019t look right. Pick a date.');
+    if (saved && want === saved) return { ok: true, value: want }; // an edit keeps its date as it was
+    if (isDay(today) && want > today) return fail('Date registered can\u2019t be in the future.');
+    if (isDay(start) && want < start) return fail('Date registered can\u2019t be before recruiting started (' + start + ').');
+    return { ok: true, value: want };
   }
 
   /** The current referrer of each judge: the first Matches row for it (as the board credits slots). */
@@ -129,7 +151,8 @@ var Judges = (function () {
       return {
         id: id, first_name: text(r.first_name), last_name: text(r.last_name), judge_type_id: typeIdFor(r, judgeTypes),
         judge_type: text(r.judge_type), email: text(r.email), phone: text(r.phone),
-        slots: isFinite(n) && n > 0 ? Math.floor(n) : 0, referred_by_id: by, referred_by: by ? (names[by] || 'Not on the roster') : ''
+        slots: isFinite(n) && n > 0 ? Math.floor(n) : 0, referred_by_id: by, referred_by: by ? (names[by] || 'Not on the roster') : '',
+        date_registered: isDay(trimmed(r.first_seen_date)) ? trimmed(r.first_seen_date) : ''
       };
     }).sort(function (a, b) {
       var x = (a.last_name + ' ' + a.first_name).toLowerCase(), y = (b.last_name + ' ' + b.first_name).toLowerCase();

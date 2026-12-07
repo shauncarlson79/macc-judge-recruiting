@@ -728,6 +728,7 @@
           <div class="field"><label for="je-phone">Phone (optional)</label><input id="je-phone" type="text" inputmode="tel" autocomplete="off" maxlength="30"></div>
           <div class="field"><label for="je-ref">Referred by</label><select id="je-ref"></select></div>
           <div class="field"><label for="je-slots">Number of slots</label><input id="je-slots" type="text" inputmode="numeric" autocomplete="off" maxlength="2"></div>
+          <div class="field"><label for="je-date">Date registered</label><input id="je-date" type="date"><p class="note">The day they signed up on NCFCA. The slots-filled chart grows from this date.</p></div>
           <p class="msg" id="msg-jedit" role="status" aria-live="polite"></p>
           <button type="submit" class="btn btn-primary">Save judge</button>
           <button type="button" class="btn btn-secondary" id="je-remove" hidden>Remove from the list</button>
@@ -1103,7 +1104,7 @@
       ['judges-list', 'big-un-list', 'je-ref', 'je-type'].forEach(clearEl);
       $('h-jedit').textContent = 'Add a registered judge';
       ['msg-judges', 'msg-jedit'].forEach(function (id) { say(id, ''); });
-      ['je-last', 'je-first', 'je-email', 'je-phone', 'je-slots', 'judges-filter'].forEach(function (id) { $(id).value = ''; });
+      ['je-last', 'je-first', 'je-email', 'je-phone', 'je-slots', 'je-date', 'judges-filter'].forEach(function (id) { $(id).value = ''; });
       $('judges-summary').textContent = 'Enter each judge who signs up on NCFCA. The public slot count is the total of this list.';
       draft = null;
       lastLog = null;
@@ -2306,7 +2307,10 @@
       $('judges-total').textContent = line + '.';
     }
 
-    function judgeLine(j) { return j.judge_type + ' · ' + (j.slots ? num(j.slots) + (j.slots === 1 ? ' slot' : ' slots') : 'No slots yet') + ' · ' + (j.referred_by || 'Unassigned'); }
+    function judgeLine(j) {
+      return j.judge_type + ' · ' + (j.slots ? num(j.slots) + (j.slots === 1 ? ' slot' : ' slots') : 'No slots yet') + ' · ' + (j.referred_by || 'Unassigned') +
+        (j.date_registered ? ' · registered ' + fmtDate(j.date_registered) : '');
+    }
 
     function renderJudges() {
       var d = state.judges, box = clearEl('judges-list');
@@ -2405,6 +2409,8 @@
       if (j && j.referred_by_id && !d.people.some(function (p) { return p.id === j.referred_by_id; })) refs.push({ id: j.referred_by_id, label: j.referred_by + ' (inactive)' });
       fillSelect('je-ref', refs, j ? j.referred_by_id : '');
       $('je-slots').value = j ? String(j.slots) : '';
+      $('je-date').value = j ? (j.date_registered || '') : (d.today || '');
+      $('je-date').max = d.today || '';
       $('je-remove').hidden = !j;
       $('je-confirm').hidden = true;
       say('msg-jedit', '');
@@ -2423,7 +2429,8 @@
       e.preventDefault();
       var judge = {
         id: state.jedit || '', last_name: $('je-last').value.trim(), first_name: $('je-first').value.trim(), judge_type_id: $('je-type').value,
-        email: $('je-email').value.trim(), phone: $('je-phone').value.trim(), referred_by_id: $('je-ref').value, slots: $('je-slots').value.trim()
+        email: $('je-email').value.trim(), phone: $('je-phone').value.trim(), referred_by_id: $('je-ref').value, slots: $('je-slots').value.trim(),
+        date_registered: $('je-date').value.trim()
       };
       say('msg-jedit', '');
       call('jedit', 'judgeSave', [store.get(TOKEN_KEY), judge], function (r) {
@@ -4111,6 +4118,7 @@
         rows.appendChild(tr0);
       }
       s.chart.points.forEach(function (pt) {
+        if (pt.step) return; // helper points only shape the area; the table lists the days the total changed
         var tr = document.createElement('tr');
         tr.appendChild(text('td', fmtDate(pt.date)));
         tr.appendChild(text('td', num(pt.slots)));
