@@ -1232,9 +1232,10 @@
     function isRecruitAsRole(a) { return a.role === 'student' || a.role === 'parent'; }
     // Everyone an admin may see the app as: active students and parents (never an admin), by last name, then first name.
     function recruitAsPeople() {
-      var key = function (a) { return (String(a.last_name || '').trim() || a.last_initial || '') + ' ' + (a.first_name || ''); };
+      // Last name first, then first name only on a tie, so "Van" sorts before "Van Dyke".
+      var last = function (a) { return String(a.last_name || '').trim() || a.last_initial || ''; };
       return state.actors.filter(function (a) { return a.id !== state.me.id && isRecruitAsRole(a); })
-        .sort(function (a, b) { return key(a).localeCompare(key(b)); });
+        .sort(function (a, b) { return last(a).localeCompare(last(b)) || String(a.first_name || '').localeCompare(String(b.first_name || '')); });
     }
 
     function showAdmin(push) {
