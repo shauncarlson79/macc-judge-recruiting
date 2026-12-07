@@ -966,7 +966,7 @@
       VIEWS.forEach(function (v) { $('view-' + v).hidden = v !== name; });
       var asWho = viewingAs() ? currentActor() : null;
       $('viewas-bar').hidden = !asWho || ['public', 'email', 'code', 'picker', 'admin', 'big'].indexOf(name) >= 0; // the big screen is full-screen
-      $('viewas-name').textContent = asWho ? adminName(asWho) : ''; // only an admin views as someone
+      $('viewas-name').textContent = asWho ? fullName(asWho) : '';
       var heading = $('view-' + name).querySelector('h2');
       if (heading) heading.focus();
       placeChart(name);
@@ -1208,13 +1208,10 @@
       ['msg-log1', 'msg-log2', 'msg-log3', 'msg-log4', 'msg-person'].forEach(function (id) { say(id, ''); });
     }
 
+    // "First Last" for roster people on signed-in screens (RFC #67), or "First L." when no last name is saved.
     function fullName(p) {
-      return p.first_name + (p.last_initial ? ' ' + p.last_initial + '.' : '');
-    }
-    // Admin screens only: first and full last name, or first name and last initial when no last name is on file.
-    function adminName(p) {
       var last = String(p.last_name || '').trim();
-      return last ? p.first_name + ' ' + last : fullName(p);
+      return p.first_name + (last ? ' ' + last : p.last_initial ? ' ' + p.last_initial + '.' : '');
     }
 
     function currentActor() {
@@ -1342,7 +1339,7 @@
         b.className = 'person';
         b.setAttribute('aria-pressed', String(p.id === chosen));
         var name = document.createElement('span');
-        name.textContent = admin ? adminName(p) : fullName(p);
+        name.textContent = fullName(p);
         var role = document.createElement('small');
         role.textContent = p.id === state.me.id ? 'Me' : p.role === 'parent' ? 'Parent' : 'Student';
         b.appendChild(name);
@@ -2507,8 +2504,7 @@
     function syncActors(r) {
       var meId = String(state.me.id).trim();
       var meRow = r.people.filter(function (p) { return p.id === meId; })[0];
-      if (meRow) { state.me.first_name = meRow.first_name; state.me.last_initial = meRow.last_initial; }
-      // Admin only (this runs on the roster screen), so the full last name may stay for "Recruit as".
+      if (meRow) { state.me.first_name = meRow.first_name; state.me.last_initial = meRow.last_initial; state.me.last_name = meRow.last_name || ''; }
       var pub = function (p) { return { id: p.id, first_name: p.first_name, last_initial: p.last_initial, last_name: p.last_name || '', role: p.role }; };
       // Only people the server would let the admin act for: active students and parents with a known role.
       var students = r.people.filter(function (p) { return p.active && ((p.is_student && p.role === 'student') || p.role === 'parent') && r.roles.indexOf(p.role) >= 0 && p.id !== meId; });

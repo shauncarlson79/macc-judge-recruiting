@@ -111,7 +111,7 @@ var Orgs = (function () {
 
   function personName(roster, id) {
     var p = (roster || []).filter(function (r) { return String(r.id).trim() === String(id || '').trim(); })[0];
-    return p ? text(p.first_name) + ' ' + text(p.last_initial) + '.' : '';
+    return p ? A.displayName(p) : '';
   }
 
   /**

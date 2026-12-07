@@ -142,7 +142,7 @@ and type just the 6 digits into the chat. That's about 6 sign-ins in total. Code
 | Who's recruiting | A parent can pick each of their own students, and only those. |
 | Personal hub and wizard | Logging an invite adds one row to `Invites` and one to `Contacts`, and the ask count goes up by 1. A follow-up contact does **not** add an ask. Changing a status moves it through the funnel. A duplicate warning appears for a repeated name or email. A name starting with `=` is saved with a leading apostrophe. |
 | Club progress and big screen | The burn-up draws Nov 15 to Dec 5 with milestone lines. The weekly and funnel charts match the sheet. The big-screen mode fits a TV-sized window. |
-| Leaderboards | Signed-in members only. First name and last initial only. Season and rolling 7 days. Ties share a place. |
+| Leaderboards | Signed-in members only. First and last name (RFC #67). Season and rolling 7 days. Ties share a place. |
 | Organizations | Claiming an organization stops a second family from claiming it. Contacts save. |
 | Guide, scripts, and library | Scripts show. "My copy" edits save. After an admin edits the master, the "updated original" notice appears. Print view looks right. |
 | Admin: Settings, Roster, Library | Only `+admin` can open them. A student alias gets refused. Changes save and add `AuditLog` rows. A bad value (text in `slot_need`) falls back without breaking the page. |

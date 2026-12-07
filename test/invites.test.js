@@ -332,9 +332,10 @@ test('hubData: a parent recruiting as themselves sees only their own family’s 
   const parent = env.signIn('parent@example.com');
   env.context.logInvite(parent, 'r-s1', ENTRY);
   env.context.logInvite(env.signIn('robin@example.com'), 'r-s3', { ...ENTRY, email: 'other@example.com', first_name: 'Other' });
+  env.context.Db.update('Roster', 'id', 'r-s1', { last_name: ' Evans ' }); // family cards show full names (RFC #67)
   env.context.Db.forgetAll();
   const fam = plain(env.context.hubData(parent, 'r-pa')).family;
-  assert.deepEqual(fam, [{ id: 'r-s1', first_name: 'Sam', last_initial: 'E', asks: 1, said_yes: 0, judges: 0, slots: 0, no_slots: [] }]);
+  assert.deepEqual(fam, [{ id: 'r-s1', first_name: 'Sam', last_initial: 'E', last_name: 'Evans', asks: 1, said_yes: 0, judges: 0, slots: 0, no_slots: [] }]);
   // Recruiting as a student, or signed in as a student, there is no family section.
   assert.equal(plain(env.context.hubData(parent, 'r-s1')).family, undefined);
   assert.equal(plain(env.context.hubData(env.signIn('robin@example.com'), 'r-s3')).family, undefined);
@@ -350,7 +351,7 @@ test('hubData/logInvite: an admin recruiting as a parent sees that family and cr
   const h = plain(env.context.hubData(admin, 'r-pa'));
   assert.equal(h.actor.id, 'r-pa');
   assert.equal(h.hub.counts.asks, 1, 'the invite is credited to the parent');
-  assert.deepEqual(h.family, [{ id: 'r-s1', first_name: 'Sam', last_initial: 'E', asks: 1, said_yes: 0, judges: 0, slots: 0, no_slots: [] }]);
+  assert.deepEqual(h.family, [{ id: 'r-s1', first_name: 'Sam', last_initial: 'E', last_name: '', asks: 1, said_yes: 0, judges: 0, slots: 0, no_slots: [] }]);
   // The admin as themselves, or as a student, gets no family section.
   assert.equal(plain(env.context.hubData(admin, 'r-admin')).family, undefined);
   assert.equal(plain(env.context.hubData(admin, 'r-s3')).family, undefined);

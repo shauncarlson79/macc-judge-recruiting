@@ -90,7 +90,7 @@ var InvitesApi = (function () {
     if (!fam) return [];
     var students = activeStudents(s.roster)
       .filter(function (r) { return r.role === 'student' && tid(r.family_id) === fam && tid(r.id) !== pid; })
-      .map(function (r) { return { id: tid(r.id), first_name: r.first_name, last_initial: r.last_initial }; });
+      .map(function (r) { return { id: tid(r.id), first_name: r.first_name, last_initial: r.last_initial, last_name: tid(r.last_name) }; });
     if (!students.length) return [];
     var invites = Db.readTable('Invites');
     var today = todayFor(cfg);
@@ -99,7 +99,7 @@ var InvitesApi = (function () {
       var c = Invites.hub(theirs, [], lk.statuses, goals, today, lk.judgeTypes, cfg.timezone).counts;
       var got = Judges.creditFor(reg.rows, reg.matches, st.id);
       return {
-        id: st.id, first_name: st.first_name, last_initial: st.last_initial, asks: c.asks, said_yes: c.said_yes,
+        id: st.id, first_name: st.first_name, last_initial: st.last_initial, last_name: st.last_name, asks: c.asks, said_yes: c.said_yes,
         judges: got.judges, slots: got.slots, no_slots: got.no_slots
       };
     });

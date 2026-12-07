@@ -6,8 +6,8 @@
  * - student: themselves only
  * - anything else (unknown role, inactive person): nobody, so access fails closed
  *
- * Only first name, last initial, role, and id leave this module, never emails. An admin also gets each
- * person's full last name (admin screens may show full names; boards and everyone else keep the initial).
+ * Only id, first name, last name, last initial, and role leave this module, never emails or phones. Signed-in
+ * members see full names (RFC #67); the initial is the fallback for someone saved before full last names were kept.
  */
 var Access = (function () {
   'use strict';
@@ -34,10 +34,17 @@ var Access = (function () {
     return Boolean(row && row.id && isActive(row) && ROLES.indexOf(row.role) >= 0);
   }
 
-  function publicPerson(row, withLastName) {
-    var out = { id: row.id, first_name: row.first_name, last_initial: row.last_initial, role: row.role };
-    if (withLastName) out.last_name = String(row.last_name == null ? '' : row.last_name).trim();
-    return out;
+  function text(v) { return String(v == null ? '' : v).trim(); }
+
+  function publicPerson(row) {
+    return { id: row.id, first_name: row.first_name, last_initial: row.last_initial, last_name: text(row.last_name), role: row.role };
+  }
+
+  /** "First Last" for signed-in screens, or "First L." for someone saved before full last names were kept. */
+  function displayName(row) {
+    if (!row) return '';
+    var last = text(row.last_name) || (text(row.last_initial) ? text(row.last_initial) + '.' : '');
+    return (text(row.first_name) + ' ' + last).trim();
   }
 
   /** People this roster member may act for, starting with themselves. */
@@ -51,9 +58,8 @@ var Access = (function () {
     } else if (me.role === 'parent' && me.family_id) {
       others = people.filter(function (r) { return isStudent(r) && r.family_id === me.family_id; });
     }
-    var admin = me.role === 'admin'; // only an admin's "Recruit as" list shows full last names
-    var out = [publicPerson(me, admin)];
-    others.forEach(function (r) { if (r.id !== me.id) out.push(publicPerson(r, admin)); });
+    var out = [publicPerson(me)];
+    others.forEach(function (r) { if (r.id !== me.id) out.push(publicPerson(r)); });
     return out;
   }
 
@@ -78,6 +84,7 @@ var Access = (function () {
     isActive: isActive,
     isValidMember: isValidMember,
     actorsFor: actorsFor,
+    displayName: displayName,
     canActFor: canActFor,
     safeEqual: safeEqual
   };

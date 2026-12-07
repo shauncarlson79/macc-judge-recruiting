@@ -57,21 +57,28 @@ test('Access: who each role may act for', () => {
   assert.ok(!JSON.stringify(Access.actorsFor(ROSTER[0], ROSTER)).includes('@')); // never emails
 });
 
-test('Access.actorsFor: full last names go to an admin only ("Recruit as"), never to parents or students', () => {
+test('Access.actorsFor: every signed-in role gets full last names (RFC #67), trimmed, never emails or phones', () => {
   const last = { 'r-admin': 'Adams', 'r-pa': 'Evans', 'r-s1': 'Evans', 'r-s2': ' Evans ', 'r-s3': '' };
-  const roster = ROSTER.map((r) => ({ ...r, last_name: last[r.id] }));
-  const admin = Access.actorsFor(roster[0], roster);
-  assert.deepEqual(admin.map((a) => [a.id, a.last_name]),
-    [['r-admin', 'Adams'], ['r-pa', 'Evans'], ['r-s1', 'Evans'], ['r-s2', 'Evans'], ['r-s3', '']]); // trimmed; blank stays blank
-  assert.ok(admin.every((a) => a.last_initial !== undefined)); // the initial is still there for boards
-  for (const me of [roster[1], roster[2], roster[4]]) { // parent, student, student
-    const out = Access.actorsFor(me, roster);
-    assert.ok(out.length > 0);
-    assert.ok(out.every((a) => !('last_name' in a)), me.id + ' got a full last name');
+  const roster = ROSTER.map((r) => ({ ...r, last_name: last[r.id], phone: '218-555-0100' }));
+  assert.deepEqual(Access.actorsFor(roster[0], roster).map((a) => [a.id, a.last_name]),
+    [['r-admin', 'Adams'], ['r-pa', 'Evans'], ['r-s1', 'Evans'], ['r-s2', 'Evans'], ['r-s3', '']]); // blank stays blank
+  assert.deepEqual(Access.actorsFor(roster[1], roster).map((a) => a.last_name), ['Evans', 'Evans', 'Evans']); // parent
+  assert.deepEqual(Access.actorsFor(roster[4], roster).map((a) => a.last_name), ['']); // student, none saved
+  for (const me of [roster[0], roster[1], roster[4]]) {
+    const text = JSON.stringify(Access.actorsFor(me, roster));
+    assert.ok(!text.includes('@') && !text.includes('555'), me.id + ' got an email or phone');
   }
 });
 
-test('describe: an admin gets full last names on actors; a parent does not', () => {
+test('Access.displayName: "First Last", or "First L." when no last name is saved', () => {
+  assert.equal(Access.displayName({ first_name: ' Sam ', last_name: ' Evans ', last_initial: 'E' }), 'Sam Evans');
+  assert.equal(Access.displayName({ first_name: 'Robin', last_name: '', last_initial: 'S' }), 'Robin S.');
+  assert.equal(Access.displayName({ first_name: 'Robin', last_initial: 'S' }), 'Robin S.');
+  assert.equal(Access.displayName({ first_name: 'Kai' }), 'Kai');
+  assert.equal(Access.displayName(null), '');
+});
+
+test('describe: signed-in members get full last names on actors', () => {
   const env = setupEnv();
   env.context.Db.update('Roster', 'id', 'r-s3', { last_name: 'Silva' });
   env.context.Db.update('Roster', 'id', 'r-s1', { last_name: 'Evans' });
@@ -79,12 +86,10 @@ test('describe: an admin gets full last names on actors; a parent does not', () 
     env.context.requestCode(email);
     return plain(env.context.verifyCode(email, env.lastCode()));
   };
-  const admin = signIn('admin@example.com');
-  assert.equal(admin.actors.find((a) => a.id === 'r-s3').last_name, 'Silva');
-  assert.ok(!('last_name' in admin.me)); // "me" is unchanged
+  assert.equal(signIn('admin@example.com').actors.find((a) => a.id === 'r-s3').last_name, 'Silva');
   const parent = signIn('parent.a@example.com');
-  assert.ok(!JSON.stringify(parent).includes('last_name'));
-  assert.ok(!JSON.stringify(parent).includes('Evans'));
+  assert.equal(parent.actors.find((a) => a.id === 'r-s1').last_name, 'Evans');
+  assert.ok(!JSON.stringify(parent).includes('Silva')); // still only the people they may act for
 });
 
 test('Access.safeEqual: equal only for identical strings', () => {

@@ -26,7 +26,7 @@ var Roster = (function () {
 
   /**
    * Checks a person from the roster form. input: { id, first_name, last_name, phone, email, role, family_id,
-   * new_family, active }. last_initial is filled from last_name (boards show only first name and last initial).
+   * new_family, active }. last_initial is filled from last_name (the fallback name for rows saved before full last names were kept).
    * phone is optional, and like email it is seen only on the admin roster screens. id is '' for a new person. meId is the signed-in admin's roster id.
    * Returns { ok: true, value, newFamily } (newFamily is a cleaned name or '') or { ok: false, message }.
    */
