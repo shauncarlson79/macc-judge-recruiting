@@ -71,6 +71,10 @@ test('Judges.typeIdFor and list: a row with only a type name (saved before its i
   const r = Judges.validate({ ...GOOD, id: 'j1', judge_type_id: 'jt-community' }, { rows: [{ id: 'j1', judge_type: 'Community', active: 'TRUE' }], judgeTypes: TYPES, roster: ROSTER });
   assert.equal(r.ok, true, r.message);
   assert.equal(r.value.judge_type_id, 'jt-community');
+  // A name-only row whose type has since been retired can still be saved unchanged.
+  const gone = Judges.validate({ ...GOOD, id: 'j1', judge_type_id: 'jt-gone' }, { rows: [{ id: 'j1', judge_type: 'Gone', active: 'TRUE' }], judgeTypes: TYPES, roster: ROSTER });
+  assert.equal(gone.ok, true, gone.message);
+  assert.equal(gone.value.judge_type_id, 'jt-gone');
 });
 
 test('Judges.referrers: active students and parents by full name; an initial when no last name yet', () => {
@@ -189,6 +193,20 @@ test('judgeSave: editing a judge whose referrer was made inactive keeps them cre
   assert.equal(env.context.Db.readTable('RegisteredJudges')[0].referred_by_text, 'Pat Evans');
   // A different judge can't be newly credited to them.
   assert.match(env.context.judgeSave(admin, { ...ENTRY, referred_by_id: 'r-pa' }).message, /referred/);
+});
+
+test('judgesData and judgeSave: name-only rows (saved before setup added judge_type_id) get their type, retired ones too, and a save stores the id', () => {
+  const env = setupEnv();
+  const Db = env.context.Db;
+  Db.append('JudgeTypes', { id: 'jt-gone', label: 'Gone', active: 'FALSE', sort: '99' });
+  Db.append('RegisteredJudges', { id: 'rj-a', first_name: 'Ada', last_name: 'Lovelace', judge_type: 'Community', slots: '2', active: 'TRUE' });
+  Db.append('RegisteredJudges', { id: 'rj-b', first_name: 'Alan', last_name: 'Turing', judge_type: 'Gone', slots: '1', active: 'TRUE' });
+  const admin = env.signIn('admin@example.com');
+  const byId = (d) => Object.fromEntries(d.judges.map((j) => [j.id, j.judge_type_id]));
+  assert.deepEqual(byId(plain(env.context.judgesData(admin))), { 'rj-a': 'jt-community', 'rj-b': 'jt-gone' });
+  const r = plain(env.context.judgeSave(admin, { ...ENTRY, id: 'rj-b', first_name: 'Alan', last_name: 'Turing', judge_type_id: 'jt-gone', referred_by_id: '', slots: '1' }));
+  assert.equal(r.ok, true, r.message);
+  assert.equal(Db.readTable('RegisteredJudges').filter((x) => x.id === 'rj-b')[0].judge_type_id, 'jt-gone');
 });
 
 test('judgesAssign: sets several at once, and writes nothing if any is refused', () => {
