@@ -2517,7 +2517,7 @@
       $('rp-phone').value = p ? p.phone || '' : '';
       $('rp-email').value = p ? p.email || '' : '';
       fillChips('rp-role', state.roster.roles.map(function (role) { return { id: role, label: ROLE_LABEL[role] || role }; }), 'rprole');
-      setChip('rprole', p ? p.role : 'parent');
+      setChip('rprole', p ? p.role : ''); // a new person starts with no role, so the admin must pick one (#56)
       fillFamilies(p ? p.family_id : '');
       fillChips('rp-status', [{ id: 'TRUE', label: 'Active' }, { id: 'FALSE', label: 'Inactive' }], 'rpstatus');
       setChip('rpstatus', p && !p.active ? 'FALSE' : 'TRUE');
