@@ -668,9 +668,10 @@
         <h2 id="h-rperson" tabindex="-1">Add a person</h2>
         <form id="form-rperson" novalidate class="stack">
           <div class="field"><label for="rp-first">First name</label><input id="rp-first" type="text" autocomplete="off" maxlength="40"></div>
-          <div class="field"><label for="rp-initial">First letter of last name</label><input id="rp-initial" type="text" autocomplete="off" maxlength="1"></div>
+          <div class="field"><label for="rp-last">Last name</label><input id="rp-last" type="text" autocomplete="off" maxlength="40"></div>
           <fieldset class="chips" id="rp-role"><legend>Role</legend></fieldset>
           <div class="field"><label for="rp-email">Email (needed for parents and admins to sign in)</label><input id="rp-email" type="email" inputmode="email" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+          <div class="field"><label for="rp-phone">Contact phone (optional; only admins see it)</label><input id="rp-phone" type="text" inputmode="tel" autocomplete="off" maxlength="30"></div>
           <div class="field"><label for="rp-family">Family</label><select id="rp-family"></select></div>
           <div class="field" id="rp-new-wrap" hidden><label for="rp-new">New family name</label><input id="rp-new" type="text" autocomplete="off" maxlength="60"></div>
           <fieldset class="chips" id="rp-status" hidden><legend>Can sign in?</legend></fieldset>
@@ -1007,6 +1008,7 @@
       state.roster = null;
       state.rperson = null;
       state.orgs = null;
+      quietSeq++; // background answers still on the way belong to the person signing out
       state.org = null;
       state.board = null;
       state.big = null;
@@ -1028,7 +1030,7 @@
       ['msg-orgs', 'msg-orgadd', 'msg-org', 'msg-orgform', 'msg-orgassign'].forEach(function (id) { say(id, ''); });
       var rosterList = $('roster-list');
       while (rosterList.firstChild) rosterList.removeChild(rosterList.firstChild);
-      ['rp-first', 'rp-initial', 'rp-email', 'rp-new'].forEach(function (id) { $(id).value = ''; });
+      ['rp-first', 'rp-last', 'rp-phone', 'rp-email', 'rp-new'].forEach(function (id) { $(id).value = ''; });
       var famSelect = $('rp-family');
       while (famSelect.firstChild) famSelect.removeChild(famSelect.firstChild);
       ['msg-roster', 'msg-rperson'].forEach(function (id) { say(id, ''); });
@@ -1143,12 +1145,47 @@
     // Also notes when, so going back to the hub right after a save doesn't fetch the same data again.
     var hubFreshAt = 0;
     function setHub(r) { hubSeq++; state.hub = r; hubFreshAt = Date.now(); }
+    // A call that doesn't hold up the screen: no buttons wait and no message shows. Its answer is dropped if the person
+    // signed out (or someone else signed in) meanwhile. Used to warm up screens and refresh ones shown from memory.
+    var quietSeq = 0;
+    // Each saved copy (orgs, board) has its own version: any write bumps it, so a background answer that started
+    // before a newer save or load is thrown away instead of bringing back old data.
+    var ver = { orgs: 0, board: 0 };
+    function setOrgs(r) { ver.orgs++; state.orgs = r; }
+    function setBoard(r) { ver.board++; state.board = r; }
+    function quietCall(fn, args, onOk, key) {
+      var mine = quietSeq, token = store.get(TOKEN_KEY), v = key ? ver[key] : 0;
+      if (!token) return;
+      var runner = google.script.run
+        .withSuccessHandler(function (r) {
+          if (mine !== quietSeq || !r || store.get(TOKEN_KEY) !== token) return; // signed out or someone else now
+          if (authFailed(r)) return; // the sign-in ended: same as any other screen
+          if (key && ver[key] !== v) return; // a newer copy arrived while this one was on its way
+          if (r.ok) onOk(r);
+        })
+        .withFailureHandler(function () { /* the next visit loads it */ });
+      runner[fn].apply(runner, [token].concat(args || []));
+    }
+
+    // After sign-in, load the Guide, organizations, and Club progress in the background (after the hub has started),
+    // so the first tap on any of them opens at once.
+    function prefetch() {
+      var me = state.me;
+      setTimeout(function () {
+        if (state.me !== me) return;
+        if (!state.guide) quietCall('memberContent', [], function (r) { if (r.guide && !state.guide) { state.guide = r.guide; state.mine = r.mine || {}; renderGuide(r.guide); } });
+        if (!state.orgs) quietCall('orgData', [], function (r) { if (!state.orgs) setOrgs(r); }, 'orgs');
+        if (!state.board) quietCall('clubBoard', [], function (r) { if (!state.board) setBoard(r); }, 'board');
+      }, 1500);
+    }
+
     function hubIsFresh() { return hubIsCurrent() && Date.now() - hubFreshAt < 30000; }
 
     // push='replace' on page load, so a reload doesn't add a second back-button step and Back still has one to return to.
     function signedIn(result, push) {
       state.me = result.me;
       state.actors = result.actors || [];
+      prefetch();
       if (isAdmin()) {
         if (viewingAs()) showWelcome(push); else { store.del(VIEWAS_KEY); showAdmin(push); }
         return;
@@ -1279,24 +1316,30 @@
 
     function startLog(section) {
       var actor = currentActor() || state.actors[0];
+      // The hub on screen already holds the lists the wizard needs; only ask the server when it's for someone else.
+      if (hubIsCurrent() && state.hub.today === todayCentral()) { beginLog(actor, state.hub); return; } // not one left open overnight
       call(section, 'hubData', [store.get(TOKEN_KEY), actor.id], function (r) {
         if (authFailed(r)) return;
         if (!r.ok) { say('msg-' + section, r.message || 'Something went wrong. Please try again.', 'error'); return; }
         setHub(r);
-        draft = blankDraft(actor.id, r);
-        setupChoices(r);
-        var credit = $('log-credit');
-        while (credit.firstChild) credit.removeChild(credit.firstChild);
-        // Seen as a student, only that student, as on their family's screen; never credited to the admin.
-        var credits = viewingAs() ? [currentActor()] : state.actors;
-        credits.forEach(function (a) {
-          var o = text('option', fullName(a) + (a.id === state.me.id ? ' (me)' : ''));
-          o.value = a.id;
-          credit.appendChild(o);
-        });
-        $('log-credit-field').hidden = credits.length <= 1;
-        showStep(1, true);
+        beginLog(actor, r);
       });
+    }
+
+    function beginLog(actor, r) {
+      draft = blankDraft(actor.id, r);
+      setupChoices(r);
+      var credit = $('log-credit');
+      while (credit.firstChild) credit.removeChild(credit.firstChild);
+      // Seen as a student, only that student, as on their family's screen; never credited to the admin.
+      var credits = viewingAs() ? [currentActor()] : state.actors;
+      credits.forEach(function (a) {
+        var o = text('option', fullName(a) + (a.id === state.me.id ? ' (me)' : ''));
+        o.value = a.id;
+        credit.appendChild(o);
+      });
+      $('log-credit-field').hidden = credits.length <= 1;
+      showStep(1, true);
     }
 
     // Shows a step with the saved answers filled in.
@@ -1981,12 +2024,15 @@
     var ROLE_LABEL = { admin: 'Admin', parent: 'Parent', student: 'Student' };
     var NEW_FAMILY = '__new';
 
+    // Admins see full last names; people saved before last names were kept show their initial.
+    function rosterName(p) { return p.first_name + ' ' + (p.last_name || (p.last_initial ? p.last_initial + '.' : '')); }
+
     function personRow(p) {
       var li = document.createElement('li');
       var b = document.createElement('button');
       b.type = 'button';
       b.className = 'prow';
-      b.appendChild(text('span', p.first_name + ' ' + p.last_initial + '.'));
+      b.appendChild(text('span', rosterName(p)));
       b.appendChild(text('small', (ROLE_LABEL[p.role] || p.role) + ' \u00b7 ' + (p.email || 'no email')));
       b.addEventListener('click', function () { showRosterPerson(p.id, true); });
       li.appendChild(b);
@@ -2072,9 +2118,10 @@
       var p = id ? state.roster.people.filter(function (x) { return x.id === id; })[0] : null;
       if (id && !p) return;
       state.rperson = p ? p.id : '';
-      $('h-rperson').textContent = p ? p.first_name + ' ' + p.last_initial + '.' : 'Add a person';
+      $('h-rperson').textContent = p ? rosterName(p) : 'Add a person';
       $('rp-first').value = p ? p.first_name : '';
-      $('rp-initial').value = p ? p.last_initial : '';
+      $('rp-last').value = p ? p.last_name || '' : '';
+      $('rp-phone').value = p ? p.phone || '' : '';
       $('rp-email').value = p ? p.email || '' : '';
       fillChips('rp-role', state.roster.roles.map(function (role) { return { id: role, label: ROLE_LABEL[role] || role }; }), 'rprole');
       setChip('rprole', p ? p.role : 'parent');
@@ -2096,7 +2143,7 @@
       e.preventDefault();
       var fam = $('rp-family').value;
       var person = {
-        id: state.rperson || '', first_name: $('rp-first').value.trim(), last_initial: $('rp-initial').value.trim(),
+        id: state.rperson || '', first_name: $('rp-first').value.trim(), last_name: $('rp-last').value.trim(), phone: $('rp-phone').value.trim(),
         email: $('rp-email').value.trim(), role: chipValue('rprole'), family_id: fam === NEW_FAMILY ? '' : fam,
         new_family: fam === NEW_FAMILY ? $('rp-new').value.trim() : '', active: chipValue('rpstatus') !== 'FALSE'
       };
@@ -2667,13 +2714,19 @@
       call(section, 'orgData', [store.get(TOKEN_KEY)], function (r) {
         if (authFailed(r)) return;
         if (!r.ok) { say('msg-' + section, r.message || 'The list didn\u2019t load. Please try again.', 'error'); return; }
-        state.orgs = r;
+        setOrgs(r);
         then();
       });
     }
 
+    // Shown at once from the last copy (prefetched after sign-in), then refreshed quietly; the list redraws only if
+    // the person is still looking at it.
     function showOrgs(push) {
-      loadOrgs(home(), function () { renderOrgs(); say('msg-orgs', ''); show('orgs', push); });
+      if (!state.orgs) { loadOrgs(home(), function () { renderOrgs(); say('msg-orgs', ''); show('orgs', push); }); return; }
+      renderOrgs();
+      say('msg-orgs', '');
+      show('orgs', push);
+      quietCall('orgData', [], function (r) { setOrgs(r); if (!$('view-orgs').hidden) renderOrgs(); }, 'orgs');
     }
 
     function showOrgAdd(push) {
@@ -2762,7 +2815,7 @@
       call('org', 'orgSave', [store.get(TOKEN_KEY), orgActor() ? orgActor().id : '', changes[0]], function (r) {
         if (authFailed(r)) return;
         if (!r.ok) { fail(saved, r.message || 'That didn’t save. Please try again.'); return; }
-        state.orgs = r;
+        setOrgs(r);
         saveOrgChanges(changes.slice(1), done, fail, saved.concat([changes[0].action]));
       });
     }
@@ -2847,7 +2900,7 @@
           if (r.duplicate) { $('oa-view-dup').hidden = false; $('oa-view-dup').dataset.id = r.duplicate.id; }
           return;
         }
-        state.orgs = r;
+        setOrgs(r);
         $('orgs-search').value = '';
         showOrg(r.saved, true);
         say('msg-org', 'Added and claimed for ' + studentName + '.', 'ok');
@@ -2945,19 +2998,32 @@
       drawFunnel(b.funnel);
     }
 
+    // Shown at once from the last copy (prefetched after sign-in), then refreshed quietly while it's on screen.
     function showBoard(push) {
+      if (state.board) {
+        boardChips(); // each visit starts on Season, by asks, as before
+        renderBoard();
+        say('msg-board', '');
+        show('board', push);
+        quietCall('clubBoard', [], function (r) { setBoard(r); if (!$('view-board').hidden) renderBoard(); }, 'board');
+        return;
+      }
       call(home(), 'clubBoard', [store.get(TOKEN_KEY)], function (r) {
         if (authFailed(r)) return;
         if (!r.ok) { say('msg-' + home(), r.message || 'Club progress didn\u2019t load. Please try again.', 'error'); return; }
-        state.board = r;
-        fillChips('board-window', [{ id: 'season', label: 'Season' }, { id: 'week', label: 'Last 7 days' }], 'boardwindow');
-        setChip('boardwindow', 'season');
-        fillChips('board-mode', [{ id: 'asks', label: 'Asks' }, { id: 'yes', label: 'Said yes' }], 'boardmode');
-        setChip('boardmode', 'asks');
+        setBoard(r);
+        boardChips();
         renderBoard();
         say('msg-board', '');
         show('board', push);
       });
+    }
+
+    function boardChips() {
+      fillChips('board-window', [{ id: 'season', label: 'Season' }, { id: 'week', label: 'Last 7 days' }], 'boardwindow');
+      setChip('boardwindow', 'season');
+      fillChips('board-mode', [{ id: 'asks', label: 'Asks' }, { id: 'yes', label: 'Said yes' }], 'boardmode');
+      setChip('boardmode', 'asks');
     }
 
     $('board-mode').addEventListener('change', function () { if (state.board) renderBoard(); });

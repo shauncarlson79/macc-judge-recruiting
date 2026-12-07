@@ -41,7 +41,7 @@ Admins edit these in the app (Settings screen, `src/server/admin-settings.js`), 
 | Tab | Columns | Purpose |
 |---|---|---|
 | `Families` | `id`, `name`, `active` | One row per family. |
-| `Roster` | `id`, `email`, `first_name`, `last_initial`, `role`, `family_id`, `is_student`, `active` | Who may sign in. `role` is `admin`, `parent`, or `student`. Students without an email get a row with no email and are reached through a parent. |
+| `Roster` | `id`, `email`, `first_name`, `last_initial`, `role`, `family_id`, `is_student`, `active`, `last_name`, `phone` | Who may sign in. `role` is `admin`, `parent`, or `student`. Students without an email get a row with no email and are reached through a parent. `last_name` and the optional contact `phone` are shown only on the admin roster screens; `last_initial` is filled from `last_name`, and boards show only first name and last initial. |
 | `Sessions` | `token_hash`, `roster_id`, `created_at`, `expires_at`, `last_seen_at` | SHA-256 hashes only; the raw token never touches the sheet. |
 
 ## Recruiting activity
