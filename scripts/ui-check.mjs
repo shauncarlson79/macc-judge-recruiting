@@ -275,6 +275,10 @@ async function signIn(page, email) {
   await page.uncheck('#judges-unassigned');
   await page.fill('#judges-filter', '0111');
   check((await names()).join() === 'Alan Turing', 'judges: phone filter failed');
+  for (const q of ['Ada Lovelace', 'lovelace, ada']) {
+    await page.fill('#judges-filter', q);
+    check((await names()).join() === 'Ada Lovelace', `judges: full-name filter "${q}" failed`);
+  }
   await page.fill('#judges-filter', '');
   await audit(page, 'judges list');
   await page.click('#judges-back');
@@ -282,6 +286,7 @@ async function signIn(page, email) {
   check(/6 judges, 27 slots/.test(await page.textContent('#judges-summary')), 'admin: judges summary missing');
   await page.click('#admin-sign-out');
   await page.waitForSelector('#view-public:not([hidden])');
+  check(await page.locator('#je-ref option').count() === 0 && await page.textContent('#h-jedit') === 'Add a registered judge' && (await page.textContent('#msg-judges')) === '', 'sign-out left judge names in the page');
   check(await page.textContent('#slots-now') === '27', 'admin: public page did not show the judges list total');
   check(await page.textContent('#t-judges') === '6', 'admin: public page did not show the judges count');
   const sw = await page.evaluate(() => document.documentElement.scrollWidth);
@@ -1526,6 +1531,13 @@ for (const theme of ['light', 'dark']) {
   check(await page.evaluate(() => getComputedStyle(document.getElementById('big-controls')).opacity) === '0', 'big admin: controls stay visible after a click on them');
   await page.mouse.move(400, 400);
   check(!(await page.evaluate(() => document.getElementById('big-controls').classList.contains('faded'))), 'big admin: controls did not come back');
+  // Leaving Auto-advance for Unassigned judges stops the 30-second switching at once, even while the list is slow to load.
+  await page.evaluate(() => { window.previewDelay = 40000; });
+  await page.click('#big-show label:has-text("Unassigned judges")');
+  await tick(31000);
+  check(/Unassigned judges/.test(await page.textContent('#h-big')), 'big admin: Auto-advance kept running on Unassigned judges');
+  await page.evaluate(() => { window.previewDelay = 0; });
+  await tick(10000); // the slow list arrives
   const before = await page.textContent('#big-stamp');
   await tick(5 * 60000);
   await tick(100);

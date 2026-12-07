@@ -481,7 +481,7 @@ const FAKE_SERVER = `
     },
     judgeSave: function (token, j) {
       if (!isAdminNow(token)) return { ok: false, message: 'Only an admin can manage registered judges.' };
-      var c = Judges.validate(j, { rows: judgeRows, judgeTypes: LOOKUPS.judgeTypes, roster: rosterRows });
+      var c = Judges.validate(j, { rows: judgeRows, judgeTypes: LOOKUPS.judgeTypes, roster: rosterRows, matches: judgeMatches });
       if (!c.ok) return c;
       var id = j.id;
       if (id) { var row = judgeRows.filter(function (r) { return r.id === id; })[0]; Object.keys(c.value).forEach(function (k) { row[k] = c.value[k]; }); }

@@ -103,7 +103,7 @@ var JudgesApi = (function () {
       if (no) return no;
       var rows = Db.readTable('RegisteredJudges');
       var roster = Db.readTable('Roster');
-      var checked = Judges.validate(judge, { rows: rows, judgeTypes: Db.readTable('JudgeTypes'), roster: roster });
+      var checked = Judges.validate(judge, { rows: rows, judgeTypes: Db.readTable('JudgeTypes'), roster: roster, matches: Db.readTable('Matches') });
       if (!checked.ok) return checked;
       var v = checked.value;
       var now = new Date(authNow_()).toISOString();
@@ -120,8 +120,8 @@ var JudgesApi = (function () {
         v.first_seen_date = todayFor(Db.config().values);
         Db.append('RegisteredJudges', v);
       }
-      var who = Judges.referrers(roster).filter(function (p) { return p.id === checked.referred_by_id; })[0];
-      Db.update('RegisteredJudges', 'id', id, { referred_by_text: who ? who.name : '' });
+      var who = roster.filter(function (p) { return trimmed(p.id) === checked.referred_by_id; })[0]; // may be inactive (kept on an edit)
+      Db.update('RegisteredJudges', 'id', id, { referred_by_text: who ? Judges.fullName(who) : '' });
       setReferrer(id, v, checked.referred_by_id, meId, now, roster);
       recordTotals();
       Db.append('AuditLog', {

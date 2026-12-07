@@ -42,6 +42,22 @@ test('Judges.validate: refuses bad input with a plain message', () => {
   }
 });
 
+test('Judges.validate: an edit keeps a retired judge type and an inactive referrer; a new judge or a change can\u2019t pick them', () => {
+  const rows = [{ id: 'rj-1', first_name: 'Maria', last_name: 'Lopez', judge_type_id: 'jt-gone', judge_type: 'Gone', slots: '3', active: 'TRUE' }];
+  const matches = [{ registered_judge_id: 'rj-1', credited_to_id: 'r-old', method: 'manual' }];
+  const opts = { rows, judgeTypes: TYPES, roster: ROSTER, matches };
+  const kept = Judges.validate({ ...GOOD, id: 'rj-1', judge_type_id: 'jt-gone', referred_by_id: 'r-old', slots: '4' }, opts);
+  assert.equal(kept.ok, true, kept.message);
+  assert.equal(kept.value.judge_type, 'Gone');
+  assert.equal(kept.referred_by_id, 'r-old');
+  // Changing to them, or a new judge, still needs an active type and an active referrer.
+  const rows2 = [{ ...rows[0], judge_type_id: 'jt-community' }];
+  assert.match(Judges.validate({ ...GOOD, id: 'rj-1', judge_type_id: 'jt-gone' }, { ...opts, rows: rows2 }).message, /judge type/);
+  assert.match(Judges.validate({ ...GOOD, id: 'rj-1', judge_type_id: 'jt-gone', referred_by_id: 'r-old' }, { ...opts, matches: [] }).message, /referred/);
+  assert.match(Judges.validate({ ...GOOD, judge_type_id: 'jt-gone' }, opts).message, /judge type/);
+  assert.match(Judges.validate({ ...GOOD, referred_by_id: 'r-old' }, opts).message, /referred/);
+});
+
 test('Judges.referrers: active students and parents by full name; an initial when no last name yet', () => {
   assert.deepEqual(Judges.referrers(ROSTER).map((p) => p.name), ['Pat Evans', 'Robin S.', 'Sam Evans']);
 });
@@ -145,6 +161,19 @@ test('judgeSave: a parent referrer counts toward the family only; edits keep one
   assert.equal(gone.judges.length, 0);
   assert.equal(env.context.Db.readTable('RegisteredJudges')[0].active, 'FALSE'); // never deleted
   assert.match(env.context.judgeRemove(admin, id).message, /wasn.t found/);
+});
+
+test('judgeSave: editing a judge whose referrer was made inactive keeps them credited', () => {
+  const env = setupEnv();
+  const admin = env.signIn('admin@example.com');
+  const id = env.context.judgeSave(admin, { ...ENTRY, referred_by_id: 'r-pa' }).saved;
+  env.context.Db.update('Roster', 'id', 'r-pa', { active: 'FALSE' });
+  const r = plain(env.context.judgeSave(admin, { ...ENTRY, id, referred_by_id: 'r-pa', slots: '4' }));
+  assert.equal(r.ok, true, r.message);
+  assert.deepEqual(plain(env.context.Db.readTable('Matches')).map((x) => x.credited_to_id), ['r-pa']);
+  assert.equal(env.context.Db.readTable('RegisteredJudges')[0].referred_by_text, 'Pat Evans');
+  // A different judge can't be newly credited to them.
+  assert.match(env.context.judgeSave(admin, { ...ENTRY, referred_by_id: 'r-pa' }).message, /referred/);
 });
 
 test('judgesAssign: sets several at once, and writes nothing if any is refused', () => {

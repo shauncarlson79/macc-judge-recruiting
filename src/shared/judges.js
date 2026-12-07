@@ -50,22 +50,25 @@ var Judges = (function () {
 
   /**
    * Checks one judge from the entry form. input: { id, first_name, last_name, judge_type_id, email, phone,
-   * referred_by_id, slots }. opts: { rows (RegisteredJudges), judgeTypes, roster }.
+   * referred_by_id, slots }. opts: { rows (RegisteredJudges), judgeTypes, roster, matches }. An edit may keep
+   * the judge's current type and referrer even if since retired or made inactive.
    * Returns { ok: true, value, referred_by_id } or { ok: false, message }.
    */
   function validate(input, opts) {
     var e = input && typeof input === 'object' ? input : {};
     var o = opts || {};
     var id = typeof e.id === 'string' ? e.id.trim() : '';
-    if (id && !activeRows(o.rows).some(function (r) { return trimmed(r.id) === id; })) {
-      return fail('That judge wasn’t found. Please reload the list.');
-    }
+    var old = id ? activeRows(o.rows).filter(function (r) { return trimmed(r.id) === id; })[0] : null;
+    if (id && !old) return fail('That judge wasn’t found. Please reload the list.');
     var last = text(e.last_name), first = text(e.first_name);
     if (!last) return fail('Please enter a last name.');
     if (!first) return fail('Please enter a first name.');
     if (last.length > MAX.name || first.length > MAX.name) return fail('Names can be up to 60 letters.');
     var typeId = typeof e.judge_type_id === 'string' ? e.judge_type_id.trim() : '';
-    var type = (o.judgeTypes || []).filter(function (t) { return trimmed(t.id) === typeId && A.isActive(t); })[0];
+    // An edit may keep a judge type that has since been retired; a new judge or a changed type needs an active one.
+    var keepType = !!old && typeId !== '' && typeId === trimmed(old.judge_type_id);
+    var type = (o.judgeTypes || []).filter(function (t) { return trimmed(t.id) === typeId && (keepType || A.isActive(t)); })[0];
+    if (!type && keepType) type = { label: old.judge_type };
     if (!type) return fail('Pick a judge type.');
     var emailText = text(e.email);
     var email = emailText ? A.normalizeEmail(emailText) : '';
@@ -76,7 +79,10 @@ var Judges = (function () {
     }
     var slotsText = trimmed(e.slots);
     if (!/^\d+$/.test(slotsText) || Number(slotsText) < 1 || Number(slotsText) > MAX.slots) return fail('Slots must be a whole number from 1 to 99.');
-    var ref = checkReferrer(e.referred_by_id, o.roster);
+    // An edit may also keep a referrer who has since left the roster's active list (opts.matches says who it was).
+    var wantRef = typeof e.referred_by_id === 'string' ? e.referred_by_id.trim() : '';
+    var oldRef = old ? (referrerOf(o.matches)[id] || '') : '';
+    var ref = wantRef && wantRef === oldRef ? { ok: true, value: oldRef } : checkReferrer(e.referred_by_id, o.roster);
     if (!ref.ok) return ref;
     return {
       ok: true,
