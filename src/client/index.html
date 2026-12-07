@@ -1096,11 +1096,21 @@
     // A call that doesn't hold up the screen: no buttons wait and no message shows. Its answer is dropped if the person
     // signed out (or someone else signed in) meanwhile. Used to warm up screens and refresh ones shown from memory.
     var quietSeq = 0;
-    function quietCall(fn, args, onOk) {
-      var mine = quietSeq, token = store.get(TOKEN_KEY);
+    // Each saved copy (orgs, board) has its own version: any write bumps it, so a background answer that started
+    // before a newer save or load is thrown away instead of bringing back old data.
+    var ver = { orgs: 0, board: 0 };
+    function setOrgs(r) { ver.orgs++; state.orgs = r; }
+    function setBoard(r) { ver.board++; state.board = r; }
+    function quietCall(fn, args, onOk, key) {
+      var mine = quietSeq, token = store.get(TOKEN_KEY), v = key ? ver[key] : 0;
       if (!token) return;
       var runner = google.script.run
-        .withSuccessHandler(function (r) { if (mine === quietSeq && r && r.ok && store.get(TOKEN_KEY) === token) onOk(r); })
+        .withSuccessHandler(function (r) {
+          if (mine !== quietSeq || !r || store.get(TOKEN_KEY) !== token) return; // signed out or someone else now
+          if (authFailed(r)) return; // the sign-in ended: same as any other screen
+          if (key && ver[key] !== v) return; // a newer copy arrived while this one was on its way
+          if (r.ok) onOk(r);
+        })
         .withFailureHandler(function () { /* the next visit loads it */ });
       runner[fn].apply(runner, [token].concat(args || []));
     }
@@ -1112,8 +1122,8 @@
       setTimeout(function () {
         if (state.me !== me) return;
         if (!state.guide) quietCall('memberContent', [], function (r) { if (r.guide && !state.guide) { state.guide = r.guide; state.mine = r.mine || {}; renderGuide(r.guide); } });
-        if (!state.orgs) quietCall('orgData', [], function (r) { if (!state.orgs) state.orgs = r; });
-        if (!state.board) quietCall('clubBoard', [], function (r) { if (!state.board) state.board = r; });
+        if (!state.orgs) quietCall('orgData', [], function (r) { if (!state.orgs) setOrgs(r); }, 'orgs');
+        if (!state.board) quietCall('clubBoard', [], function (r) { if (!state.board) setBoard(r); }, 'board');
       }, 1500);
     }
 
@@ -2603,7 +2613,7 @@
       call(section, 'orgData', [store.get(TOKEN_KEY)], function (r) {
         if (authFailed(r)) return;
         if (!r.ok) { say('msg-' + section, r.message || 'The list didn\u2019t load. Please try again.', 'error'); return; }
-        state.orgs = r;
+        setOrgs(r);
         then();
       });
     }
@@ -2615,7 +2625,7 @@
       renderOrgs();
       say('msg-orgs', '');
       show('orgs', push);
-      quietCall('orgData', [], function (r) { state.orgs = r; if (!$('view-orgs').hidden) renderOrgs(); });
+      quietCall('orgData', [], function (r) { setOrgs(r); if (!$('view-orgs').hidden) renderOrgs(); }, 'orgs');
     }
 
     function showOrgAdd(push) {
@@ -2704,7 +2714,7 @@
       call('org', 'orgSave', [store.get(TOKEN_KEY), orgActor() ? orgActor().id : '', changes[0]], function (r) {
         if (authFailed(r)) return;
         if (!r.ok) { fail(saved, r.message || 'That didn’t save. Please try again.'); return; }
-        state.orgs = r;
+        setOrgs(r);
         saveOrgChanges(changes.slice(1), done, fail, saved.concat([changes[0].action]));
       });
     }
@@ -2789,7 +2799,7 @@
           if (r.duplicate) { $('oa-view-dup').hidden = false; $('oa-view-dup').dataset.id = r.duplicate.id; }
           return;
         }
-        state.orgs = r;
+        setOrgs(r);
         $('orgs-search').value = '';
         showOrg(r.saved, true);
         say('msg-org', 'Added and claimed for ' + studentName + '.', 'ok');
@@ -2894,13 +2904,13 @@
         renderBoard();
         say('msg-board', '');
         show('board', push);
-        quietCall('clubBoard', [], function (r) { state.board = r; if (!$('view-board').hidden) renderBoard(); });
+        quietCall('clubBoard', [], function (r) { setBoard(r); if (!$('view-board').hidden) renderBoard(); }, 'board');
         return;
       }
       call(home(), 'clubBoard', [store.get(TOKEN_KEY)], function (r) {
         if (authFailed(r)) return;
         if (!r.ok) { say('msg-' + home(), r.message || 'Club progress didn\u2019t load. Please try again.', 'error'); return; }
-        state.board = r;
+        setBoard(r);
         boardChips();
         renderBoard();
         say('msg-board', '');

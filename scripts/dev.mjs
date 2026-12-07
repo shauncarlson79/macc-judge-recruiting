@@ -252,7 +252,8 @@ const FAKE_SERVER = `
       out.ok = true;
       return out;
     },
-    orgData: function () { return signedInAs ? orgView() : { ok: false, signedIn: false }; },
+    // ui-check sets window.previewEndSession to see how a background refresh handles a sign-in that has ended.
+    orgData: function () { return signedInAs && !window.previewEndSession ? orgView() : { ok: false, signedIn: false }; },
     orgSave: function (token, actorId, c) {
       if (!signedInAs) return { ok: false, signedIn: false };
       var me = orgMe();
@@ -467,8 +468,10 @@ const FAKE_SERVER = `
     Object.keys(handlers).forEach(function (name) {
       r[name] = function () {
         var args = arguments;
-        // ui-check can set window.previewDelay to make the next calls slow and test overlapping requests.
-        setTimeout(function () { if (success) success(handlers[name].apply(null, args)); }, window.previewDelay || 250);
+        // ui-check can set window.previewDelay to make the next calls slow and test overlapping requests, and
+        // window.previewAnswerEarly to have a slow call answer with the data as it was when asked (as a server does).
+        var early = window.previewAnswerEarly, answer = early ? JSON.parse(JSON.stringify(handlers[name].apply(null, args))) : null;
+        setTimeout(function () { if (success) success(early ? answer : handlers[name].apply(null, args)); }, window.previewDelay || 250);
       };
     });
     return r;
