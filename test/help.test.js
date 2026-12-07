@@ -47,7 +47,7 @@ function plain(s) {
 
 test('help words: every marked button or heading reads exactly as it does in the app', () => {
   const html = read('help.html').replace(/<!--[\s\S]*?-->/g, '');
-  const app = read('index.html');
+  const app = read('index.html').replace(/<!--[\s\S]*?-->/g, ''); // a commented-out old button never counts
   const marked = [...html.matchAll(/<b data-ui="([\w-]+)">([^<]*)<\/b>/g)];
   assert.ok(marked.length > 0);
   assert.equal(marked.length, [...html.matchAll(/data-ui="/g)].length, 'a data-ui mark must hold only plain words');
