@@ -91,14 +91,14 @@ const FAKE_SERVER = `
   var judgeRows = [
     { id: 'pj1', first_name: 'Ada', last_name: 'Lovelace', judge_type_id: 'jt-community', judge_type: 'Community', email: 'ada@example.com', phone: '', slots: '6', active: 'TRUE' },
     { id: 'pj2', first_name: 'Alan', last_name: 'Turing', judge_type_id: 'jt-community', judge_type: 'Community', email: '', phone: '218-555-0111', slots: '4', active: 'TRUE' },
-    { id: 'pj3', first_name: 'Grace', last_name: 'Hopper', judge_type_id: 'jt-alumni-parent', judge_type: 'Alumni parent', email: '', phone: '', slots: '3', active: 'TRUE' },
-    { id: 'pj4', first_name: 'Katherine', last_name: 'Johnson', judge_type_id: 'jt-community', judge_type: 'Community', email: 'kj@example.com', phone: '', slots: '2', active: 'TRUE' },
+    { id: 'pj3', first_name: 'Grace', last_name: 'Hopper', judge_type_id: '', judge_type: 'Alumni parent', /* saved before the id column existed */ email: '', phone: '', slots: '3', active: 'TRUE' },
+    { id: 'pj4', first_name: 'Katherine', last_name: 'Johnson', judge_type_id: '', judge_type: 'Martian', /* a name typed into the sheet */ email: 'kj@example.com', phone: '', slots: '2', active: 'TRUE' },
     { id: 'pj5', first_name: 'Edsger', last_name: 'Dijkstra', judge_type_id: 'jt-alumni-parent', judge_type: 'Alumni parent', email: '', phone: '', slots: '5', active: 'TRUE' }
   ];
   var judgeMatches = [{ registered_judge_id: 'pj1', credited_to_id: 's9' }, { registered_judge_id: 'pj2', credited_to_id: 's1' },
     { registered_judge_id: 'pj3', credited_to_id: 's9' }];
   function judgesView() {
-    return { ok: true, judges: Judges.list(judgeRows, judgeMatches, rosterRows),
+    return { ok: true, judges: Judges.list(judgeRows, judgeMatches, rosterRows, LOOKUPS.judgeTypes),
       judge_types: slim(LOOKUPS.judgeTypes).map(function (t) { return { id: t.id, label: t.label }; }),
       people: Judges.referrers(rosterRows).map(function (p) { return { id: p.id, name: p.name, role: p.role }; }), totals: Judges.totals(judgeRows) };
   }

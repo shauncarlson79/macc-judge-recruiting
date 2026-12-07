@@ -2290,7 +2290,9 @@
       $('h-jedit').textContent = j ? j.first_name + ' ' + j.last_name : 'Add a registered judge';
       $('je-last').value = j ? j.last_name : '';
       $('je-first').value = j ? j.first_name : '';
-      var types = [{ id: '', label: 'Pick a judge type' }].concat(d.judge_types);
+      // A type name that matches no judge type (typed into the sheet) is shown, so the admin knows what to pick.
+      var lost = j && !j.judge_type_id && j.judge_type ? ' (was \u201c' + j.judge_type + '\u201d, not on the list)' : '';
+      var types = [{ id: '', label: 'Pick a judge type' + lost }].concat(d.judge_types);
       // A judge whose type was retired keeps it, so a save doesn't clear it by accident.
       if (j && j.judge_type_id && !d.judge_types.some(function (t) { return t.id === j.judge_type_id; })) types.push({ id: j.judge_type_id, label: j.judge_type + ' (retired)' });
       fillSelect('je-type', types, j ? j.judge_type_id : '');
