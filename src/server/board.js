@@ -17,15 +17,16 @@ var BoardApi = (function () {
   function built(roster) {
     var hit = cache().get(CACHE_KEY);
     if (hit) {
-      // A copy saved before slots or the last-7-days lists existed is rebuilt at once, so no screen sees the old shape.
+      // A copy saved before slots or the last-7-days lists existed, or one that still holds "said yes" counts (before
+      // issue 59), is rebuilt at once, so no screen sees the old shape.
       try {
         var saved = JSON.parse(hit), has = function (k) { return Object.prototype.hasOwnProperty.call(saved, k); };
-        if (saved && has('slots_ready') && has('recent')) return saved;
+        if (saved && has('slots_ready') && has('recent') && !has('funnel')) return saved;
       } catch (e) { /* rebuild below */ }
     }
     var cfg = Db.config().values;
     var board = Board.build({
-      invites: Db.readTable('Invites'), statuses: Db.readTable('Statuses'), judgeTypes: Db.readTable('JudgeTypes'),
+      invites: Db.readTable('Invites'), judgeTypes: Db.readTable('JudgeTypes'),
       roster: roster, families: Db.readTable('Families'), registered: Db.readTable('RegisteredJudges'),
       matches: Db.readTable('Matches'), recruitingStart: cfg.recruiting_start,
       today: Goals.todayIn(cfg.timezone || Goals.DEFAULT_TZ, new Date(authNow_())), timeZone: cfg.timezone

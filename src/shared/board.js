@@ -1,15 +1,15 @@
 /**
- * Club progress for members: student and family standings, club asks per week, and where invites stand.
+ * Club progress for members: student and family standings and club asks per week.
  * Pure: works on rows already read from the sheet. Runs in Apps Script (global `Board`) and Node (require).
  *
  * Only active students count, and invites whose judge type doesn't count toward the goal (current parents) are left
- * out, as on the hub. Standings are kept by asks, by "said yes" (Owner's choice), and by slots: judge slots filled by
- * NCFCA sign-ups matched to a student's invites (after an import; `slots_ready` says whether there has been one). Names
+ * out, as on the hub. Standings are kept by asks (the personal target) and by slots (the club target: judge slots on
+ * the Registered judges list, credited to who referred each judge; `slots_ready` says whether any are entered yet).
+ * Self-reported "said yes" is never shown here (Owner's rule, issue 59): it stays on each recruiter's own hub. Names
  * are first name and last initial; nothing about the people invited or signed up is returned, only counts.
  *
- * `recent` holds the same student and family standings by asks and by "said yes" for the last 7 days only: invites
- * logged today or in the 6 days before (tournament time zone), with "said yes" by their status now (the sheet keeps no
- * date for a status change). Slots stay season-only.
+ * `recent` holds the student and family standings by asks for the last 7 days only: invites logged today or in the 6
+ * days before (tournament time zone). Slots stay season-only.
  */
 var Board = (function () {
   'use strict';
@@ -18,8 +18,6 @@ var Board = (function () {
   // before shared/goals.js (scripts/deploy.mjs; the test loader uses the same order).
   function acc() { return typeof Access !== 'undefined' ? Access : require('./access.js'); }
   function goals() { return typeof Goals !== 'undefined' ? Goals : require('./goals.js'); }
-  var STAGES = ['asked', 'interested', 'said_yes', 'registered', 'declined'];
-  var YES = ['said_yes', 'registered'];
   var MAX_WEEKS = 60;
   var RECENT_DAYS = 7;
 
@@ -79,30 +77,23 @@ var Board = (function () {
 
   /** Last-7-days standings: the same ranking, on the recent counts only (slots stay season-only). */
   function recentLists(rows) {
-    var recent = rows.map(function (r) { return { id: r.id, name: r.name, asks: r.r_asks, yes: r.r_yes, slots: 0 }; });
-    return { by_asks: rank(recent, 'asks', 'yes'), by_yes: rank(recent, 'yes', 'asks') };
+    var recent = rows.map(function (r) { return { id: r.id, name: r.name, asks: r.r_asks, slots: 0 }; });
+    return { by_asks: rank(recent, 'asks', 'slots') };
   }
 
   /**
    * Everything the screen shows, for everyone (the viewer's own places are added by `forViewer`).
-   * opts: { invites, statuses, judgeTypes, roster, families, registered, matches, recruitingStart, today, timeZone }
+   * opts: { invites, judgeTypes, roster, families, registered, matches, recruitingStart, today, timeZone } (statuses, if
+   * passed, are ignored: where an invite stands is self-reported and not shown on club screens)
    */
   function build(opts) {
     // Blank or space-only ids are skipped everywhere, so stray rows never get lumped together under ''.
-    var stageOf = Object.create(null);
-    // Only known stages; a mistyped one falls back to Asked, so every counted invite lands in the funnel.
-    (opts.statuses || []).forEach(function (s) {
-      var id = trimmed(s && s.id), st = trimmed(s && s.stage);
-      if (id && STAGES.indexOf(st) >= 0) stageOf[id] = st;
-    });
     var students = (opts.roster || []).filter(isStudent);
     var byId = Object.create(null);
     students.forEach(function (r) {
       var id = trimmed(r.id);
-      if (id) byId[id] = { id: id, name: trimmed(r.first_name) + ' ' + trimmed(r.last_initial) + '.', family: trimmed(r.family_id), asks: 0, yes: 0, slots: 0, r_asks: 0, r_yes: 0 };
+      if (id) byId[id] = { id: id, name: trimmed(r.first_name) + ' ' + trimmed(r.last_initial) + '.', family: trimmed(r.family_id), asks: 0, slots: 0, r_asks: 0 };
     });
-    var funnel = Object.create(null);
-    STAGES.forEach(function (s) { funnel[s] = 0; });
     var perWeek = Object.create(null);
     var total = 0;
     var today = /^\d{4}-\d{2}-\d{2}$/.test(trimmed(opts.today)) && realDay(trimmed(opts.today)) ? trimmed(opts.today) : '';
@@ -110,16 +101,12 @@ var Board = (function () {
     counted(opts.invites, opts.judgeTypes).forEach(function (inv) {
       var who = byId[trimmed(inv.credited_to_id)];
       if (!who) return; // credited to someone no longer an active student
-      var stage = stageOf[trimmed(inv.status_id)] || 'asked';
       total++;
       who.asks++;
-      if (YES.indexOf(stage) >= 0) who.yes++;
-      if (funnel[stage] !== undefined) funnel[stage]++;
       var day = dayOf(inv.created_at, opts.timeZone);
       if (day) { var wk = mondayOf(day); perWeek[wk] = (perWeek[wk] || 0) + 1; }
       if (day && since && day >= since && day <= today) {
         who.r_asks++;
-        if (YES.indexOf(stage) >= 0) who.r_yes++;
       }
     });
     // Slots: each signed-up judge's slots count once, by the first match for them: an active student's row, or for a
@@ -152,16 +139,14 @@ var Board = (function () {
     var fams = Object.create(null);
     people.forEach(function (p) {
       if (!famName[p.family]) return;
-      var f = fams[p.family] = fams[p.family] || { id: p.family, name: famName[p.family], asks: 0, yes: 0, slots: 0, r_asks: 0, r_yes: 0 };
+      var f = fams[p.family] = fams[p.family] || { id: p.family, name: famName[p.family], asks: 0, slots: 0, r_asks: 0 };
       f.asks += p.asks;
-      f.yes += p.yes;
       f.slots += p.slots;
       f.r_asks += p.r_asks;
-      f.r_yes += p.r_yes;
     });
     Object.keys(famExtra).forEach(function (id) {
       if (!famName[id]) return;
-      var f = fams[id] = fams[id] || { id: id, name: famName[id], asks: 0, yes: 0, slots: 0, r_asks: 0, r_yes: 0 };
+      var f = fams[id] = fams[id] || { id: id, name: famName[id], asks: 0, slots: 0, r_asks: 0 };
       f.slots += famExtra[id];
     });
     var famList = Object.keys(fams).map(function (k) { return fams[k]; });
@@ -177,10 +162,9 @@ var Board = (function () {
       slots_ready: registered,
       // Active students with no asks and no slots yet: shown on the big screen as one number, never by name.
       students_waiting: people.filter(function (p) { return !p.asks && !p.slots; }).length,
-      funnel: STAGES.map(function (s) { return { stage: s, count: funnel[s] }; }),
       weeks: weeks,
-      students: { by_asks: rank(people, 'asks', 'yes'), by_yes: rank(people, 'yes', 'asks'), by_slots: rank(people, 'slots', 'asks') },
-      families: { by_asks: rank(famList, 'asks', 'yes'), by_yes: rank(famList, 'yes', 'asks'), by_slots: rank(famList, 'slots', 'asks') },
+      students: { by_asks: rank(people, 'asks', 'slots'), by_slots: rank(people, 'slots', 'asks') },
+      families: { by_asks: rank(famList, 'asks', 'slots'), by_slots: rank(famList, 'slots', 'asks') },
       recent: { since: since, students: recentLists(people), families: recentLists(famList) }
     };
   }
@@ -194,8 +178,8 @@ var Board = (function () {
     var r = recent || {}, st = r.students || {}, fa = r.families || {};
     return {
       since: r.since || '',
-      students: { by_asks: cut(st.by_asks, n, mine), by_yes: cut(st.by_yes, n, mine) },
-      families: { by_asks: cut(fa.by_asks, 5, fam), by_yes: cut(fa.by_yes, 5, fam) }
+      students: { by_asks: cut(st.by_asks, n, mine) },
+      families: { by_asks: cut(fa.by_asks, 5, fam) }
     };
   }
 
@@ -206,18 +190,18 @@ var Board = (function () {
     };
     var fam = myFamily ? [myFamily] : [], n = everyone ? Infinity : 10;
     var lists = function (from, size, ids) {
-      return { by_asks: cut(from.by_asks, size, ids), by_yes: cut(from.by_yes, size, ids), by_slots: cut(from.by_slots, size, ids) };
+      return { by_asks: cut(from.by_asks, size, ids), by_slots: cut(from.by_slots, size, ids) };
     };
     return {
       total_asks: board.total_asks, total_slots: board.total_slots || 0, slots_ready: Boolean(board.slots_ready),
       students_waiting: board.students_waiting || 0,
-      funnel: board.funnel, weeks: board.weeks,
+      weeks: board.weeks,
       students: lists(board.students, n, mine), families: lists(board.families, 5, fam),
       recent: recentFor(board.recent, n, mine, fam, cut)
     };
   }
 
-  return { STAGES: STAGES, build: build, forViewer: forViewer, mondayOf: mondayOf };
+  return { build: build, forViewer: forViewer, mondayOf: mondayOf };
 })();
 
 if (typeof module !== 'undefined' && module.exports) {

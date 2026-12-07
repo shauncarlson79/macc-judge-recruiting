@@ -31,19 +31,21 @@ const INVITES = [
 const build = () => Board.build({ invites: INVITES, statuses: STATUSES, judgeTypes: TYPES, roster: ROSTER, families: FAMS,
   recruitingStart: '2026-11-01', today: '2026-11-30', timeZone: 'America/Chicago' });
 
-test('Board.build: standings by asks and by said yes, ties share a place, non-counting rows left out', () => {
+test('Board.build: standings by asks (slots beside them), ties share a place, non-counting rows left out', () => {
   const b = plain(build());
   assert.equal(b.total_asks, 5);
   assert.deepEqual(b.students.by_asks.map((r) => [r.name, r.value, r.other, r.place]),
-    [['Robin S.', 3, 1, 1], ['Sam E.', 2, 1, 2], ['Sky E.', 0, 0, 3]]);
-  assert.deepEqual(b.students.by_yes.map((r) => [r.name, r.value, r.place]), [['Robin S.', 1, 1], ['Sam E.', 1, 1], ['Sky E.', 0, 3]]);
+    [['Robin S.', 3, 0, 1], ['Sam E.', 2, 0, 2], ['Sky E.', 0, 0, 3]]);
+  // Issue 59: self-reported "said yes" never reaches club screens.
+  assert.equal(b.students.by_yes, undefined);
+  assert.equal(b.funnel, undefined);
+  assert.doesNotMatch(JSON.stringify(b), /yes/);
   assert.deepEqual(b.families.by_asks.map((r) => [r.name, r.value]), [['Smith', 3], ['Evans', 2]]);
   assert.doesNotMatch(JSON.stringify(b), /i1|credited|first_name|email/); // no invite details
 });
 
-test('Board.build: club funnel and asks per Monday-to-Sunday week in Central time', () => {
+test('Board.build: asks per Monday-to-Sunday week in Central time', () => {
   const b = plain(build());
-  assert.deepEqual(b.funnel.map((f) => [f.stage, f.count]), [['asked', 2], ['interested', 0], ['said_yes', 1], ['registered', 1], ['declined', 1]]);
   assert.deepEqual(b.weeks, [
     { start: '2026-10-26', asks: 0 }, { start: '2026-11-02', asks: 1 }, { start: '2026-11-09', asks: 3 },
     { start: '2026-11-16', asks: 0 }, { start: '2026-11-23', asks: 1 }, { start: '2026-11-30', asks: 0 },
@@ -88,13 +90,13 @@ test('clubBoard: members only, cached club-wide, and admins see just the top lis
   assert.deepEqual(plain(env.context.clubBoard(env.signIn('admin@example.com'))).students.by_asks.you, []);
 });
 
-// PR #20 review fixes.
-test('Board.build: a mistyped stage counts as Asked, so the funnel always adds up', () => {
+// PR #20 review fixes (the funnel test went with the funnel in issue 59): any status still counts as an ask.
+test('Board.build: every counted invite is an ask, whatever its status', () => {
   const statuses = [{ id: 'st-asked', stage: 'asked' }, { id: 'st-typo', stage: 'said_yes ' }, { id: 'st-bad', stage: 'maybe' }];
   const invites = [inv('a', 'r-s1', 'st-typo', '2026-11-10'), inv('b', 'r-s1', 'st-bad', '2026-11-10')];
   const b = plain(Board.build({ invites, statuses, judgeTypes: TYPES, roster: ROSTER, families: FAMS, recruitingStart: '2026-11-01', today: '2026-11-30' }));
-  assert.equal(b.funnel.reduce((n, f) => n + f.count, 0), b.total_asks);
-  assert.equal(b.funnel.find((f) => f.stage === 'said_yes').count, 1); // trimmed, still known
+  assert.equal(b.total_asks, 2);
+  assert.equal(b.students.by_asks[0].value, 2);
 });
 
 // Six families of two students with 4 asks each: 12 students ahead of Robin (3 asks), 6 families ahead of the Evans (2).
@@ -251,7 +253,7 @@ test('Board.build: ranked by asks, a student with slots but no asks comes before
     registered: [{ id: 'rj1', slots: '4' }], matches: [{ registered_judge_id: 'rj1', credited_to_id: 'r-s2' }],
     recruitingStart: '2026-11-01', today: '2026-11-30' }));
   assert.equal(b.students.by_asks[0].name, 'Sky E.');
-  assert.equal(b.students.by_yes[0].name, 'Sky E.');
+  assert.equal(b.students.by_slots[0].name, 'Sky E.');
   assert.equal(b.families.by_asks[0].name, 'Evans');
 });
 
@@ -266,7 +268,7 @@ test('Board.build: last 7 days counts invites logged today and the 6 days before
   assert.equal(b.students.by_asks[0].value, 3); // season is unchanged
 });
 
-test('Board.build: last 7 days edges, said yes by status now, and non-counting rows left out', () => {
+test('Board.build: last 7 days edges, asks only, and non-counting rows left out', () => {
   const invites = [
     inv('e1', 'r-s1', 'st-yes', '2026-11-24'), // first day of the window
     inv('e2', 'r-s1', 'st-reg', '2026-11-30T12:00:00Z'), // today
@@ -278,8 +280,8 @@ test('Board.build: last 7 days edges, said yes by status now, and non-counting r
   ];
   const b = plain(Board.build({ invites, statuses: STATUSES, judgeTypes: TYPES, roster: ROSTER, families: FAMS,
     recruitingStart: '2026-11-01', today: '2026-11-30', timeZone: 'America/Chicago' }));
-  assert.deepEqual(b.recent.students.by_asks.map((r) => [r.name, r.value, r.other]), [['Sam E.', 2, 2], ['Robin S.', 1, 0], ['Sky E.', 0, 0]]);
-  assert.deepEqual(b.recent.students.by_yes.map((r) => [r.name, r.value, r.place]), [['Sam E.', 2, 1], ['Robin S.', 0, 2], ['Sky E.', 0, 2]]);
+  assert.deepEqual(b.recent.students.by_asks.map((r) => [r.name, r.value, r.place]), [['Sam E.', 2, 1], ['Robin S.', 1, 2], ['Sky E.', 0, 3]]);
+  assert.equal(b.recent.students.by_yes, undefined);
   assert.ok(b.recent.students.by_asks.every((r) => r.slots === 0)); // slots stay season-only
   assert.doesNotMatch(JSON.stringify(b.recent), /e1|credited|first_name|email/);
 });
@@ -303,11 +305,18 @@ test('Board.forViewer: last 7 days is cut like the season, with your own places 
   assert.equal(plain(Board.forViewer(b, [], '', true)).recent.students.by_asks.top.length, 12);
 });
 
-test('clubBoard: a board cached before the last-7-days lists existed is rebuilt at once', () => {
+test('clubBoard: a board cached before the last-7-days lists existed, or with said-yes counts, is rebuilt at once', () => {
   const env = setupEnv();
   env.context.CacheService.getScriptCache().put('club-board:v1', JSON.stringify({ total_asks: 0, funnel: [], weeks: [], slots_ready: false,
     students: { by_asks: [], by_yes: [], by_slots: [] }, families: { by_asks: [], by_yes: [], by_slots: [] } }), 300);
   const r = plain(env.context.clubBoard(env.signIn('parent@example.com')));
   assert.equal(r.recent.students.by_asks.top.length, 3);
   assert.equal(r.students.by_asks.top.length, 3);
+  // A copy from before issue 59 (it has the funnel and said-yes lists) is rebuilt too.
+  env.context.CacheService.getScriptCache().put('club-board:v1', JSON.stringify({ total_asks: 0, funnel: [], weeks: [], slots_ready: false, recent: {},
+    students: { by_asks: [], by_yes: [], by_slots: [] }, families: { by_asks: [], by_yes: [], by_slots: [] } }), 300);
+  const again = plain(env.context.clubBoard(env.signIn('parent@example.com')));
+  assert.equal(again.students.by_asks.top.length, 3);
+  assert.equal(again.funnel, undefined);
+  assert.doesNotMatch(JSON.stringify(again), /by_yes/);
 });

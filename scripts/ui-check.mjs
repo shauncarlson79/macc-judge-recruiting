@@ -889,7 +889,7 @@ async function signIn(page, email) {
   await page.close();
 }
 {
-  // Club progress (PR 2B-2): standings by asks and by said yes, weekly chart with a table, funnel, sign-out wipe.
+  // Club progress (PR 2B-2, issue 59): standings by asks and by slots, weekly chart with a table, sign-out wipe.
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -913,10 +913,16 @@ async function signIn(page, email) {
   const byAsks = await page.textContent('#board-students');
   check(/^1\. Robin S\./.test(byAsks.trim()) && /3 asks/.test(byAsks), `board: wrong order by asks ${byAsks}`);
   check(/Evans/.test(await page.textContent('#board-families')) && /Smith/.test(await page.textContent('#board-families')), 'board: families missing');
-  await page.click('#board-mode label.chip:has-text("Said yes")');
-  check(/said yes \u00b7/.test(await page.textContent('#board-students')), 'board: Said yes ranking not shown');
+  // Issue 59: rank by asks or slots; self-reported "said yes" and the funnel are gone from the club screen.
+  check(/asks? \u00b7 (\d+|\u2013) slots?/.test(byAsks), `board: slots not beside asks ${byAsks}`);
+  check(await page.locator('#board-mode label.chip:has-text("Said yes")').count() === 0 && !/said yes/i.test(await page.textContent('#view-board')), 'board: said yes still on Club progress');
+  check(await page.locator('#board-funnel').count() === 0, 'board: funnel still shown');
+  await page.click('#board-mode label.chip:has-text("Slots")');
+  check(/slots? \u00b7 \d+ asks?/.test(await page.textContent('#board-students')), 'board: Slots ranking not shown');
+  await page.click('#board-window label.chip:has-text("Last 7 days")');
+  check(await page.isHidden('#board-mode') && !/slots? \u00b7/.test(await page.textContent('#board-students')), 'board: last 7 days should be asks only');
+  await page.click('#board-window label.chip:has-text("Season")');
   check(await page.locator('#board-weeks svg rect').count() > 0 && /Week of/.test(await page.textContent('#board-weeks-table')), 'board: weekly chart or table missing');
-  check(/Registered/.test(await page.textContent('#board-funnel')), 'board: funnel missing');
   check(!/Grace|Hopper/.test(await page.textContent('#view-board')), 'board: an invitee name was shown');
   await audit(page, 'board');
   check(await page.locator('#board-students li.sep').count() === 0, 'board: "Your place" shown with everyone in the top 10');
@@ -1686,7 +1692,7 @@ for (const theme of ['light', 'dark']) {
   await page.click('#go-board');
   await page.waitForTimeout(150);
   check(await page.isVisible('#view-board'), 'board: the saved copy did not open at once');
-  await page.click('#board-mode label.chip:has-text("Said yes")');
+  await page.click('#board-mode label.chip:has-text("Slots")');
   await page.click('#board-window label.chip:has-text("Last 7 days")');
   await page.click('#board-back');
   await page.waitForSelector('#view-welcome:not([hidden])');
