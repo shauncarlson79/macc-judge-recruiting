@@ -77,9 +77,16 @@ var InvitesApi = (function () {
     });
   }
 
-  /** Each student in the parent's family (Access.actorsFor: only their own) with asks, said yes, and registered. */
-  function familyStats(s, lk, goals, cfg) {
-    var students = Access.actorsFor(s.me, s.roster).filter(function (a) { return a.role === 'student'; });
+  /**
+   * Each active student in this parent's family with asks, said yes, and registered. The parent is the one being
+   * recruited as: the signed-in parent, or a parent an admin is seeing the app as (gate() already checked canActFor).
+   */
+  function familyStats(s, parentId, lk, goals, cfg) {
+    var parent = s.roster.filter(function (r) { return Access.isValidMember(r) && String(r.id).trim() === parentId; })[0];
+    var fam = parent ? String(parent.family_id || '').trim() : '';
+    if (!fam) return [];
+    var students = activeStudents(s.roster).filter(function (r) { return String(r.family_id || '').trim() === fam; })
+      .map(function (r) { return { id: String(r.id).trim(), first_name: r.first_name, last_initial: r.last_initial }; });
     if (!students.length) return [];
     var invites = Db.readTable('Invites');
     var today = todayFor(cfg);
@@ -116,8 +123,9 @@ var InvitesApi = (function () {
         judges: club.judges == null ? null : club.judges, judge_goal: goals.totalJudges
       }
     };
-    // A parent recruiting as themselves also sees each of their family's students against the same goals.
-    if (s.me.role === 'parent' && actorId === String(s.me.id).trim()) out.family = familyStats(s, lk, goals, cfg);
+    // A parent recruiting as themselves (or an admin seeing the app as that parent) also sees each of their family's
+    // students against the same goals.
+    if (actor && actor.role === 'parent') out.family = familyStats(s, actorId, lk, goals, cfg);
     return out;
   }
 

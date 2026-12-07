@@ -41,12 +41,16 @@ test('Access: emails are matched without regard to case or spaces', () => {
 
 test('Access: who each role may act for', () => {
   const ids = (me) => Access.actorsFor(me, ROSTER).map((a) => a.id);
-  assert.deepEqual(ids(ROSTER[0]), ['r-admin', 'r-s1', 'r-s2', 'r-s3']); // admin: self + all active students
+  assert.deepEqual(ids(ROSTER[0]), ['r-admin', 'r-pa', 'r-s1', 'r-s2', 'r-s3']); // admin: self + active students and parents
   assert.deepEqual(ids(ROSTER[1]), ['r-pa', 'r-s1', 'r-s2']); // parent: self + own family's students
   assert.deepEqual(ids(ROSTER[4]), ['r-s3']); // student: self only
   assert.deepEqual(ids(ROSTER[5]), []); // inactive: nobody
   assert.deepEqual(ids({ ...ROSTER[1], role: 'coach' }), []); // unknown role: nobody
   assert.equal(Access.canActFor(ROSTER[1], ROSTER, 'r-s3'), false); // another family's student
+  assert.equal(Access.canActFor(ROSTER[0], ROSTER, 'r-pa'), true); // admin "Recruit as" a parent
+  assert.equal(Access.canActFor(ROSTER[0], ROSTER, 'r-old'), false); // never an inactive parent
+  assert.equal(Access.canActFor(ROSTER[1], ROSTER, 'r-admin'), false); // a parent can't act for an admin
+  assert.deepEqual(ids({ ...ROSTER[0], id: 'r-admin2' }).filter((id) => id === 'r-admin'), []); // never another admin
   assert.ok(!JSON.stringify(Access.actorsFor(ROSTER[0], ROSTER)).includes('@')); // never emails
 });
 

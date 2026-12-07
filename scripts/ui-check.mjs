@@ -623,7 +623,20 @@ async function signIn(page, email) {
   await page.waitForSelector('#view-picker:not([hidden])');
   check(await page.locator('.person:has-text("Sky")').count() === 0, 'roster: an inactive student is still in the picker');
   check(await page.locator('.person:has-text("Alex")').count() === 0, 'admin: Recruit as offers the admin themself');
-  await page.click('.person >> nth=0');
+  // Parents are on the list too, tagged as parents; seen as a parent, the hub shows that family's student cards.
+  check(/Parent/.test(await page.textContent('.person:has-text("Pat")')), 'admin: Recruit as has no parent (Pat)');
+  check(/Student/.test(await page.textContent('.person:has-text("Sam")')), 'admin: Recruit as student not tagged');
+  check(await page.locator('.person:has-text("Fran")').count() === 0, 'admin: Recruit as offers an inactive parent');
+  await page.click('.person:has-text("Pat")');
+  await page.waitForSelector('#hub:not([hidden])');
+  check(/Viewing as Pat E\./.test(await page.textContent('#viewas-bar')), 'admin: no Viewing as bar for a parent');
+  check(!(await page.isHidden('#family-wrap')) && /Sam E\./.test(await page.textContent('#family-cards')), 'admin: parent view has no family cards');
+  check(await page.isHidden('#change-person'), 'admin: parent view offers the family switch');
+  await page.click('#viewas-back');
+  await page.waitForSelector('#view-admin:not([hidden])');
+  await page.click('#admin-recruit-as');
+  await page.waitForSelector('#view-picker:not([hidden])');
+  await page.click('.person:has-text("Sam")');
   await page.waitForSelector('#view-welcome:not([hidden])');
   check(await page.isVisible('#viewas-bar') && /Viewing as Sam E\./.test(await page.textContent('#viewas-bar')), 'admin: no Viewing as bar');
   check(await page.isHidden('#change-person') && await page.isHidden('#go-roster'), 'admin: student view shows admin controls');
@@ -848,6 +861,9 @@ async function signIn(page, email) {
   const robin = await mineFor('Robin');
   check(/^My orgs/.test(robin.heads[0]) && /Grace Bible/.test(robin.mine), 'orgs: Recruit as Robin did not show Robin\u2019s claim under My orgs');
   const sam = await mineFor('Sam');
+  // Seen as a parent, My orgs holds the whole family's claims (Pat's family has none; Grace Bible is Robin's).
+  const pat = await mineFor('Pat');
+  check(/^My orgs/.test(pat.heads[0]) && !/Grace Bible/.test(pat.mine), 'orgs: Recruit as Pat showed another family\u2019s claim under My orgs');
   check(!/Grace Bible/.test(sam.mine), 'orgs: Recruit as Sam showed another student\u2019s claim under My orgs');
   check(errors.length === 0, `orgs recruit-as: errors ${JSON.stringify(errors)}`);
   await page.close();
@@ -1001,7 +1017,7 @@ async function signIn(page, email) {
   await page.waitForSelector('#view-admin:not([hidden])');
   await page.click('#admin-recruit-as');
   await page.waitForSelector('#view-picker:not([hidden])');
-  await page.click('.person >> nth=0');
+  await page.click('.person:has-text("Sam")'); // the list is by last initial, so parents may come first
   await page.waitForSelector('#view-welcome:not([hidden])');
   check(/Welcome, Sam/.test(await page.textContent('#h-welcome')), 'admin: student view does not greet the student');
   await page.click('#go-log');

@@ -30,7 +30,7 @@ const FAKE_SERVER = `
     { id: 's2', first_name: 'Sky', last_initial: 'E', role: 'student' }
   ];
   var solo = [{ id: 's9', first_name: 'Robin', last_initial: 'S', role: 'student' }];
-  var adminPeople = [{ id: 'a1', first_name: 'Alex', last_initial: 'A', role: 'admin' }, family[1], family[2], solo[0]];
+  var adminPeople = [{ id: 'a1', first_name: 'Alex', last_initial: 'A', role: 'admin' }, family[0], family[1], family[2], solo[0]];
   var signedInAs = null;
   var rosterRows = [
     { id: 'a1', email: 'admin@example.com', first_name: 'Alex', last_name: 'Admin', last_initial: 'A', phone: '', role: 'admin', family_id: '', is_student: 'FALSE', active: 'TRUE' },
@@ -43,15 +43,16 @@ const FAKE_SERVER = `
     { id: 'p9', email: 'quinn@example.com', first_name: 'Quinn', last_initial: 'Q', role: 'parent', family_id: 'fam-3', is_student: 'FALSE', active: 'TRUE' }
   ];
   var rosterFamilies = [{ id: 'fam-1', name: 'Evans', active: 'TRUE' }, { id: 'fam-2', name: 'Smith', active: 'TRUE' }, { id: 'fam-3', name: 'Old', active: 'FALSE' }];
-  // The admin may act for every active student, as on the server (Access.actorsFor); kept in step with roster saves.
+  // The admin may act for every active student and parent, as on the server (Access.actorsFor); kept in step with roster saves.
   function syncAdminPeople() {
     var pub = function (r) { return { id: r.id, first_name: r.first_name, last_initial: r.last_initial, role: r.role }; };
     var list = [adminPeople[0]].concat(rosterRows.filter(function (r) {
-      return r.active === 'TRUE' && r.is_student === 'TRUE' && r.role === 'student';
+      return r.active === 'TRUE' && ((r.is_student === 'TRUE' && r.role === 'student') || r.role === 'parent');
     }).map(pub));
     adminPeople.length = 0;
     list.forEach(function (p) { adminPeople.push(p); });
   }
+  syncAdminPeople();
   // Organizations: the real rules from src/shared/orgs.js on made-up places (Grace Bible is claimed for Robin S.).
   var orgRows = [
     { id: 'org-1', name: 'Grace Bible Church', category_id: 'oc-church-and-ministry', public_contact: 'office@example.org', claimed_by_id: 's9', status_id: 'contacted', notes: 'Robin family notes', created_at: '', updated_at: '' },
@@ -222,9 +223,10 @@ const FAKE_SERVER = `
     var mine = invites.filter(function (r) { return r.credited_to_id === actorId; });
     var actor = signedInAs.filter(function (p) { return p.id === actorId; })[0];
     var goals = { totalJudges: 173, judgesPerStudent: 5, asksPerStudent: 7 };
-    // A parent recruiting as "Me" also gets each family student's counts, as on the server.
-    var fam = signedInAs[0].role === 'parent' && actorId === signedInAs[0].id
-      ? signedInAs.filter(function (p) { return p.role === 'student'; }).map(function (st) {
+    // A parent recruiting as "Me" (or an admin seeing the app as a parent) also gets each family student's counts.
+    var parentRow = actor && actor.role === 'parent' ? rosterRows.filter(function (r) { return r.id === actorId; })[0] : null;
+    var fam = parentRow
+      ? rosterRows.filter(function (r) { return r.active === 'TRUE' && r.is_student === 'TRUE' && r.family_id === parentRow.family_id; }).map(function (st) {
         var c = Invites.hub(invites.filter(function (r) { return r.credited_to_id === st.id; }), [], LOOKUPS.statuses, goals, TODAY, LOOKUPS.judgeTypes).counts;
         return { id: st.id, first_name: st.first_name, last_initial: st.last_initial, asks: c.asks, said_yes: c.said_yes, registered: c.registered };
       }) : undefined;

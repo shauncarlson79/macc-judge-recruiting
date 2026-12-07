@@ -329,7 +329,7 @@
   <main>
     <div class="wrap">
       <!-- An admin seeing the app as one student's family (view only: the server still knows they're an admin) -->
-      <div class="viewas" id="viewas-bar" role="region" aria-label="Viewing as a student" hidden>
+      <div class="viewas" id="viewas-bar" role="region" aria-label="Viewing as someone else" hidden>
         <span>Viewing as <b id="viewas-name"></b></span>
         <button type="button" class="link" id="viewas-back">Back to admin</button>
       </div>
@@ -1211,12 +1211,19 @@
     }
 
     // Admin mode. An admin lands on the Admin home with no student picked. "Recruit as" shows the app exactly as one
-    // student's family sees it; it only changes the screens, never what the server lets the admin do.
+    // student or parent sees it (a parent as recruiting as "Me"); it only changes the screens, never what the server
+    // lets the admin do.
     function isAdmin() { return !!state.me && state.me.role === 'admin'; }
-    function viewingAs() { return isAdmin() && store.get(VIEWAS_KEY) === '1' && !!currentActor() && currentActor().role === 'student'; }
+    function viewingAs() { return isAdmin() && store.get(VIEWAS_KEY) === '1' && !!currentActor() && isRecruitAsRole(currentActor()); }
     function adminHome() { return isAdmin() && !viewingAs(); }
     function home() { return adminHome() ? 'admin' : 'welcome'; } // the screen "Back" returns to, and where load errors show
-    function adminStudents() { return state.actors.filter(function (a) { return a.role === 'student'; }); }
+    function isRecruitAsRole(a) { return a.role === 'student' || a.role === 'parent'; }
+    // Everyone an admin may see the app as: active students and parents (never an admin), by last initial, then first name.
+    function recruitAsPeople() {
+      var key = function (a) { return (a.last_initial || '') + ' ' + (a.first_name || ''); };
+      return state.actors.filter(function (a) { return a.id !== state.me.id && isRecruitAsRole(a); })
+        .sort(function (a, b) { return key(a).localeCompare(key(b)); });
+    }
 
     function showAdmin(push) {
       say('msg-admin', '');
@@ -1224,7 +1231,7 @@
       $('go-settings').hidden = false;
       $('go-library').hidden = false;
       if (state.judges) judgesSummary(state.judges);
-      $('admin-recruit-as').hidden = !adminStudents().length;
+      $('admin-recruit-as').hidden = !recruitAsPeople().length;
       show('admin', push);
     }
 
@@ -1308,13 +1315,13 @@
       var chosen = store.get(ACTOR_KEY);
       // An admin picks a student to see the app as; invites they log then go to that student, never to the admin.
       var admin = isAdmin();
-      if (admin && !adminStudents().length) { showAdmin(push); return; } // no student to see the app as
+      if (admin && !recruitAsPeople().length) { showAdmin(push); return; } // no one to see the app as
       $('picker-back').hidden = !admin;
       $('h-picker').textContent = admin ? 'Recruit as…' : 'Who\u2019s recruiting today?';
       $('picker-note').textContent = admin
-        ? 'See the app exactly as this student\u2019s family does. Invites you log are credited to them. Back to admin returns you here.'
+        ? 'See the app exactly as this person does. Invites you log are credited to them (a parent\u2019s count toward their family). Back to admin returns you here.'
         : 'Invites you log will be credited to the person you pick. You can change this anytime.';
-      (admin ? adminStudents() : state.actors).forEach(function (p) {
+      (admin ? recruitAsPeople() : state.actors).forEach(function (p) {
         var li = document.createElement('li');
         var b = document.createElement('button');
         b.type = 'button';
@@ -1323,7 +1330,7 @@
         var name = document.createElement('span');
         name.textContent = fullName(p);
         var role = document.createElement('small');
-        role.textContent = p.id === state.me.id ? 'Me' : 'Student';
+        role.textContent = p.id === state.me.id ? 'Me' : p.role === 'parent' ? 'Parent' : 'Student';
         b.appendChild(name);
         b.appendChild(role);
         b.addEventListener('click', function () {
@@ -2436,14 +2443,14 @@
     }
 
     // The roster just loaded or saved is the newest word on who an admin may recruit as: the admin plus every active
-    // student (as Access.actorsFor does). A student made inactive stops being selectable, and new students appear.
+    // student and parent (as Access.actorsFor does). Someone made inactive stops being selectable; new people appear.
     function syncActors(r) {
       var meId = String(state.me.id).trim();
       var meRow = r.people.filter(function (p) { return p.id === meId; })[0];
       if (meRow) { state.me.first_name = meRow.first_name; state.me.last_initial = meRow.last_initial; }
       var pub = function (p) { return { id: p.id, first_name: p.first_name, last_initial: p.last_initial, role: p.role }; };
-      // Only people the server would let the admin act for: active students with a known role (Access.isValidMember).
-      var students = r.people.filter(function (p) { return p.active && p.is_student && r.roles.indexOf(p.role) >= 0 && p.id !== meId; });
+      // Only people the server would let the admin act for: active students and parents with a known role.
+      var students = r.people.filter(function (p) { return p.active && (p.is_student || p.role === 'parent') && r.roles.indexOf(p.role) >= 0 && p.id !== meId; });
       state.actors = [pub(state.me)].concat(students.map(pub));
       if (!currentActor()) {
         store.set(ACTOR_KEY, state.actors[0].id);
@@ -3016,9 +3023,12 @@
       if (adminHome()) return null; // the Admin home sees every organization and picks a student when claiming
       var a = currentActor() || state.actors[0];
       if (a && a.role === 'student') return a;
+      if (viewingAs()) return viewedFamily()[0] || null; // seen as a parent: their first student, as on their screen
       if (state.me.role !== 'parent') return null;
       return state.actors.filter(function (x) { return x.role === 'student'; })[0] || null;
     }
+    // Seen as a parent: their family's students, from that parent's hub (the server works the family out).
+    function viewedFamily() { return hubIsCurrent() && state.hub.family ? state.hub.family : []; }
     function studentsForAdmin() { return state.actors.filter(function (x) { return x.role === 'student'; }); }
     function orgLabel(list, id) { return labelFor(list || [], id) || ''; }
 
@@ -3050,7 +3060,10 @@
     // Claimed for this family. Seen as a student, only that student's claims (an admin can edit them all).
     function isMyOrg(o) {
       if (!o.claimed_by_id) return false;
-      if (viewingAs()) return o.claimed_by_id === currentActor().id;
+      if (viewingAs()) {
+        if (currentActor().role !== 'parent') return o.claimed_by_id === currentActor().id;
+        return viewedFamily().some(function (st) { return st.id === o.claimed_by_id; });
+      }
       return Boolean(o.can_edit);
     }
 
