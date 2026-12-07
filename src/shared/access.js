@@ -1,7 +1,7 @@
 /**
  * Who may act for whom. Pure rules, shared by the server and tests. No sheet access.
  *
- * - admin: themselves and every active student
+ * - admin: themselves and every active student and parent ("Recruit as"; not other admins)
  * - parent: themselves and the active students in their family
  * - student: themselves only
  * - anything else (unknown role, inactive person): nobody, so access fails closed
@@ -43,7 +43,8 @@ var Access = (function () {
     var people = (roster || []).filter(isValidMember);
     var others = [];
     if (me.role === 'admin') {
-      others = people.filter(function (r) { return isStudent(r); });
+      // By role as well as the student flag, so an admin row left marked as a student is never included.
+      others = people.filter(function (r) { return (isStudent(r) && r.role === 'student') || r.role === 'parent'; });
     } else if (me.role === 'parent' && me.family_id) {
       others = people.filter(function (r) { return isStudent(r) && r.family_id === me.family_id; });
     }

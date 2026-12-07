@@ -337,3 +337,28 @@ test('hubData: a parent recruiting as themselves sees only their own family’s 
   assert.equal(plain(env.context.hubData(parent, 'r-s1')).family, undefined);
   assert.equal(plain(env.context.hubData(env.signIn('robin@example.com'), 'r-s3')).family, undefined);
 });
+
+test('hubData/logInvite: an admin recruiting as a parent sees that family and credits the parent', () => {
+  const env = setupEnv();
+  const admin = env.signIn('admin@example.com');
+  env.context.logInvite(env.signIn('parent@example.com'), 'r-s1', ENTRY);
+  const r = plain(env.context.logInvite(admin, 'r-pa', { ...ENTRY, email: 'other@example.com', first_name: 'Other' }));
+  assert.equal(r.ok, true);
+  env.context.Db.forgetAll();
+  const h = plain(env.context.hubData(admin, 'r-pa'));
+  assert.equal(h.actor.id, 'r-pa');
+  assert.equal(h.hub.counts.asks, 1, 'the invite is credited to the parent');
+  assert.deepEqual(h.family, [{ id: 'r-s1', first_name: 'Sam', last_initial: 'E', asks: 1, said_yes: 0, registered: 0 }]);
+  // The admin as themselves, or as a student, gets no family section.
+  assert.equal(plain(env.context.hubData(admin, 'r-admin')).family, undefined);
+  assert.equal(plain(env.context.hubData(admin, 'r-s3')).family, undefined);
+});
+
+test('hubData: family cards trim padded roster ids and never list a parent as their own student', () => {
+  const env = setupEnv();
+  env.context.Db.append('Roster', { id: ' r-s5 ', email: '', first_name: 'Sky', last_initial: 'E', role: 'student', family_id: ' fam-a ', is_student: 'TRUE', active: 'TRUE' });
+  env.context.Db.append('Roster', { id: 'r-pa2', email: 'parent2@example.com', first_name: 'Lee', last_initial: 'E', role: 'parent', family_id: 'fam-a', is_student: 'TRUE', active: 'TRUE' });
+  env.context.Db.forgetAll();
+  const fam = plain(env.context.hubData(env.signIn('admin@example.com'), 'r-pa')).family;
+  assert.deepEqual(fam.map((f) => f.id), ['r-s1', 'r-s5']);
+});
