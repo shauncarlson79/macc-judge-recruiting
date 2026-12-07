@@ -38,10 +38,25 @@ test('help pictures: every picture the words use exists, as lowercase-hex JPEG',
   }
 });
 
-test('help words: every marked button or heading exists in the app', () => {
-  const html = read('help.html');
+// Words in <b data-ui="id"> must read exactly like that element in the app, so a renamed button can't leave the help
+// saying the old name. Curly quotes, entities and spacing don't count as differences.
+function plain(s) {
+  return s.replace(/&amp;/g, '&').replace(/&rsquo;|\u2019/g, "'").replace(/&hellip;/g, '\u2026').replace(/&#8209;/g, '-')
+    .replace(/\s+/g, ' ').trim();
+}
+
+test('help words: every marked button or heading reads exactly as it does in the app', () => {
+  const html = read('help.html').replace(/<!--[\s\S]*?-->/g, '');
   const app = read('index.html');
-  for (const m of html.matchAll(/data-ui="([\w-]+)"/g)) assert.match(app, new RegExp(`id="${m[1]}"`), `no element with id ${m[1]}`);
+  const marked = [...html.matchAll(/<b data-ui="([\w-]+)">([^<]*)<\/b>/g)];
+  assert.ok(marked.length > 0);
+  assert.equal(marked.length, [...html.matchAll(/data-ui="/g)].length, 'a data-ui mark must hold only plain words');
+  for (const [, id, words] of marked) {
+    const el = app.match(new RegExp(`\\sid="${id}"[^>]*>([^<]*)<`));
+    assert.ok(el, `help.html marks "${plain(words)}" as id ${id}, but the app has no element with that id`);
+    assert.equal(plain(el[1]), plain(words), `help.html says "${plain(words)}" but the app's ${id} says "${plain(el[1])}". ` +
+      'Update the help words (src/client/help.html) and retake the pictures (node scripts/help-shots.mjs).');
+  }
 });
 
 test('help words: every part says who sees it, and the quick start is there to print', () => {
