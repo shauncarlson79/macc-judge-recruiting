@@ -244,24 +244,51 @@ async function signIn(page, email) {
   await page.waitForSelector('#view-picker:not([hidden])');
   await page.click('.person >> nth=0');
   await page.waitForSelector('#view-welcome:not([hidden])');
-  check(await page.isHidden('#form-snapshot'), 'parent can see the admin slot count box');
+  check(await page.isHidden('#go-judges'), 'parent can see the registered judges button');
   await page.click('#sign-out');
   await signIn(page, 'admin@example.com');
   await page.waitForSelector('#view-admin:not([hidden])');
-  await page.waitForSelector('#form-snapshot:not([hidden])');
   await audit(page, 'admin box');
-  check(/^\d{4}-\d{2}-\d{2}$/.test(await page.inputValue('#snap-date')), 'admin: date not filled in');
-  await page.fill('#snap-slots', 'lots');
-  await page.click('#form-snapshot button[type=submit]');
-  check(/whole number/.test(await page.textContent('#msg-snapshot')), 'admin: no message for a bad count');
-  await page.fill('#snap-slots', '150');
-  await page.fill('#snap-judges', '60');
-  await page.click('#form-snapshot button[type=submit]');
-  await page.waitForFunction(() => /Saved/.test(document.getElementById('msg-snapshot').textContent));
+  // Registered judges: add one (a bad slot count is refused), then the list sorts, groups, filters, and shows unassigned.
+  await page.click('#judges-add');
+  await page.waitForSelector('#view-jedit:not([hidden])');
+  await page.fill('#je-last', 'Curie');
+  await page.fill('#je-first', 'Marie');
+  await page.selectOption('#je-type', 'jt-community');
+  await page.fill('#je-slots', 'lots');
+  await page.click('#form-jedit button[type=submit]');
+  await page.waitForFunction(() => /Slots/.test(document.getElementById('msg-jedit').textContent));
+  await audit(page, 'judge form');
+  await page.fill('#je-slots', '7');
+  await page.click('#form-jedit button[type=submit]');
+  await page.waitForSelector('#view-judges:not([hidden])');
+  check(/Saved\. Marie Curie/.test(await page.textContent('#msg-judges')), 'judges: no saved message');
+  check(/6 judges, 27 slots · 3 unassigned/.test(await page.textContent('#judges-total')), 'judges: totals wrong');
+  const names = async () => page.locator('#judges-list .prow span').allTextContents();
+  check((await names())[0] === 'Curie, Marie', 'judges: not sorted by last name');
+  await page.click('#judges-sort label.chip:has-text("First name")');
+  check((await names())[0] === 'Ada Lovelace', 'judges: not sorted by first name');
+  await page.click('#judges-group label.chip:has-text("Referred by")');
+  check((await page.locator('#judges-list h3').allTextContents())[0].startsWith('Unassigned'), 'judges: Unassigned group not first');
+  await page.check('#judges-unassigned');
+  check((await names()).length === 3, 'judges: Only unassigned did not filter');
+  await page.uncheck('#judges-unassigned');
+  await page.fill('#judges-filter', '0111');
+  check((await names()).join() === 'Alan Turing', 'judges: phone filter failed');
+  for (const q of ['Ada Lovelace', 'lovelace, ada']) {
+    await page.fill('#judges-filter', q);
+    check((await names()).join() === 'Ada Lovelace', `judges: full-name filter "${q}" failed`);
+  }
+  await page.fill('#judges-filter', '');
+  await audit(page, 'judges list');
+  await page.click('#judges-back');
+  await page.waitForSelector('#view-admin:not([hidden])');
+  check(/6 judges, 27 slots/.test(await page.textContent('#judges-summary')), 'admin: judges summary missing');
   await page.click('#admin-sign-out');
   await page.waitForSelector('#view-public:not([hidden])');
-  check(await page.textContent('#slots-now') === '150', 'admin: public page did not show the saved count');
-  check(await page.textContent('#t-judges') === '60', 'admin: public page did not show the judges count');
+  check(await page.locator('#je-ref option').count() === 0 && await page.textContent('#h-jedit') === 'Add a registered judge' && (await page.textContent('#msg-judges')) === '', 'sign-out left judge names in the page');
+  check(await page.textContent('#slots-now') === '27', 'admin: public page did not show the judges list total');
+  check(await page.textContent('#t-judges') === '6', 'admin: public page did not show the judges count');
   const sw = await page.evaluate(() => document.documentElement.scrollWidth);
   check(sw <= 390, `public after admin save: page scrolls sideways (${sw})`);
   await page.close();
@@ -1449,7 +1476,7 @@ for (const theme of ['light', 'dark']) {
   await page.close();
 }
 {
-  // Admin view: Progress, the full competition leaderboard (more than 10, top 3 gold), Take turns every 30 seconds, a
+  // Admin view: Progress, the full competition leaderboard (more than 10, top 3 gold), Unassigned judges, Auto-advance every 30 seconds, a
   // refresh every 5 minutes, the controls fade, and sign-out wipes it. Timers run on Playwright's clock.
   const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
   const errors = [];
@@ -1479,8 +1506,22 @@ for (const theme of ['light', 'dark']) {
   check(rows > 10, `big admin: leaderboard is not the full list (${rows})`);
   check(await page.locator('#big-lb .lb li.gold').evaluateAll((g) => g.length === 2 && g.every((x) => Number(x.children[0].textContent) <= 3 && x.children[3].textContent !== '0')), 'big admin: top places not highlighted (or a tie at 0 was)');
   await page.screenshot({ path: join(out, 'big-admin-board.png') });
-  await page.click('#big-show label:has-text("Take turns")');
-  check(/Judge slots filled/.test(await page.textContent('#h-big')), 'big admin: Take turns did not start on Progress');
+  // Unassigned judges: a line saves on its own, and Save all saves every line with a pick; no email or phone shown.
+  await page.click('#big-show label:has-text("Unassigned judges")');
+  await tick(100);
+  check(/Unassigned judges/.test(await page.textContent('#h-big')) && await page.locator('#big-un-list .big-un-row').count() === 2, 'big admin: unassigned list missing');
+  check(!/@|555/.test(await page.textContent('#big-un')), 'big admin: unassigned list shows contact details');
+  await page.screenshot({ path: join(out, 'big-admin-unassigned.png') });
+  await page.locator('#big-un-list select').nth(0).selectOption('s1');
+  await page.locator('#big-un-list .big-un-row').nth(0).locator('button').click();
+  await tick(100);
+  check(await page.locator('#big-un-list .big-un-row').count() === 1 && /Saved 1 judge/.test(await page.textContent('#msg-big')), 'big admin: one line did not save');
+  await page.locator('#big-un-list select').nth(0).selectOption('s9');
+  await page.click('#big-un-all');
+  await tick(100);
+  check(/Every registered judge is assigned/.test(await page.textContent('#big-un-note')), 'big admin: Save all did not save');
+  await page.click('#big-show label:has-text("Auto-advance")');
+  check(/Judge slots filled/.test(await page.textContent('#h-big')), 'big admin: Auto-advance did not start on Progress');
   await tick(30000);
   check(/Leaderboard/.test(await page.textContent('#h-big')), 'big admin: did not switch after 30 seconds');
   await tick(30000);
@@ -1490,6 +1531,13 @@ for (const theme of ['light', 'dark']) {
   check(await page.evaluate(() => getComputedStyle(document.getElementById('big-controls')).opacity) === '0', 'big admin: controls stay visible after a click on them');
   await page.mouse.move(400, 400);
   check(!(await page.evaluate(() => document.getElementById('big-controls').classList.contains('faded'))), 'big admin: controls did not come back');
+  // Leaving Auto-advance for Unassigned judges stops the 30-second switching at once, even while the list is slow to load.
+  await page.evaluate(() => { window.previewDelay = 40000; });
+  await page.click('#big-show label:has-text("Unassigned judges")');
+  await tick(31000);
+  check(/Unassigned judges/.test(await page.textContent('#h-big')), 'big admin: Auto-advance kept running on Unassigned judges');
+  await page.evaluate(() => { window.previewDelay = 0; });
+  await tick(10000); // the slow list arrives
   const before = await page.textContent('#big-stamp');
   await tick(5 * 60000);
   await tick(100);

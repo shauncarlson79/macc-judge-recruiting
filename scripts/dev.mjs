@@ -3,7 +3,7 @@
 //
 // The preview adds a fake google.script.run with made-up people so the sign-in screens can be tried:
 // any email works, the code is always 123456, student@example.com has only one person to act for, and
-// admin@example.com is an admin who can enter the day's slot count. Public numbers use made-up daily counts and the
+// admin@example.com is an admin who can enter registered judges. Public numbers use made-up daily counts and the
 // real math (src/shared/goals.js and stats.js); add ?empty to the address to see the page before any count.
 // This fake exists only in the preview; it is never part of the Apps Script project.
 import { createServer } from 'node:http';
@@ -13,7 +13,7 @@ const port = Number(process.env.PORT) || 8080;
 const escape = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const vars = { version: 'dev' };
 
-const SHARED = ['src/shared/goals.js', 'src/shared/stats.js', 'src/shared/access.js', 'src/shared/invites.js', 'src/shared/content.js', 'src/shared/guide-library.js', 'src/shared/roster.js', 'src/shared/orgs.js', 'src/shared/board.js', 'src/shared/schema.js', 'src/shared/settings.js', 'src/shared/library.js'].map((f) => readFileSync(f, 'utf8')).join('\n');
+const SHARED = ['src/shared/goals.js', 'src/shared/stats.js', 'src/shared/access.js', 'src/shared/invites.js', 'src/shared/content.js', 'src/shared/guide-library.js', 'src/shared/roster.js', 'src/shared/orgs.js', 'src/shared/board.js', 'src/shared/schema.js', 'src/shared/settings.js', 'src/shared/library.js', 'src/shared/judges.js'].map((f) => readFileSync(f, 'utf8')).join('\n');
 
 const FAKE_SERVER = `
 <script>
@@ -82,6 +82,30 @@ const FAKE_SERVER = `
   ];
   var TODAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Chicago', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
   var snaps = [];
+  // Registered judges: the real rules from src/shared/judges.js on made-up judges (two not assigned yet).
+  var judgeRows = [
+    { id: 'pj1', first_name: 'Ada', last_name: 'Lovelace', judge_type_id: 'jt-community', judge_type: 'Community', email: 'ada@example.com', phone: '', slots: '6', active: 'TRUE' },
+    { id: 'pj2', first_name: 'Alan', last_name: 'Turing', judge_type_id: 'jt-community', judge_type: 'Community', email: '', phone: '218-555-0111', slots: '4', active: 'TRUE' },
+    { id: 'pj3', first_name: 'Grace', last_name: 'Hopper', judge_type_id: 'jt-alumni-parent', judge_type: 'Alumni parent', email: '', phone: '', slots: '3', active: 'TRUE' },
+    { id: 'pj4', first_name: 'Katherine', last_name: 'Johnson', judge_type_id: 'jt-community', judge_type: 'Community', email: 'kj@example.com', phone: '', slots: '2', active: 'TRUE' },
+    { id: 'pj5', first_name: 'Edsger', last_name: 'Dijkstra', judge_type_id: 'jt-alumni-parent', judge_type: 'Alumni parent', email: '', phone: '', slots: '5', active: 'TRUE' }
+  ];
+  var judgeMatches = [{ registered_judge_id: 'pj1', credited_to_id: 's9' }, { registered_judge_id: 'pj2', credited_to_id: 's1' },
+    { registered_judge_id: 'pj3', credited_to_id: 's9' }];
+  function judgesView() {
+    return { ok: true, judges: Judges.list(judgeRows, judgeMatches, rosterRows),
+      judge_types: slim(LOOKUPS.judgeTypes).map(function (t) { return { id: t.id, label: t.label }; }),
+      people: Judges.referrers(rosterRows).map(function (p) { return { id: p.id, name: p.name, role: p.role }; }), totals: Judges.totals(judgeRows) };
+  }
+  function setJudgeRef(id, ref) {
+    judgeMatches = judgeMatches.filter(function (m) { return m.registered_judge_id !== id; }).concat([{ registered_judge_id: id, credited_to_id: ref }]);
+  }
+  function judgesChanged() {
+    var t = Judges.totals(judgeRows);
+    snaps = snaps.filter(function (r) { return r.date !== TODAY; }).concat([{ date: TODAY, slots_filled: String(t.slots), judges: String(t.judges) }]);
+    return JSON.parse(JSON.stringify(judgesView()));
+  }
+  function isAdminNow(token) { return token === TOKEN && signedInAs && signedInAs[0].role === 'admin'; }
   if (!/[?&]empty/.test(location.search)) {
     for (var day = 2, total = 0; ; day += 3) {
       var d = new Date(Date.UTC(2026, 10, day)).toISOString().slice(0, 10);
@@ -248,9 +272,8 @@ const FAKE_SERVER = `
         }
       }
       // ui-check sets window.previewNoImport to see the big screen before any NCFCA sign-up import (no slots yet).
-      var registered = window.previewNoImport ? [] : [{ id: 'pj1', slots: '6' }, { id: 'pj2', slots: '4' }, { id: 'pj3', slots: '3' }];
-      var matches = [{ registered_judge_id: 'pj1', credited_to_id: 's9' }, { registered_judge_id: 'pj2', credited_to_id: 's1' },
-        { registered_judge_id: 'pj3', credited_to_id: 's9' }];
+      var registered = window.previewNoImport ? [] : judgeRows;
+      var matches = judgeMatches;
       var board = Board.build({ invites: invites.concat(seed), statuses: LOOKUPS.statuses, judgeTypes: LOOKUPS.judgeTypes, roster: roster,
         families: fams, registered: registered, matches: matches, recruitingStart: CONFIG.recruiting_start, today: TODAY, timeZone: 'America/Chicago' });
       var me = signedInAs[0];
@@ -461,13 +484,34 @@ const FAKE_SERVER = `
       if (f) contacts.push({ invite_id: inviteId, contact_date: f.value.contact_date, method_id: f.value.method_id, outcome: f.value.outcome });
       return JSON.parse(JSON.stringify(hubFor(actorId)));
     },
-    saveSnapshot: function (token, e) {
-      if (token !== TOKEN) return { ok: false, signedIn: false };
-      if (!signedInAs || signedInAs[0].role !== 'admin') return { ok: false, message: 'Only an admin can enter the slot count.' };
-      if (!/^\\d+$/.test(String(e.slots))) return { ok: false, message: 'Slots filled must be a whole number, 0 or more.' };
-      if (e.date > TODAY) return { ok: false, message: 'The date can’t be in the future.' };
-      snaps = snaps.filter(function (r) { return r.date !== e.date; }).concat([{ date: e.date, slots_filled: String(e.slots), judges: String(e.judges || '') }]);
-      return { ok: true, stats: stats() };
+    judgesData: function (token) {
+      if (!isAdminNow(token)) return { ok: false, message: 'Only an admin can manage registered judges.' };
+      return JSON.parse(JSON.stringify(judgesView()));
+    },
+    judgeSave: function (token, j) {
+      if (!isAdminNow(token)) return { ok: false, message: 'Only an admin can manage registered judges.' };
+      var c = Judges.validate(j, { rows: judgeRows, judgeTypes: LOOKUPS.judgeTypes, roster: rosterRows, matches: judgeMatches });
+      if (!c.ok) return c;
+      var id = j.id;
+      if (id) { var row = judgeRows.filter(function (r) { return r.id === id; })[0]; Object.keys(c.value).forEach(function (k) { row[k] = c.value[k]; }); }
+      else { id = 'pj' + (judgeRows.length + 1); c.value.id = id; c.value.active = 'TRUE'; judgeRows.push(c.value); }
+      setJudgeRef(id, c.referred_by_id);
+      var out = judgesChanged();
+      out.saved = id;
+      return out;
+    },
+    judgeRemove: function (token, id) {
+      if (!isAdminNow(token)) return { ok: false, message: 'Only an admin can manage registered judges.' };
+      var row = Judges.activeRows(judgeRows).filter(function (r) { return r.id === id; })[0];
+      if (!row) return { ok: false, message: 'That judge wasn’t found. Please reload the list.' };
+      row.active = 'FALSE';
+      return judgesChanged();
+    },
+    judgesAssign: function (token, list) {
+      if (!isAdminNow(token)) return { ok: false, message: 'Only an admin can manage registered judges.' };
+      for (var i = 0; i < list.length; i++) { var c = Judges.checkReferrer(list[i].referred_by_id, rosterRows); if (!c.ok) return c; }
+      list.forEach(function (x) { setJudgeRef(x.id, x.referred_by_id); });
+      return judgesChanged();
     }
   };
   function runner(success, failure) {
