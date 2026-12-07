@@ -36,10 +36,11 @@
     <p>Your hub shows how you and the club are doing against your goals.</p>
     <ul>
       <li><b>Your next step</b> tells you the one thing to do now. Tap its button to do it.</li>
-      <li><b data-ui="h-you-tiles">Your goals</b> shows three numbers: <b>asks</b> (people you invited), <b>said yes</b> (people who told you yes), and <b>registered judges</b> (people who actually signed up on NCFCA).</li>
-      <li><b data-ui="h-club-tiles">Club goals</b> shows the whole club&rsquo;s asks and registered judges.</li>
+      <li><b data-ui="h-you-tiles">Your goals</b> shows two numbers: <b>asks</b> (people you invited, your goal) and <b>slots filled</b> (judging slots from judges you referred who signed up on NCFCA). Under slots, &ldquo;from 2 judges&rdquo; tells you how many judges that is. One judge can fill several slots, and slots are what the tournament needs.</li>
+      <li><b data-ui="h-club-tiles">Club goals</b> shows the whole club&rsquo;s asks and slots filled. Slots filled is the club&rsquo;s goal.</li>
       <li>Under each number, a bar and a line like &ldquo;Goal: 7 &middot; 42%&rdquo; show how close you are. When you reach it, you&rsquo;ll see &ldquo;&#10003; Goal met.&rdquo; It can go past 100%.</li>
-      <li>&ldquo;Said yes&rdquo; is what you report. &ldquo;Registered&rdquo; is confirmed by the club, so it may be lower until an admin adds new sign-ups.</li>
+      <li>&ldquo;Said yes so far&rdquo; is what you report, and only you see it. Slots filled count only after an admin adds the judge, so they may be lower for a few days.</li>
+      <li>If a judge you referred registered but hasn&rsquo;t picked any slots yet, a note at the top of your hub says so. It&rsquo;s a good time to follow up with them.</li>
       <li>Below the numbers are your lists: <b data-ui="h-list-yes">Said yes</b>, <b data-ui="h-list-wait">Asked, not signed up yet</b>, and <b>Declined</b>.</li>
     </ul>
     <img class="help-shot" data-shot="hub" alt="The hub with the Your goals and Club goals numbers, with a box around Your next step.">
@@ -153,15 +154,15 @@
     <summary>Who should I pick when I sign in?</summary>
     <ul>
       <li>Pick a <b>student</b> when you&rsquo;re logging invites for them. The invite counts toward that student&rsquo;s goal.</li>
-      <li>Pick <b>Me</b> to see all your students at once. The hub shows a card for each student under <b data-ui="h-family-tiles">Your students</b>, with their asks, said yes, and registered judges.</li>
+      <li>Pick <b>Me</b> to see all your students at once. The hub shows a card for each student under <b data-ui="h-family-tiles">Your students</b>, with their asks, slots filled, and said yes so far.</li>
       <li>On the last step of <b data-ui="go-log">Log an invite</b>, <b>Credit this invite to</b> lets you choose which family member gets credit.</li>
     </ul>
     <img class="help-shot" data-shot="family" alt="The hub when a parent picks Me, with a box around the Your students cards.">
   </details>
 
   <details class="help-q">
-    <summary>Why don&rsquo;t my judges show as registered?</summary>
-    <p>An admin adds each judge after they sign up on NCFCA. Once that&rsquo;s done, the judge shows as registered for the student or parent who referred them. If a judge you referred signed up a while ago and still doesn&rsquo;t show, email the club.</p>
+    <summary>Why don&rsquo;t my judges&rsquo; slots show?</summary>
+    <p>An admin adds each judge after they sign up on NCFCA. Once that&rsquo;s done, their slots count for the student or parent who referred them. A parent&rsquo;s own referrals count for the parent and the family total, not for one student. If a judge you referred signed up a while ago and still doesn&rsquo;t show, email the club.</p>
   </details>
 </section>
 
@@ -187,7 +188,7 @@
       <li>Type their last and first name and pick their <b>Judge type</b>.</li>
       <li>Add email and phone if you have them. These help match the judge to the student who invited them.</li>
       <li>Under <b>Referred by</b>, pick the student or parent who recruited them, or Unassigned if you don&rsquo;t know yet.</li>
-      <li>Type the <b>Number of slots</b> and tap <b>Save judge</b>.</li>
+      <li>Type the <b>Number of slots</b> and tap <b>Save judge</b>. Use 0 if they registered but haven&rsquo;t picked slots yet. They count as a judge but add no slots, show &ldquo;No slots yet&rdquo; on the list, and the person who referred them sees a note to follow up.</li>
     </ol>
     <p>To change or remove a judge, tap <b data-ui="go-judges">See all registered judges</b>, tap their name, edit, and tap <b>Save judge</b> or <b data-ui="je-remove">Remove from the list</b>.</p>
     <img class="help-shot" data-shot="jedit" alt="The Add a registered judge form, with a box around Referred by.">
@@ -266,7 +267,7 @@
   </details>
 
   <details class="help-q">
-    <summary>My judge signed up, but my registered number didn&rsquo;t change.</summary>
+    <summary>My judge signed up, but my slots filled didn&rsquo;t change.</summary>
     <p>An admin adds registered judges. It can take a few days.</p>
   </details>
 
@@ -277,7 +278,7 @@
 
   <details class="help-q">
     <summary>What&rsquo;s the difference between &ldquo;said yes&rdquo; and &ldquo;registered&rdquo;?</summary>
-    <p>Said yes is what you report. Registered means they actually signed up on NCFCA.</p>
+    <p>Said yes is what you report, and only you see it. Registered means they actually signed up on NCFCA, and their slots count toward the club&rsquo;s goal.</p>
   </details>
 </section>
 

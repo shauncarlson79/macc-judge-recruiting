@@ -24,6 +24,33 @@ test('Judges.validate: cleans a good judge', () => {
   assert.equal(r.referred_by_id, 'r-s1');
   assert.equal(check({ referred_by_id: '', email: '', phone: '' }).ok, true); // unassigned, no contact details
   assert.equal(check({ referred_by_id: 'r-pa' }).ok, true); // parents can be credited
+  // Issue 57: registered on NCFCA before picking any slots.
+  const zero = check({ slots: '0' });
+  assert.equal(zero.ok, true, zero.message);
+  assert.equal(zero.value.slots, '0');
+  assert.match(check({ slots: '100' }).message, /from 0 to 99/);
+});
+
+test('Judges.creditFor: judges and slots credited to one recruiter; 0-slot judges count as judges and are listed', () => {
+  const rows = [
+    { id: 'rj-1', first_name: 'Maria', last_name: 'Lopez', slots: '3', active: 'TRUE' },
+    { id: 'rj-2', first_name: 'Ben', last_name: 'king', slots: '0', active: 'TRUE' },
+    { id: 'rj-3', first_name: 'Gone', last_name: 'Away', slots: '4', active: 'FALSE' }, // removed: counts for no one
+    { id: 'rj-4', first_name: 'Pat', last_name: 'Parent', slots: '2', active: 'TRUE' },
+    { id: 'rj-5', first_name: 'Nobody', last_name: 'Yet', slots: '5', active: 'TRUE' }, // unassigned
+  ];
+  const matches = [
+    { registered_judge_id: 'rj-1', credited_to_id: 'r-s1' }, { registered_judge_id: 'rj-2', credited_to_id: ' r-s1 ' },
+    { registered_judge_id: 'rj-3', credited_to_id: 'r-s1' }, { registered_judge_id: 'rj-4', credited_to_id: 'r-pa' },
+    { registered_judge_id: 'rj-1', credited_to_id: 'r-s3' }, // a later row never moves the credit
+    { registered_judge_id: 'rj-5', credited_to_id: '' },
+  ];
+  assert.deepEqual(plain(Judges.creditFor(rows, matches, 'r-s1')), { judges: 2, slots: 3, no_slots: [{ first_name: 'Ben', last_initial: 'K' }] });
+  // A parent's referral counts for the parent only, never for a student in the family.
+  assert.deepEqual(plain(Judges.creditFor(rows, matches, 'r-pa')), { judges: 1, slots: 2, no_slots: [] });
+  assert.deepEqual(plain(Judges.creditFor(rows, matches, 'r-s3')), { judges: 0, slots: 0, no_slots: [] });
+  assert.deepEqual(plain(Judges.creditFor(rows, matches, '')), { judges: 0, slots: 0, no_slots: [] }); // unassigned is no one's
+  assert.deepEqual(plain(Judges.creditFor(null, null, 'r-s1')), { judges: 0, slots: 0, no_slots: [] });
 });
 
 test('Judges.validate: refuses bad input with a plain message', () => {
@@ -31,7 +58,7 @@ test('Judges.validate: refuses bad input with a plain message', () => {
     [{ last_name: '' }, /last name/], [{ first_name: ' ' }, /first name/], [{ first_name: 'x'.repeat(61) }, /60 letters/],
     [{ judge_type_id: '' }, /judge type/], [{ judge_type_id: 'jt-gone' }, /judge type/],
     [{ email: 'nope' }, /email/], [{ phone: 'call me' }, /phone/],
-    [{ slots: '' }, /Slots/], [{ slots: '0' }, /Slots/], [{ slots: '2.5' }, /Slots/], [{ slots: '100' }, /Slots/],
+    [{ slots: '' }, /Slots/], [{ slots: '-1' }, /Slots/], [{ slots: '2.5' }, /Slots/], [{ slots: '100' }, /Slots/],
     [{ referred_by_id: 'r-admin' }, /referred/], [{ referred_by_id: 'r-old' }, /referred/], [{ referred_by_id: 'r-nobody' }, /referred/],
     [{ id: 'rj-nobody' }, /wasn.t found/],
   ];
@@ -180,6 +207,21 @@ test('judgeSave: a parent referrer counts toward the family only; edits keep one
   assert.equal(gone.judges.length, 0);
   assert.equal(env.context.Db.readTable('RegisteredJudges')[0].active, 'FALSE'); // never deleted
   assert.match(env.context.judgeRemove(admin, id).message, /wasn.t found/);
+});
+
+test('judgeSave: a 0-slot judge counts as a registered judge, adds no slots, and shows on the referrer\u2019s hub', () => {
+  const env = setupEnv();
+  const admin = env.signIn('admin@example.com');
+  const r = plain(env.context.judgeSave(admin, { ...ENTRY, slots: '0' }));
+  assert.equal(r.ok, true, r.message);
+  assert.deepEqual(r.totals, { judges: 1, slots: 0 });
+  assert.equal(r.judges[0].slots, 0);
+  assert.equal(plain(env.context.clubBoard(admin, { full: true })).total_slots, 0);
+  const hub = plain(env.context.hubData(admin, 'r-s1'));
+  assert.deepEqual(hub.credit, { judges: 1, slots: 0, no_slots: [{ first_name: 'Maria', last_initial: 'L' }] });
+  // Once the admin adds slots, the note goes away and the slots count.
+  plain(env.context.judgeSave(admin, { ...ENTRY, id: r.saved, slots: '2' }));
+  assert.deepEqual(plain(env.context.hubData(admin, 'r-s1')).credit, { judges: 1, slots: 2, no_slots: [] });
 });
 
 test('judgeSave: editing a judge whose referrer was made inactive keeps them credited', () => {

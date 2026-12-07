@@ -191,6 +191,8 @@
     .tb { min-width: 44px; min-height: 44px; padding: 0 10px; border: 2px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--fg); font: 600 16px var(--body); cursor: pointer; }
     .tb:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
     .note.warn { color: var(--error); font-weight: 600; }
+    .slot-alert { margin: 0; padding: 10px 12px; border-radius: 10px; border-left: 4px solid var(--gold); background: var(--soft); font-size: 15px; }
+    .tile .sub { font-size: 13px; }
     .label { font-weight: 600; }
     .board li.sep { border: 0; padding: 4px 0 0; color: var(--muted); }
     .board small { color: var(--muted); white-space: nowrap; }
@@ -471,13 +473,13 @@
             <button type="button" class="btn btn-primary" id="next-btn"></button>
             <p class="note" id="next-link" hidden></p>
           </div>
+          <div class="stack" id="no-slots" role="status" hidden></div>
           <h3 class="tiles-h" id="h-you-tiles">Your goals</h3>
-          <div class="tiles tiles-3" aria-labelledby="h-you-tiles">
+          <div class="tiles tiles-2" aria-labelledby="h-you-tiles">
             <div class="tile"><b id="h-asks">0</b><span id="h-asks-l">asks</span><small class="pct" id="h-asks-p"></small></div>
-            <div class="tile"><b id="h-yes">0</b><span id="h-yes-l">said yes (self-reported)</span><small class="pct" id="h-yes-p"></small></div>
-            <div class="tile"><b id="h-reg">0</b><span id="h-reg-l">registered judges</span><small class="pct" id="h-reg-p"></small></div>
+            <div class="tile"><b id="h-slots">0</b><span id="h-slots-l">slots filled</span><small class="pct" id="h-slots-p"></small></div>
           </div>
-          <p class="note">Said yes is what you report; registered is confirmed by the club. Each bar shows how close you are to that goal.</p>
+          <p class="note">Asks are your goal. Slots filled come from judges who registered on NCFCA, added by the club, and count toward the club goal. Said yes so far: <b id="h-yes">0</b> (what you reported; only you see this).</p>
           <section class="stack" id="family-wrap" aria-labelledby="h-family-tiles" hidden>
             <h3 class="tiles-h" id="h-family-tiles">Your students</h3>
             <div class="stack" id="family-cards"></div>
@@ -485,7 +487,7 @@
           <h3 class="tiles-h" id="h-club-tiles">Club goals</h3>
           <div class="tiles tiles-2" aria-labelledby="h-club-tiles">
             <div class="tile"><b id="h-casks">0</b><span id="h-casks-l">club asks</span><small class="pct" id="h-casks-p"></small></div>
-            <div class="tile"><b id="h-cjudges">0</b><span id="h-cjudges-l">judges registered</span><small class="pct" id="h-cjudges-p"></small></div>
+            <div class="tile"><b id="h-cslots">0</b><span id="h-cslots-l">slots filled</span><small class="pct" id="h-cslots-p"></small></div>
           </div>
           <section class="stack" aria-labelledby="h-list-yes"><h3 id="h-list-yes">Said yes</h3><ul class="plist" id="list-yes"></ul></section>
           <section class="stack" aria-labelledby="h-list-wait"><h3 id="h-list-wait" tabindex="-1">Asked, not signed up yet</h3><ul class="plist" id="list-wait"></ul></section>
@@ -1114,6 +1116,8 @@
       $('hub').hidden = true;
       $('family-wrap').hidden = true; // a family's student stats never stay on screen after sign-out
       clearEl('family-cards');
+      clearEl('no-slots'); // judges' names in the follow-up notes go too
+      $('no-slots').hidden = true;
       $('next-link').hidden = true;
       delete $('next-link').dataset.actor;
       state.guide = null;
@@ -1613,7 +1617,30 @@
       if (met && tileEl) tileEl.classList.add('met');
     }
 
-    // A parent recruiting as "Me": one card per student in their family, with the same three tiles as "You".
+    /** "from 2 judges" under a slots count: the registered judges are shown, but slots are what count. */
+    function judgesLine(n) {
+      return typeof n === 'number' && isFinite(n) ? 'from ' + num(n) + (n === 1 ? ' judge' : ' judges') : '';
+    }
+
+    /** A slots tile with no personal goal: the count, its label, and how many judges it came from. */
+    function slotsTile(id, credit) {
+      var c = credit || {};
+      $(id).textContent = num(c.slots || 0);
+      $(id + '-l').textContent = 'slots filled';
+      goalLine($(id + '-p'), c.slots || 0, 0);
+      $(id + '-p').textContent = judgesLine(c.judges || 0);
+      $(id + '-p').title = '';
+    }
+
+    /** Issue 57: a judge who registered with 0 slots, credited to this person, gets a gentle follow-up note. */
+    function noSlotsNotes(box, list) {
+      (list || []).forEach(function (j) {
+        var who = (j.first_name || 'A judge') + (j.last_initial ? ' ' + j.last_initial + '.' : '');
+        box.appendChild(text('p', who + ' is registered but hasn\u2019t signed up for any judging slots yet. You may want to follow up.', 'slot-alert'));
+      });
+    }
+
+    // A parent recruiting as "Me": one card per student in their family, with the same tiles as "You".
     function renderFamily(r) {
       var box = $('family-cards'), list = r.family || [], g = (r.hub && r.hub.goals) || {};
       while (box.firstChild) box.removeChild(box.firstChild);
@@ -1622,9 +1649,11 @@
         var card = document.createElement('div');
         card.className = 'family-card';
         card.appendChild(text('h4', fullName(st)));
+        noSlotsNotes(card, st.no_slots);
         var row = document.createElement('div');
-        row.className = 'tiles tiles-3';
-        [[st.asks, 'asks', g.asksPerStudent], [st.said_yes, 'said yes', g.judgesPerStudent], [st.registered, 'registered', g.judgesPerStudent]].forEach(function (t) {
+        row.className = 'tiles tiles-2';
+        // Asks against the student's goal; slots filled (no personal goal) with the judges they came from.
+        [[st.asks, 'asks', g.asksPerStudent], [st.slots, 'slots filled', 0, judgesLine(st.judges || 0)]].forEach(function (t) {
           var el = document.createElement('div');
           el.className = 'tile';
           el.appendChild(text('b', num(t[0] || 0)));
@@ -1633,9 +1662,11 @@
           pct.className = 'pct';
           el.appendChild(pct);
           goalLine(pct, t[0] || 0, t[2]);
+          if (t[3]) pct.textContent = t[3];
           row.appendChild(el);
         });
         card.appendChild(row);
+        card.appendChild(text('p', 'Said yes so far: ' + num(st.said_yes || 0) + ' (what they reported)', 'note'));
         box.appendChild(card);
       });
     }
@@ -1650,13 +1681,19 @@
       if (h.next.kind !== 'send_link' || $('next-link').dataset.actor !== r.actor.id) $('next-link').hidden = true;
       $('next-btn').dataset.kind = h.next.kind;
       $('next-btn').className = 'btn ' + (copy[1] === 'Log an invite' ? 'btn-gold' : 'btn-primary');
-      // Two rows, each tile against its goal: the student's own, then the whole club's.
+      // Two rows: asks are the personal goal and registered slots are the club's. "Said yes" is only for the recruiter.
       var c = r.club || {};
       tile('h-asks', h.counts.asks, 'asks', g.asksPerStudent);
-      tile('h-yes', h.counts.said_yes, 'said yes', g.judgesPerStudent);
-      tile('h-reg', h.counts.registered, 'registered', g.judgesPerStudent);
+      slotsTile('h-slots', r.credit);
+      $('h-yes').textContent = num(h.counts.said_yes || 0);
       tile('h-casks', c.asks, 'club asks', c.ask_goal);
-      tile('h-cjudges', c.judges, 'judges registered', c.judge_goal);
+      tile('h-cslots', c.slots, 'slots filled', c.slot_goal);
+      var cj = judgesLine(c.judges);
+      if (cj && typeof c.slots === 'number') $('h-cslots-p').appendChild(text('span', cj, 'sub'));
+      var ns = $('no-slots');
+      while (ns.firstChild) ns.removeChild(ns.firstChild);
+      noSlotsNotes(ns, r.credit && r.credit.no_slots);
+      ns.hidden = !ns.firstChild;
       renderFamily(r);
       var by = function (stages) { return h.people.filter(function (p) { return stages.indexOf(p.stage) >= 0; }); };
       fillList('list-yes', by(['said_yes', 'registered']), 'No one yet. You’ve got this!');
@@ -2272,7 +2309,7 @@
       $('judges-total').textContent = line + '.';
     }
 
-    function judgeLine(j) { return j.judge_type + ' · ' + num(j.slots) + (j.slots === 1 ? ' slot' : ' slots') + ' · ' + (j.referred_by || 'Unassigned'); }
+    function judgeLine(j) { return j.judge_type + ' · ' + (j.slots ? num(j.slots) + (j.slots === 1 ? ' slot' : ' slots') : 'No slots yet') + ' · ' + (j.referred_by || 'Unassigned'); }
 
     function renderJudges() {
       var d = state.judges, box = clearEl('judges-list');

@@ -311,7 +311,7 @@ test('updateInvite: edits the Note and the hub lists contacts newest first with 
   assert.equal(env.lock.held, false);
 });
 
-// Hub tiles (Dec 6): the Club row gets total asks and the NCFCA judges count, each with its goal.
+// Hub tiles (issue 59): the Club row gets total asks against the ask goal, and registered slots against the club target.
 test('hubData: club totals for the hub tiles', () => {
   const env = setupEnv();
   const parent = env.signIn('parent@example.com');
@@ -321,7 +321,9 @@ test('hubData: club totals for the hub tiles', () => {
   env.context.Db.forgetAll();
   const c = plain(env.context.hubData(parent, 'r-s1')).club;
   assert.equal(c.asks, 2);
-  assert.ok(c.ask_goal > 0 && c.judge_goal > 0);
+  assert.ok(c.ask_goal > 0);
+  assert.equal(c.slot_goal, 380, 'the club target, in slots');
+  assert.equal(c.judge_goal, undefined, 'goals are in slots, not judges');
   assert.equal(c.judges, null, 'no NCFCA judges count entered yet');
 });
 
@@ -332,7 +334,7 @@ test('hubData: a parent recruiting as themselves sees only their own family’s 
   env.context.logInvite(env.signIn('robin@example.com'), 'r-s3', { ...ENTRY, email: 'other@example.com', first_name: 'Other' });
   env.context.Db.forgetAll();
   const fam = plain(env.context.hubData(parent, 'r-pa')).family;
-  assert.deepEqual(fam, [{ id: 'r-s1', first_name: 'Sam', last_initial: 'E', asks: 1, said_yes: 0, registered: 0 }]);
+  assert.deepEqual(fam, [{ id: 'r-s1', first_name: 'Sam', last_initial: 'E', asks: 1, said_yes: 0, judges: 0, slots: 0, no_slots: [] }]);
   // Recruiting as a student, or signed in as a student, there is no family section.
   assert.equal(plain(env.context.hubData(parent, 'r-s1')).family, undefined);
   assert.equal(plain(env.context.hubData(env.signIn('robin@example.com'), 'r-s3')).family, undefined);
@@ -348,7 +350,7 @@ test('hubData/logInvite: an admin recruiting as a parent sees that family and cr
   const h = plain(env.context.hubData(admin, 'r-pa'));
   assert.equal(h.actor.id, 'r-pa');
   assert.equal(h.hub.counts.asks, 1, 'the invite is credited to the parent');
-  assert.deepEqual(h.family, [{ id: 'r-s1', first_name: 'Sam', last_initial: 'E', asks: 1, said_yes: 0, registered: 0 }]);
+  assert.deepEqual(h.family, [{ id: 'r-s1', first_name: 'Sam', last_initial: 'E', asks: 1, said_yes: 0, judges: 0, slots: 0, no_slots: [] }]);
   // The admin as themselves, or as a student, gets no family section.
   assert.equal(plain(env.context.hubData(admin, 'r-admin')).family, undefined);
   assert.equal(plain(env.context.hubData(admin, 'r-s3')).family, undefined);

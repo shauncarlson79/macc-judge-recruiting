@@ -78,7 +78,7 @@ var Judges = (function () {
       return fail('That phone number doesn’t look right. You can leave it blank.');
     }
     var slotsText = trimmed(e.slots);
-    if (!/^\d+$/.test(slotsText) || Number(slotsText) < 1 || Number(slotsText) > MAX.slots) return fail('Slots must be a whole number from 1 to 99.');
+    if (!/^\d+$/.test(slotsText) || Number(slotsText) > MAX.slots) return fail('Slots must be a whole number from 0 to 99.');
     // An edit may also keep a referrer who has since left the roster's active list (opts.matches says who it was).
     var wantRef = typeof e.referred_by_id === 'string' ? e.referred_by_id.trim() : '';
     var oldRef = old ? (referrerOf(o.matches)[id] || '') : '';
@@ -149,6 +149,26 @@ var Judges = (function () {
   }
 
   /**
+   * What one recruiter brought in, from the Registered judges list: { judges, slots, no_slots }. A judge counts for
+   * whoever the first Matches row credits (as the board does), so a parent's referrals count for the parent only, not
+   * for a student. A removed judge counts for no one. A 0-slot judge counts as a judge but adds no slots, and is listed
+   * in no_slots (first name and last initial only) so the recruiter can follow up.
+   */
+  function creditFor(rows, matches, creditedId) {
+    var who = trimmed(creditedId), ref = referrerOf(matches), out = { judges: 0, slots: 0, no_slots: [] };
+    if (!who) return out;
+    activeRows(rows).forEach(function (r) {
+      if (ref[trimmed(r.id)] !== who) return;
+      var n = Number(trimmed(r.slots));
+      n = isFinite(n) && n > 0 ? Math.floor(n) : 0;
+      out.judges++;
+      out.slots += n;
+      if (!n) out.no_slots.push({ first_name: text(r.first_name), last_initial: text(r.last_name).charAt(0).toUpperCase() });
+    });
+    return out;
+  }
+
+  /**
    * The invite this judge most likely came from: one credited to the referrer (or, for a parent, to anyone in their
    * family) with the same email, the same phone digits, or the same full name. Returns the invite row or null.
    */
@@ -174,7 +194,7 @@ var Judges = (function () {
 
   return {
     validate: validate, checkReferrer: checkReferrer, referrers: referrers, list: list, totals: totals,
-    findInvite: findInvite, activeRows: activeRows, fullName: fullName, typeIdFor: typeIdFor
+    creditFor: creditFor, findInvite: findInvite, activeRows: activeRows, fullName: fullName, typeIdFor: typeIdFor
   };
 })();
 
