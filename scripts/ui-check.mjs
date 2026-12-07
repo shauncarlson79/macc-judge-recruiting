@@ -264,7 +264,7 @@ async function signIn(page, email) {
   await page.click('#form-jedit button[type=submit]');
   await page.waitForSelector('#view-judges:not([hidden])');
   check(/Saved\. Marie Curie/.test(await page.textContent('#msg-judges')), 'judges: no saved message');
-  check(/6 judges, 27 slots · 3 unassigned/.test(await page.textContent('#judges-total')), 'judges: totals wrong');
+  check(/7 judges, 27 slots · 3 unassigned/.test(await page.textContent('#judges-total')), 'judges: totals wrong');
   const names = async () => page.locator('#judges-list .prow span').allTextContents();
   check((await names())[0] === 'Curie, Marie', 'judges: not sorted by last name');
   await page.click('#judges-sort label.chip:has-text("First name")');
@@ -294,12 +294,12 @@ async function signIn(page, email) {
   await audit(page, 'judges list');
   await page.click('#judges-back');
   await page.waitForSelector('#view-admin:not([hidden])');
-  check(/6 judges, 27 slots/.test(await page.textContent('#judges-summary')), 'admin: judges summary missing');
+  check(/7 judges, 27 slots/.test(await page.textContent('#judges-summary')), 'admin: judges summary missing');
   await page.click('#admin-sign-out');
   await page.waitForSelector('#view-public:not([hidden])');
   check(await page.locator('#je-ref option').count() === 0 && await page.textContent('#h-jedit') === 'Add a registered judge' && (await page.textContent('#msg-judges')) === '', 'sign-out left judge names in the page');
   check(await page.textContent('#slots-now') === '27', 'admin: public page did not show the judges list total');
-  check(await page.textContent('#t-judges') === '6', 'admin: public page did not show the judges count');
+  check(await page.textContent('#t-judges') === '7', 'admin: public page did not show the judges count');
   const sw = await page.evaluate(() => document.documentElement.scrollWidth);
   check(sw <= 390, `public after admin save: page scrolls sideways (${sw})`);
   await page.close();
@@ -631,6 +631,9 @@ async function signIn(page, email) {
   await page.waitForSelector('#hub:not([hidden])');
   check(/Viewing as Pat E\./.test(await page.textContent('#viewas-bar')), 'admin: no Viewing as bar for a parent');
   check(!(await page.isHidden('#family-wrap')) && /Sam E\./.test(await page.textContent('#family-cards')), 'admin: parent view has no family cards');
+  // Issue 57 and 59: Sam's card shows asks and slots filled, and a follow-up note for a judge with no slots yet.
+  const famText = await page.textContent('#family-cards');
+  check(/slots filled/.test(famText) && /from 2 judges/.test(famText) && /Barbara L\. is registered but hasn.t signed up/.test(famText), `admin: family card slots or 0-slot note missing ${famText}`);
   check(await page.isHidden('#change-person'), 'admin: parent view offers the family switch');
   await page.click('#viewas-back');
   await page.waitForSelector('#view-admin:not([hidden])');
@@ -888,6 +891,9 @@ async function signIn(page, email) {
   await page.waitForSelector('#hub:not([hidden])');
   check(/Your goals/.test(await page.textContent('#h-you-tiles')) && /Club goals/.test(await page.textContent('#h-club-tiles')), 'hub: goal headings missing');
   check(await page.locator('#h-asks-p .goal-bar').count() === 1 && /Goal/.test(await page.textContent('#h-asks-p')), 'hub: goal bar or line missing');
+  // Issue 59: the second tiles are slots filled (with the judges they came from); the club's has a goal bar.
+  check(/slots filled/.test(await page.textContent('#h-slots-l')) && /from \d+ judges?/.test(await page.textContent('#h-slots-p')), 'hub: slots tile missing');
+  check(await page.locator('#h-cslots-p .goal-bar').count() === 1 && /Goal: 380/.test(await page.textContent('#h-cslots-p')), 'hub: club slots goal missing');
   await page.click('#go-board');
   await page.waitForSelector('#view-board:not([hidden])');
   // Overall progress at the top: the public chart card moves here, and back to the public page afterward.

@@ -78,10 +78,11 @@ var InvitesApi = (function () {
   }
 
   /**
-   * Each active student in this parent's family with asks, said yes, and registered. The parent is the one being
+   * Each active student in this parent's family with asks, said yes, and the registered judges and slots credited to
+   * them (src/shared/judges.js creditFor). The parent is the one being
    * recruited as: the signed-in parent, or a parent an admin is seeing the app as (gate() already checked canActFor).
    */
-  function familyStats(s, parentId, lk, goals, cfg) {
+  function familyStats(s, parentId, lk, goals, cfg, reg) {
     var tid = function (v) { return String(v == null ? '' : v).trim(); }; // hand-edited cells may carry spaces
     var pid = tid(parentId);
     var parent = s.roster.filter(function (r) { return Access.isValidMember(r) && tid(r.id) === pid; })[0];
@@ -96,7 +97,11 @@ var InvitesApi = (function () {
     return students.map(function (st) {
       var theirs = invites.filter(function (r) { return tid(r.credited_to_id) === st.id; });
       var c = Invites.hub(theirs, [], lk.statuses, goals, today, lk.judgeTypes, cfg.timezone).counts;
-      return { id: st.id, first_name: st.first_name, last_initial: st.last_initial, asks: c.asks, said_yes: c.said_yes, registered: c.registered };
+      var got = Judges.creditFor(reg.rows, reg.matches, st.id);
+      return {
+        id: st.id, first_name: st.first_name, last_initial: st.last_initial, asks: c.asks, said_yes: c.said_yes,
+        judges: got.judges, slots: got.slots, no_slots: got.no_slots
+      };
     });
   }
 
@@ -110,6 +115,8 @@ var InvitesApi = (function () {
     var actor = Access.actorsFor(s.me, s.roster).filter(function (a) { return a.id === actorId; })[0];
     var club = StatsApi.publicStats();
     var goals = studentGoals(cfg, s.roster);
+    // Registered judges an admin entered, and who each one is credited to: the "slots you brought in" tile.
+    var reg = { rows: Db.readTable('RegisteredJudges'), matches: Db.readTable('Matches') };
     var out = {
       ok: true,
       actor: actor,
@@ -119,16 +126,19 @@ var InvitesApi = (function () {
       lookups: { judgeTypes: active(lk.judgeTypes), relationships: active(lk.relationships), methods: active(lk.methods), statuses: active(lk.statuses) },
       retired_labels: Settings.retiredLabels([lk.judgeTypes, lk.relationships, lk.methods, lk.statuses]), // for old invites
       hub: Invites.hub(mine, contacts, lk.statuses, goals, todayFor(cfg), lk.judgeTypes, cfg.timezone),
-      // Club row on the hub: all counted asks (the cached club board) and the judges count the admin enters from NCFCA.
+      // Registered judges and slots credited to this recruiter (asks are the personal target; slots add to the club's).
+      credit: Judges.creditFor(reg.rows, reg.matches, actorId),
+      // Club row on the hub: all counted asks (the cached club board), and the slots filled and judges from the
+      // Registered judges list (public totals), against the club target in slots.
       club: {
-        slots: club.slots, need: club.need, target: club.target,
+        slots: club.slots, need: club.need, target: club.target, slot_goal: club.target,
         asks: BoardApi.totalAsks(s.roster), ask_goal: goals.asksPerStudent * activeStudents(s.roster).length,
-        judges: club.judges == null ? null : club.judges, judge_goal: goals.totalJudges
+        judges: club.judges == null ? null : club.judges
       }
     };
     // A parent recruiting as themselves (or an admin seeing the app as that parent) also sees each of their family's
     // students against the same goals.
-    if (actor && actor.role === 'parent') out.family = familyStats(s, actorId, lk, goals, cfg);
+    if (actor && actor.role === 'parent') out.family = familyStats(s, actorId, lk, goals, cfg, reg);
     return out;
   }
 

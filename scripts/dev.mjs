@@ -94,10 +94,11 @@ const FAKE_SERVER = `
     { id: 'pj2', first_name: 'Alan', last_name: 'Turing', judge_type_id: 'jt-community', judge_type: 'Community', email: '', phone: '218-555-0111', slots: '4', active: 'TRUE' },
     { id: 'pj3', first_name: 'Grace', last_name: 'Hopper', judge_type_id: '', judge_type: 'Alumni parent', /* saved before the id column existed */ email: '', phone: '', slots: '3', active: 'TRUE' },
     { id: 'pj4', first_name: 'Katherine', last_name: 'Johnson', judge_type_id: '', judge_type: 'Martian', /* a name typed into the sheet */ email: 'kj@example.com', phone: '', slots: '2', active: 'TRUE' },
-    { id: 'pj5', first_name: 'Edsger', last_name: 'Dijkstra', judge_type_id: 'jt-alumni-parent', judge_type: 'Alumni parent', email: '', phone: '', slots: '5', active: 'TRUE' }
+    { id: 'pj5', first_name: 'Edsger', last_name: 'Dijkstra', judge_type_id: 'jt-alumni-parent', judge_type: 'Alumni parent', email: '', phone: '', slots: '5', active: 'TRUE' },
+    { id: 'pj6', first_name: 'Barbara', last_name: 'Liskov', judge_type_id: 'jt-community', judge_type: 'Community', /* registered, no slots yet */ email: '', phone: '', slots: '0', active: 'TRUE' }
   ];
   var judgeMatches = [{ registered_judge_id: 'pj1', credited_to_id: 's9' }, { registered_judge_id: 'pj2', credited_to_id: 's1' },
-    { registered_judge_id: 'pj3', credited_to_id: 's9' }];
+    { registered_judge_id: 'pj3', credited_to_id: 's9' }, { registered_judge_id: 'pj6', credited_to_id: 's1' }];
   function judgesView() {
     return { ok: true, judges: Judges.list(judgeRows, judgeMatches, rosterRows, LOOKUPS.judgeTypes),
       judge_types: slim(LOOKUPS.judgeTypes).map(function (t) { return { id: t.id, label: t.label }; }),
@@ -228,7 +229,8 @@ const FAKE_SERVER = `
     var fam = parentRow
       ? rosterRows.filter(function (r) { return r.active === 'TRUE' && r.is_student === 'TRUE' && r.role === 'student' && r.family_id === parentRow.family_id; }).map(function (st) {
         var c = Invites.hub(invites.filter(function (r) { return r.credited_to_id === st.id; }), [], LOOKUPS.statuses, goals, TODAY, LOOKUPS.judgeTypes).counts;
-        return { id: st.id, first_name: st.first_name, last_initial: st.last_initial, asks: c.asks, said_yes: c.said_yes, registered: c.registered };
+        var got = Judges.creditFor(judgeRows, judgeMatches, st.id);
+        return { id: st.id, first_name: st.first_name, last_initial: st.last_initial, asks: c.asks, said_yes: c.said_yes, judges: got.judges, slots: got.slots, no_slots: got.no_slots };
       }) : undefined;
     return {
       family: fam,
@@ -237,7 +239,8 @@ const FAKE_SERVER = `
       lookups: { judgeTypes: slim(LOOKUPS.judgeTypes), relationships: slim(LOOKUPS.relationships), methods: slim(LOOKUPS.methods), statuses: slim(LOOKUPS.statuses) },
       retired_labels: Settings.retiredLabels([LOOKUPS.judgeTypes, LOOKUPS.relationships, LOOKUPS.methods, LOOKUPS.statuses]),
       hub: Invites.hub(mine, contacts, LOOKUPS.statuses, goals, TODAY, LOOKUPS.judgeTypes),
-      club: { slots: stats().slots, need: 356, target: 380, asks: invites.length + 6, ask_goal: 7 * 9, judges: stats().judges, judge_goal: 173 }
+      credit: Judges.creditFor(judgeRows, judgeMatches, actorId),
+      club: { slots: stats().slots, need: 356, target: 380, slot_goal: 380, asks: invites.length + 6, ask_goal: 7 * 9, judges: stats().judges }
     };
   }
 
