@@ -586,6 +586,7 @@ async function signIn(page, email) {
   await page.click('#form-rperson button[type=submit]');
   check(/new family/.test(await page.textContent('#msg-rperson')), 'roster: empty new family name passed');
   await page.fill('#rp-new', 'Kim');
+  await page.click('#rp-role label.chip:has-text("Parent")'); // no role is preselected when adding (#56)
   await audit(page, 'roster person');
   await page.click('#form-rperson button[type=submit]');
   await page.waitForSelector('#view-roster:not([hidden])');
@@ -597,6 +598,7 @@ async function signIn(page, email) {
   await page.fill('#rp-last', 'Doe');
   await page.fill('#rp-email', 'parent@example.com');
   await page.selectOption('#rp-family', 'fam-1');
+  await page.click('#rp-role label.chip:has-text("Parent")');
   await page.click('#form-rperson button[type=submit]');
   await page.waitForFunction(() => /already uses/.test(document.getElementById('msg-rperson').textContent));
   await page.click('#rperson-back');
