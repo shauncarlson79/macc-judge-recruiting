@@ -291,6 +291,15 @@ async function signIn(page, email) {
   check(await page.inputValue('#je-type') === '' && /was .Martian./.test(await page.textContent('#je-type')), 'judges: an unknown type name was not shown');
   await page.click('#jedit-back');
   await page.waitForSelector('#view-judges:not([hidden])');
+  // Issue 57: a judge with 0 slots is flagged on the list, opens with 0 in the form, and saves as 0.
+  check(/No slots yet/.test(await page.textContent('#judges-list .prow:has-text("Barbara Liskov")')), 'judges: a 0-slot judge is not flagged No slots yet');
+  await page.click('#judges-list .prow:has-text("Barbara Liskov")');
+  await page.waitForSelector('#view-jedit:not([hidden])');
+  check(await page.inputValue('#je-slots') === '0', 'judges: a 0-slot judge did not open with 0 slots');
+  await page.click('#form-jedit button[type=submit]');
+  await page.waitForSelector('#view-judges:not([hidden])');
+  check(/Saved\. Barbara Liskov/.test(await page.textContent('#msg-judges')) && /No slots yet/.test(await page.textContent('#judges-list .prow:has-text("Barbara Liskov")')), 'judges: a 0-slot judge did not save as 0');
+  check(/7 judges, 27 slots/.test(await page.textContent('#judges-total')), 'judges: saving a 0-slot judge changed the totals');
   await audit(page, 'judges list');
   await page.click('#judges-back');
   await page.waitForSelector('#view-admin:not([hidden])');
