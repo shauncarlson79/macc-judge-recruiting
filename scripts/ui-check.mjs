@@ -1662,8 +1662,16 @@ for (const scheme of ['light', 'dark']) {
   check(await bg() === light, `theme ${scheme}: ${other} theme does not print white`);
   await page.emulateMedia({ media: 'screen' });
   await page.screenshot({ path: join(out, `theme-${scheme}-device-${other}-picked.png`), fullPage: true });
+  // Records the theme set while the page had no body yet: only the small script in <head> can do that.
+  await page.addInitScript(() => {
+    const set = Element.prototype.setAttribute;
+    Element.prototype.setAttribute = function (name, value) {
+      if (name === 'data-theme' && this === document.documentElement && !document.body) window.earlyTheme = value;
+      return set.call(this, name, value);
+    };
+  });
   await page.reload();
-  check(await page.evaluate(() => document.documentElement.getAttribute('data-theme')) === other, `theme ${scheme}: choice not applied before the page draws`);
+  check(await page.evaluate(() => window.earlyTheme) === other, `theme ${scheme}: choice not applied before the page draws`);
   check(await page.isChecked(`#theme-pick input[value=${other}]`), `theme ${scheme}: choice not remembered after reload`);
   await signIn(page, 'student@example.com');
   await page.waitForSelector('#view-welcome:not([hidden])');
