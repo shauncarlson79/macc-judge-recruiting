@@ -16,6 +16,21 @@ function doGet() {
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }
 
+/**
+ * The "How to use the hub" screen: fixed help words (client/help.html) and pictures (client/help-shots.html, JSON of
+ * lowercase-hex JPEGs taken from the local preview's made-up people). Public on purpose: the sign-in help must open
+ * before sign-in. Takes no input and never reads the tracker.
+ */
+function helpPage() {
+  var shots = {};
+  try {
+    shots = JSON.parse(HtmlService.createHtmlOutputFromFile('client/help-shots').getContent());
+  } catch (e) {
+    shots = {}; // the words still work without pictures
+  }
+  return { ok: true, html: HtmlService.createHtmlOutputFromFile('client/help').getContent(), shots: shots };
+}
+
 /** Lightweight check the client and smoke tests can call. Returns no data. */
 function health() {
   return { ok: true, version: APP_VERSION };

@@ -15,6 +15,11 @@ const vars = { version: 'dev' };
 
 const SHARED = ['src/shared/goals.js', 'src/shared/stats.js', 'src/shared/access.js', 'src/shared/invites.js', 'src/shared/content.js', 'src/shared/guide-library.js', 'src/shared/roster.js', 'src/shared/orgs.js', 'src/shared/board.js', 'src/shared/schema.js', 'src/shared/settings.js', 'src/shared/library.js', 'src/shared/judges.js'].map((f) => readFileSync(f, 'utf8')).join('\n');
 
+// The help screen's words and pictures, as helpPage in src/server/main.js returns them ('<' escaped for the inline script).
+const readOr = (f, fallback) => { try { return readFileSync(f, 'utf8'); } catch (e) { return fallback; } };
+const HELP = JSON.stringify({ ok: true, html: readFileSync('src/client/help.html', 'utf8'), shots: JSON.parse(readOr('src/client/help-shots.html', '{}')) })
+  .replace(/</g, '\\u003c');
+
 const FAKE_SERVER = `
 <script>
 (function () {
@@ -240,6 +245,7 @@ const FAKE_SERVER = `
     return JSON.parse(JSON.stringify(s));
   }
   var handlers = {
+    helpPage: function () { return ${HELP}; },
     requestCode: function () { return { ok: true, message: 'If that email is on the club roster, a sign-in code is on its way.' }; },
     verifyCode: function (email, code) {
       if (code !== '123456') return { ok: false, message: 'That code is wrong or has expired. Check your newest email, or ask for a new code.' };
