@@ -6,7 +6,7 @@
  * out, as on the hub. Standings are kept by asks (the personal target) and by slots (the club target: judge slots on
  * the Registered judges list, credited to who referred each judge; `slots_ready` says whether any are entered yet).
  * Self-reported "said yes" is never shown here (Owner's rule, issue 59): it stays on each recruiter's own hub. Names
- * are first name and last initial; nothing about the people invited or signed up is returned, only counts.
+ * are first and last name ("First L." if no last name is saved; RFC #67); nothing about the people invited or signed up is returned, only counts.
  *
  * `recent` holds the student and family standings by asks for the last 7 days only: invites logged today or in the 6
  * days before (tournament time zone). Slots stay season-only.
@@ -92,7 +92,7 @@ var Board = (function () {
     var byId = Object.create(null);
     students.forEach(function (r) {
       var id = trimmed(r.id);
-      if (id) byId[id] = { id: id, name: trimmed(r.first_name) + ' ' + trimmed(r.last_initial) + '.', family: trimmed(r.family_id), asks: 0, slots: 0, r_asks: 0 };
+      if (id) byId[id] = { id: id, name: acc().displayName(r), family: trimmed(r.family_id), asks: 0, slots: 0, r_asks: 0 };
     });
     var perWeek = Object.create(null);
     var total = 0;

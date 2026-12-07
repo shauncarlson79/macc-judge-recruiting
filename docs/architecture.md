@@ -154,7 +154,7 @@ the action only.
 family standings two ways, by asks and by "said yes" (self-reported until the NCFCA import), with ties sharing a place;
 club asks per week (Monday to Sunday, Central time) from `recruiting_start` to today; and the club funnel (Asked,
 Interested, Said yes, Registered, Declined). Only active students count, and invites whose judge type doesn't count
-toward the goal are left out, as on the hub. Names are first name and last initial, and family names come from the
+toward the goal are left out, as on the hub. Names are first and last name ("First L." if none is saved), and family names come from the
 Families tab; nothing about the people invited is returned. The club-wide part is cached for 5 minutes. Each viewer gets
 the top 10 students and top 5 families, plus their own students' and family's places below the cut (admins, who can act
 for every student, just see the top).

@@ -320,3 +320,11 @@ test('clubBoard: a board cached before the last-7-days lists existed, or with sa
   assert.equal(again.funnel, undefined);
   assert.doesNotMatch(JSON.stringify(again), /by_yes/);
 });
+
+test('Board.build: names are "First Last" when saved (RFC #67), "First L." otherwise', () => {
+  const roster = ROSTER.map((r) => (r.id === 'r-s1' ? { ...r, last_name: ' Evans ', phone: '218-555-0100' } : r));
+  const b = plain(Board.build({ invites: INVITES, statuses: STATUSES, judgeTypes: TYPES, roster, families: FAMS,
+    recruitingStart: '2026-11-01', today: '2026-11-30', timeZone: 'America/Chicago' }));
+  assert.deepEqual(b.students.by_asks.map((r) => r.name), ['Robin S.', 'Sam Evans', 'Sky E.']);
+  assert.ok(!JSON.stringify(b).includes('555') && !JSON.stringify(b).includes('@')); // never phones or emails
+});

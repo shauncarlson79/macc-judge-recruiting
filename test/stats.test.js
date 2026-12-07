@@ -94,7 +94,7 @@ test('Stats: output holds totals and dates only', () => {
 // Server: publicStats, run against the in-memory fake.
 const ROSTER = [
   { id: 'r-admin', email: 'admin@example.com', first_name: 'Alex', last_initial: 'A', role: 'admin', family_id: '', is_student: 'FALSE', active: 'TRUE' },
-  { id: 'r-pa', email: 'parent@example.com', first_name: 'Pat', last_initial: 'E', role: 'parent', family_id: 'fam-a', is_student: 'FALSE', active: 'TRUE' },
+  { id: 'r-pa', email: 'parent@example.com', first_name: 'Pat', last_initial: 'E', last_name: 'Evans', role: 'parent', family_id: 'fam-a', is_student: 'FALSE', active: 'TRUE' },
 ];
 
 function setupEnv() {
@@ -119,7 +119,7 @@ test('publicStats: works with no sign-in and returns no roster details', () => {
   assert.equal(s.target, 380);
   assert.equal(s.slots, 0);
   assert.equal(s.today, '2026-11-30');
-  assert.doesNotMatch(JSON.stringify(s), /admin@example|parent@example|Alex|r-admin/);
+  assert.doesNotMatch(JSON.stringify(s), /admin@example|parent@example|Alex|r-admin|Pat|Evans|last_name/);
 });
 
 test('publicStats: serves the cached copy for 5 minutes', () => {

@@ -248,3 +248,15 @@ test('orgData and add: edit rights and claim offers match what orgSave allows', 
   assert.equal(dup.duplicate.claimed, true);
   assert.match(dup.message, /isn.t open to claim/);
 });
+
+test('Orgs.list: claimed-for shows the full name when one is saved (RFC #67), else "First L."', () => {
+  const roster = [
+    { id: 'r-pa', email: 'parent@example.com', first_name: 'Pat', last_initial: 'E', last_name: 'Evans', role: 'parent', family_id: 'fam-a', is_student: 'FALSE', active: 'TRUE' },
+    { id: 'r-s1', email: '', first_name: 'Sam', last_initial: 'E', last_name: ' Evans ', role: 'student', family_id: 'fam-a', is_student: 'TRUE', active: 'TRUE' },
+    { id: 'r-s3', email: 'robin@example.com', first_name: 'Robin', last_initial: 'S', last_name: '', role: 'student', family_id: 'fam-b', is_student: 'TRUE', active: 'TRUE' },
+  ];
+  const orgs = [{ id: 'o1', name: 'Grace Bible', claimed_by_id: 'r-s1' }, { id: 'o2', name: 'Hope Lutheran', claimed_by_id: 'r-s3' }];
+  const view = Orgs.list(orgs, [], roster[2], roster);
+  assert.deepEqual(view.map((o) => o.claimed_for), ['Sam Evans', 'Robin S.']);
+  assert.ok(!JSON.stringify(view).includes('@')); // never emails
+});
