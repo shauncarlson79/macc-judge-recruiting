@@ -844,13 +844,16 @@ async function signIn(page, email) {
   await page.goto(base);
   await signIn(page, 'admin@example.com');
   await page.waitForSelector('#view-admin:not([hidden])');
-  const mineFor = async (who) => {
+  const mineFor = async (who, expect) => {
     await page.click('#admin-recruit-as');
     await page.waitForSelector('#view-picker:not([hidden])');
     await page.click(`.person:has-text("${who}")`);
     await page.waitForSelector('#view-welcome:not([hidden])');
-    await page.click('#go-orgs');
+    await page.click('#go-orgs'); // straight away: seen as a parent, Orgs loads the family itself if the hub isn't in yet
     await page.waitForSelector('#view-orgs:not([hidden])');
+    if (expect) {
+      await page.waitForFunction((t) => (document.querySelector('#orgs-list .orgs-mine') || {}).textContent.includes(t), expect, { timeout: 5000 }).catch(() => {});
+    }
     const heads = await page.locator('#orgs-list h3').allTextContents();
     const mine = (await page.textContent('#orgs-list')).split('Other orgs')[0];
     await page.click('#orgs-back');
@@ -864,6 +867,9 @@ async function signIn(page, email) {
   // Seen as a parent, My orgs holds the whole family's claims (Pat's family has none; Grace Bible is Robin's).
   const pat = await mineFor('Pat');
   check(/^My orgs/.test(pat.heads[0]) && !/Grace Bible/.test(pat.mine), 'orgs: Recruit as Pat showed another family\u2019s claim under My orgs');
+  // Christopher's family (Robin's) did claim Grace Bible, so seen as Christopher it is under My orgs.
+  const chris = await mineFor('Christopher', 'Grace Bible');
+  check(/^My orgs/.test(chris.heads[0]) && /Grace Bible/.test(chris.mine), 'orgs: Recruit as Christopher did not show the family\u2019s claim under My orgs');
   check(!/Grace Bible/.test(sam.mine), 'orgs: Recruit as Sam showed another student\u2019s claim under My orgs');
   check(errors.length === 0, `orgs recruit-as: errors ${JSON.stringify(errors)}`);
   await page.close();

@@ -353,3 +353,12 @@ test('hubData/logInvite: an admin recruiting as a parent sees that family and cr
   assert.equal(plain(env.context.hubData(admin, 'r-admin')).family, undefined);
   assert.equal(plain(env.context.hubData(admin, 'r-s3')).family, undefined);
 });
+
+test('hubData: family cards trim padded roster ids and never list a parent as their own student', () => {
+  const env = setupEnv();
+  env.context.Db.append('Roster', { id: ' r-s5 ', email: '', first_name: 'Sky', last_initial: 'E', role: 'student', family_id: ' fam-a ', is_student: 'TRUE', active: 'TRUE' });
+  env.context.Db.append('Roster', { id: 'r-pa2', email: 'parent2@example.com', first_name: 'Lee', last_initial: 'E', role: 'parent', family_id: 'fam-a', is_student: 'TRUE', active: 'TRUE' });
+  env.context.Db.forgetAll();
+  const fam = plain(env.context.hubData(env.signIn('admin@example.com'), 'r-pa')).family;
+  assert.deepEqual(fam.map((f) => f.id), ['r-s1', 'r-s5']);
+});

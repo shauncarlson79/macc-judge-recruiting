@@ -2450,7 +2450,7 @@
       if (meRow) { state.me.first_name = meRow.first_name; state.me.last_initial = meRow.last_initial; }
       var pub = function (p) { return { id: p.id, first_name: p.first_name, last_initial: p.last_initial, role: p.role }; };
       // Only people the server would let the admin act for: active students and parents with a known role.
-      var students = r.people.filter(function (p) { return p.active && (p.is_student || p.role === 'parent') && r.roles.indexOf(p.role) >= 0 && p.id !== meId; });
+      var students = r.people.filter(function (p) { return p.active && ((p.is_student && p.role === 'student') || p.role === 'parent') && r.roles.indexOf(p.role) >= 0 && p.id !== meId; });
       state.actors = [pub(state.me)].concat(students.map(pub));
       if (!currentActor()) {
         store.set(ACTOR_KEY, state.actors[0].id);
@@ -3110,6 +3110,20 @@
       say('msg-orgs', '');
       show('orgs', push);
       quietCall('orgData', [], function (r) { setOrgs(r); if (!$('view-orgs').hidden) renderOrgs(); }, 'orgs');
+      loadViewedFamily();
+    }
+
+    // Seen as a parent, My orgs and claiming need that family, which comes with the parent's hub. If the hub isn't
+    // loaded yet (opened quickly, or it failed), load it here and redraw the list when it arrives.
+    function loadViewedFamily() {
+      var a = currentActor();
+      if (!viewingAs() || !a || a.role !== 'parent' || hubIsCurrent()) return;
+      quietCall('hubData', [a.id], function (r) {
+        var now = currentActor();
+        if (!now || now.id !== a.id || !r.actor || r.actor.id !== a.id) return; // switched people meanwhile
+        setHub(r);
+        if (!$('view-orgs').hidden) renderOrgs();
+      });
     }
 
     function showOrgAdd(push) {

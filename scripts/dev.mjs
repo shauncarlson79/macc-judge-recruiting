@@ -226,7 +226,7 @@ const FAKE_SERVER = `
     // A parent recruiting as "Me" (or an admin seeing the app as a parent) also gets each family student's counts.
     var parentRow = actor && actor.role === 'parent' ? rosterRows.filter(function (r) { return r.id === actorId; })[0] : null;
     var fam = parentRow
-      ? rosterRows.filter(function (r) { return r.active === 'TRUE' && r.is_student === 'TRUE' && r.family_id === parentRow.family_id; }).map(function (st) {
+      ? rosterRows.filter(function (r) { return r.active === 'TRUE' && r.is_student === 'TRUE' && r.role === 'student' && r.family_id === parentRow.family_id; }).map(function (st) {
         var c = Invites.hub(invites.filter(function (r) { return r.credited_to_id === st.id; }), [], LOOKUPS.statuses, goals, TODAY, LOOKUPS.judgeTypes).counts;
         return { id: st.id, first_name: st.first_name, last_initial: st.last_initial, asks: c.asks, said_yes: c.said_yes, registered: c.registered };
       }) : undefined;

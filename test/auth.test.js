@@ -51,6 +51,9 @@ test('Access: who each role may act for', () => {
   assert.equal(Access.canActFor(ROSTER[0], ROSTER, 'r-old'), false); // never an inactive parent
   assert.equal(Access.canActFor(ROSTER[1], ROSTER, 'r-admin'), false); // a parent can't act for an admin
   assert.deepEqual(ids({ ...ROSTER[0], id: 'r-admin2' }).filter((id) => id === 'r-admin'), []); // never another admin
+  // An admin row left marked as a student (promoted by hand) is still never acted for.
+  const promoted = ROSTER.concat([{ ...ROSTER[4], id: 'r-promoted', role: 'admin', email: 'promoted@example.com' }]);
+  assert.equal(Access.canActFor(ROSTER[0], promoted, 'r-promoted'), false);
   assert.ok(!JSON.stringify(Access.actorsFor(ROSTER[0], ROSTER)).includes('@')); // never emails
 });
 

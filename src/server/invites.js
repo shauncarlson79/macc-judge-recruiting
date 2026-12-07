@@ -82,16 +82,19 @@ var InvitesApi = (function () {
    * recruited as: the signed-in parent, or a parent an admin is seeing the app as (gate() already checked canActFor).
    */
   function familyStats(s, parentId, lk, goals, cfg) {
-    var parent = s.roster.filter(function (r) { return Access.isValidMember(r) && String(r.id).trim() === parentId; })[0];
-    var fam = parent ? String(parent.family_id || '').trim() : '';
+    var tid = function (v) { return String(v == null ? '' : v).trim(); }; // hand-edited cells may carry spaces
+    var pid = tid(parentId);
+    var parent = s.roster.filter(function (r) { return Access.isValidMember(r) && tid(r.id) === pid; })[0];
+    var fam = parent ? tid(parent.family_id) : '';
     if (!fam) return [];
-    var students = activeStudents(s.roster).filter(function (r) { return String(r.family_id || '').trim() === fam; })
-      .map(function (r) { return { id: String(r.id).trim(), first_name: r.first_name, last_initial: r.last_initial }; });
+    var students = activeStudents(s.roster)
+      .filter(function (r) { return r.role === 'student' && tid(r.family_id) === fam && tid(r.id) !== pid; })
+      .map(function (r) { return { id: tid(r.id), first_name: r.first_name, last_initial: r.last_initial }; });
     if (!students.length) return [];
     var invites = Db.readTable('Invites');
     var today = todayFor(cfg);
     return students.map(function (st) {
-      var theirs = invites.filter(function (r) { return r.credited_to_id === st.id; });
+      var theirs = invites.filter(function (r) { return tid(r.credited_to_id) === st.id; });
       var c = Invites.hub(theirs, [], lk.statuses, goals, today, lk.judgeTypes, cfg.timezone).counts;
       return { id: st.id, first_name: st.first_name, last_initial: st.last_initial, asks: c.asks, said_yes: c.said_yes, registered: c.registered };
     });
