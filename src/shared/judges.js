@@ -66,7 +66,7 @@ var Judges = (function () {
     if (last.length > MAX.name || first.length > MAX.name) return fail('Names can be up to 60 letters.');
     var typeId = typeof e.judge_type_id === 'string' ? e.judge_type_id.trim() : '';
     // An edit may keep a judge type that has since been retired; a new judge or a changed type needs an active one.
-    var keepType = !!old && typeId !== '' && typeId === trimmed(old.judge_type_id);
+    var keepType = !!old && typeId !== '' && typeId === typeIdFor(old, o.judgeTypes);
     var type = (o.judgeTypes || []).filter(function (t) { return trimmed(t.id) === typeId && (keepType || A.isActive(t)); })[0];
     if (!type && keepType) type = { label: old.judge_type };
     if (!type) return fail('Pick a judge type.');
@@ -104,8 +104,22 @@ var Judges = (function () {
     return by;
   }
 
+  /**
+   * The judge type id for a row. Rows entered before judge_type_id existed (or typed into the sheet) only have the
+   * type's name, so that name is matched to a type (active first), case and spaces ignored. '' when nothing matches.
+   */
+  function typeIdFor(row, judgeTypes) {
+    var id = trimmed(row && row.judge_type_id);
+    if (id) return id;
+    var name = text(row && row.judge_type).toLowerCase();
+    if (!name) return '';
+    var same = (judgeTypes || []).filter(function (t) { return trimmed(t.id) && text(t.label).toLowerCase() === name; });
+    var pick = same.filter(function (t) { return A.isActive(t); })[0] || same[0];
+    return pick ? trimmed(pick.id) : '';
+  }
+
   /** The admin list: active judges with who referred them ('' = unassigned), sorted by last name. */
-  function list(rows, matches, roster) {
+  function list(rows, matches, roster, judgeTypes) {
     var ref = referrerOf(matches);
     var names = Object.create(null);
     (roster || []).forEach(function (r) { if (r && trimmed(r.id)) names[trimmed(r.id)] = fullName(r); });
@@ -113,7 +127,7 @@ var Judges = (function () {
       var id = trimmed(r.id), by = ref[id] || '';
       var n = Number(trimmed(r.slots));
       return {
-        id: id, first_name: text(r.first_name), last_name: text(r.last_name), judge_type_id: trimmed(r.judge_type_id),
+        id: id, first_name: text(r.first_name), last_name: text(r.last_name), judge_type_id: typeIdFor(r, judgeTypes),
         judge_type: text(r.judge_type), email: text(r.email), phone: text(r.phone),
         slots: isFinite(n) && n > 0 ? Math.floor(n) : 0, referred_by_id: by, referred_by: by ? (names[by] || 'Not on the roster') : ''
       };
@@ -160,7 +174,7 @@ var Judges = (function () {
 
   return {
     validate: validate, checkReferrer: checkReferrer, referrers: referrers, list: list, totals: totals,
-    findInvite: findInvite, activeRows: activeRows, fullName: fullName
+    findInvite: findInvite, activeRows: activeRows, fullName: fullName, typeIdFor: typeIdFor
   };
 })();
 

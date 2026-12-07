@@ -58,6 +58,21 @@ test('Judges.validate: an edit keeps a retired judge type and an inactive referr
   assert.match(Judges.validate({ ...GOOD, referred_by_id: 'r-old' }, opts).message, /referred/);
 });
 
+test('Judges.typeIdFor and list: a row with only a type name (saved before its id column existed) gets the matching type', () => {
+  const types = [...TYPES, { id: 'jt-old-community', label: 'community', active: 'FALSE' }];
+  assert.equal(Judges.typeIdFor({ judge_type_id: ' jt-gone ', judge_type: 'Community' }, types), 'jt-gone'); // an id always wins
+  assert.equal(Judges.typeIdFor({ judge_type_id: '', judge_type: ' COMMUNITY ' }, types), 'jt-community'); // active first
+  assert.equal(Judges.typeIdFor({ judge_type: 'Gone' }, types), 'jt-gone'); // a retired one still matches
+  assert.equal(Judges.typeIdFor({ judge_type: 'Martian' }, types), '');
+  assert.equal(Judges.typeIdFor({ judge_type: '' }, types), '');
+  const l = Judges.list([{ id: 'j1', first_name: 'Ada', last_name: 'Lovelace', judge_type: 'Community', slots: '2', active: 'TRUE' }], [], ROSTER, types);
+  assert.equal(l[0].judge_type_id, 'jt-community');
+  // Saving it unchanged keeps working, and stores the id.
+  const r = Judges.validate({ ...GOOD, id: 'j1', judge_type_id: 'jt-community' }, { rows: [{ id: 'j1', judge_type: 'Community', active: 'TRUE' }], judgeTypes: TYPES, roster: ROSTER });
+  assert.equal(r.ok, true, r.message);
+  assert.equal(r.value.judge_type_id, 'jt-community');
+});
+
 test('Judges.referrers: active students and parents by full name; an initial when no last name yet', () => {
   assert.deepEqual(Judges.referrers(ROSTER).map((p) => p.name), ['Pat Evans', 'Robin S.', 'Sam Evans']);
 });

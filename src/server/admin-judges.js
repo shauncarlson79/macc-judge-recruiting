@@ -32,12 +32,13 @@ var JudgesApi = (function () {
   function data() {
     var rows = Db.readTable('RegisteredJudges');
     var roster = Db.readTable('Roster');
-    var types = Db.readTable('JudgeTypes').filter(function (t) { return t.id && Access.isActive(t); })
+    var allTypes = Db.readTable('JudgeTypes');
+    var types = allTypes.filter(function (t) { return t.id && Access.isActive(t); })
       .sort(function (a, b) { return (Number(a.sort) || 0) - (Number(b.sort) || 0); })
       .map(function (t) { return { id: trimmed(t.id), label: String(t.label) }; });
     return {
       ok: true,
-      judges: Judges.list(rows, Db.readTable('Matches'), roster),
+      judges: Judges.list(rows, Db.readTable('Matches'), roster, allTypes),
       judge_types: types,
       people: Judges.referrers(roster).map(function (p) { return { id: p.id, name: p.name, role: p.role }; }),
       totals: Judges.totals(rows)

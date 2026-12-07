@@ -280,6 +280,16 @@ async function signIn(page, email) {
     check((await names()).join() === 'Ada Lovelace', `judges: full-name filter "${q}" failed`);
   }
   await page.fill('#judges-filter', '');
+  // A judge saved with only a type name opens with that type picked; a name that matches no type is shown.
+  await page.click('#judges-list .prow:has-text("Grace Hopper")');
+  await page.waitForSelector('#view-jedit:not([hidden])');
+  check(await page.inputValue('#je-type') === 'jt-alumni-parent', 'judges: a judge with only a type name opened with no type');
+  await page.click('#jedit-back');
+  await page.click('#judges-list .prow:has-text("Katherine Johnson")');
+  await page.waitForSelector('#view-jedit:not([hidden])');
+  check(await page.inputValue('#je-type') === '' && /was .Martian./.test(await page.textContent('#je-type')), 'judges: an unknown type name was not shown');
+  await page.click('#jedit-back');
+  await page.waitForSelector('#view-judges:not([hidden])');
   await audit(page, 'judges list');
   await page.click('#judges-back');
   await page.waitForSelector('#view-admin:not([hidden])');
