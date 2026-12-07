@@ -255,3 +255,13 @@ test('rosterSave and rosterData: last name and phone are saved and returned; the
   // Members never get the roster, so a phone can't reach them.
   assert.match(env.context.rosterData(env.signIn('parent@example.com')).message || '', /Only an admin/);
 });
+
+test('Roster: a new person must have a role picked (#56)', () => {
+  // The server refuses a save with no role, so the form can start with none selected.
+  for (const role of ['', undefined]) assert.match(check({ role }).message, /Pick a role/);
+  // The Add a person form must not preselect any role for a new person.
+  const app = require('node:fs').readFileSync(require('node:path').join(__dirname, '../src/client/index.html'), 'utf8');
+  const line = app.match(/setChip\('rprole',[^)]*\)/);
+  assert.ok(line, 'the Add a person form sets its role chip with setChip(\'rprole\', ...)');
+  assert.equal(line[0], "setChip('rprole', p ? p.role : '')");
+});
