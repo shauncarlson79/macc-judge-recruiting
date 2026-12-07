@@ -692,7 +692,8 @@ async function signIn(page, email) {
     return { heads, mine: t.split('Other orgs')[0], other: t.split('Other orgs')[1] || '' };
   };
   let sp = await split();
-  check(sp.heads[0] === 'My orgs' && sp.heads[1] === 'Other orgs', `orgs: recruiter headings wrong ${JSON.stringify(sp.heads)}`);
+  check(/^My orgs \(\d+\)$/.test(sp.heads[0]) && /^Other orgs \(\d+\)$/.test(sp.heads[1]), `orgs: recruiter headings wrong ${JSON.stringify(sp.heads)}`);
+  check(await page.locator('#orgs-list .orgs-mine').count() === 1 && await page.locator('#orgs-list .orgs-other').count() === 1, 'orgs: My orgs / Other orgs sections missing');
   check(/Grace Bible/.test(sp.other) && !/Grace Bible/.test(sp.mine), 'orgs: another family\u2019s org shown under My orgs');
   await audit(page, 'orgs');
   // Someone else's organization: read-only, no notes.
@@ -834,7 +835,7 @@ async function signIn(page, email) {
     return { heads, mine };
   };
   const robin = await mineFor('Robin');
-  check(robin.heads[0] === 'My orgs' && /Grace Bible/.test(robin.mine), 'orgs: Recruit as Robin did not show Robin\u2019s claim under My orgs');
+  check(/^My orgs/.test(robin.heads[0]) && /Grace Bible/.test(robin.mine), 'orgs: Recruit as Robin did not show Robin\u2019s claim under My orgs');
   const sam = await mineFor('Sam');
   check(!/Grace Bible/.test(sam.mine), 'orgs: Recruit as Sam showed another student\u2019s claim under My orgs');
   check(errors.length === 0, `orgs recruit-as: errors ${JSON.stringify(errors)}`);
@@ -850,8 +851,15 @@ async function signIn(page, email) {
   await page.waitForSelector('#view-picker:not([hidden])');
   await page.click('.person >> nth=1');
   await page.waitForSelector('#view-welcome:not([hidden])');
+  // Goal tiles on the hub: headings say goals, and each tile has a bar and a "Goal:" line.
+  await page.waitForSelector('#hub:not([hidden])');
+  check(/Your goals/.test(await page.textContent('#h-you-tiles')) && /Club goals/.test(await page.textContent('#h-club-tiles')), 'hub: goal headings missing');
+  check(await page.locator('#h-asks-p .goal-bar').count() === 1 && /Goal/.test(await page.textContent('#h-asks-p')), 'hub: goal bar or line missing');
   await page.click('#go-board');
   await page.waitForSelector('#view-board:not([hidden])');
+  // Overall progress at the top: the public chart card moves here, and back to the public page afterward.
+  check(!(await page.isHidden('#board-progress')) && /judge slots filled/.test(await page.textContent('#board-progress')), 'board: overall progress missing');
+  check(await page.locator('#board-progress #chart svg').count() === 1, 'board: burn-up chart missing');
   const byAsks = await page.textContent('#board-students');
   check(/^1\. Robin S\./.test(byAsks.trim()) && /3 asks/.test(byAsks), `board: wrong order by asks ${byAsks}`);
   check(/Evans/.test(await page.textContent('#board-families')) && /Smith/.test(await page.textContent('#board-families')), 'board: families missing');

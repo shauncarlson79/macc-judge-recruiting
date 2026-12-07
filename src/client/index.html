@@ -104,6 +104,15 @@
     .tile span, .tile .pct { overflow-wrap: anywhere; }
     @media (max-width: 400px) { .tiles-3 { gap: 6px; } .tiles-3 .tile { padding: 10px 8px; } .tiles-3 .tile b { font-size: 22px; } }
     .tiles-h { font-size: 15px; margin: 4px 0 -2px; }
+    /* Goal tiles: a bar toward each goal (darker gold, 3:1 on the tile in both themes); the text says the same. */
+    .goal-bar { display: block; height: 6px; border-radius: 999px; background: var(--line); margin: 8px 0 4px; overflow: hidden; }
+    .goal-bar i { display: block; height: 100%; border-radius: 999px; background: var(--chart-pace); }
+    .tile.met { box-shadow: inset 0 0 0 2px var(--chart-pace); }
+    /* Organizations: the recruiter's own list in a tinted box, then a divider before everyone else's. */
+    .orgs-mine { background: var(--soft); border-left: 4px solid var(--gold); border-radius: 12px; padding: 14px; }
+    .orgs-other { border-top: 2px solid var(--line); padding-top: 18px; margin-top: 4px; }
+    /* Club progress borrows the public chart card; inside that card it needs no card of its own. */
+    #board-progress #chart-card { border: 0; padding: 0; background: none; }
     .family-card { border: 2px solid var(--line); border-radius: 14px; padding: 12px; }
     .family-card h4 { margin: 0 0 8px; font-size: 17px; }
     .legend { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 14px; color: var(--muted); margin: 0; padding: 0; list-style: none; }
@@ -447,18 +456,18 @@
             <button type="button" class="btn btn-primary" id="next-btn"></button>
             <p class="note" id="next-link" hidden></p>
           </div>
-          <h3 class="tiles-h" id="h-you-tiles">You</h3>
+          <h3 class="tiles-h" id="h-you-tiles">Your goals</h3>
           <div class="tiles tiles-3" aria-labelledby="h-you-tiles">
             <div class="tile"><b id="h-asks">0</b><span id="h-asks-l">asks</span><small class="pct" id="h-asks-p"></small></div>
             <div class="tile"><b id="h-yes">0</b><span id="h-yes-l">said yes (self-reported)</span><small class="pct" id="h-yes-p"></small></div>
             <div class="tile"><b id="h-reg">0</b><span id="h-reg-l">registered judges</span><small class="pct" id="h-reg-p"></small></div>
           </div>
-          <p class="note">Said yes is what you report; registered is confirmed by the club. Each tile shows the share of its goal.</p>
+          <p class="note">Said yes is what you report; registered is confirmed by the club. Each bar shows how close you are to that goal.</p>
           <section class="stack" id="family-wrap" aria-labelledby="h-family-tiles" hidden>
             <h3 class="tiles-h" id="h-family-tiles">Your students</h3>
             <div class="stack" id="family-cards"></div>
           </section>
-          <h3 class="tiles-h" id="h-club-tiles">Club</h3>
+          <h3 class="tiles-h" id="h-club-tiles">Club goals</h3>
           <div class="tiles tiles-2" aria-labelledby="h-club-tiles">
             <div class="tile"><b id="h-casks">0</b><span id="h-casks-l">club asks</span><small class="pct" id="h-casks-p"></small></div>
             <div class="tile"><b id="h-cjudges">0</b><span id="h-cjudges-l">judges registered</span><small class="pct" id="h-cjudges-p"></small></div>
@@ -555,6 +564,11 @@
       <!-- Club progress (members): standings by asks or by "said yes", asks per week, and where invites stand -->
       <section class="card" id="view-board" aria-labelledby="h-board" hidden>
         <h2 id="h-board" tabindex="-1">Club progress</h2>
+        <!-- Overall progress toward the slots we need: the public numbers and the public chart card, moved here while shown. -->
+        <section class="stack" id="board-progress" aria-label="Overall progress" hidden>
+          <p class="hero"><span class="hero-num" id="board-slots">–</span> <span class="hero-of" id="board-slots-of"></span></p>
+          <div id="board-chart-slot"></div>
+        </section>
         <p class="note">"Said yes" is what recruiters report until the NCFCA sign-up list is imported.</p>
         <p class="msg" id="msg-board" role="status" aria-live="polite"></p>
         <fieldset class="chips" id="board-window"><legend>Show</legend></fieldset>
@@ -931,7 +945,8 @@
       $('viewas-name').textContent = asWho ? fullName(asWho) : '';
       var heading = $('view-' + name).querySelector('h2');
       if (heading) heading.focus();
-      if (name === 'public' && lastStats) drawChart(lastStats); // it may have been drawn while hidden
+      placeChart(name);
+      if ((name === 'public' || name === 'board') && lastStats) drawChart(lastStats); // it may have been drawn while hidden
       if (name !== 'practice') stopPracticeTimer(); // the timer only runs while you can see it
       if (name !== 'big') stopBig(); // so do the big screen's refresh, turns, and scrolling
       if (!push) return;
@@ -1535,8 +1550,27 @@
       var known = typeof count === 'number' && isFinite(count);
       $(id).textContent = known ? num(count) : '—';
       $(id + '-l').textContent = label;
-      $(id + '-p').textContent = !known ? 'Not entered yet' : goal ? Math.floor(count * 100 / goal) + '% of ' + num(goal) : '';
+      goalLine($(id + '-p'), known ? count : null, goal);
       $(id + '-p').title = goal ? 'Goal: ' + num(goal) : '';
+    }
+
+    /** The goal part of a tile: a bar (full at the goal) and "Goal: 7 · 42%", or "✓ Goal met: 7 · 114%". */
+    function goalLine(el, count, goal) {
+      while (el.firstChild) el.removeChild(el.firstChild);
+      var tileEl = el.parentNode;
+      if (tileEl) tileEl.classList.remove('met');
+      if (count === null) { el.textContent = 'Not entered yet'; return; }
+      if (!goal) return;
+      var pct = Math.floor(count * 100 / goal), met = count >= goal;
+      var bar = document.createElement('span');
+      bar.className = 'goal-bar';
+      bar.setAttribute('aria-hidden', 'true');
+      var fill = document.createElement('i');
+      fill.style.width = Math.min(100, pct) + '%';
+      bar.appendChild(fill);
+      el.appendChild(bar);
+      el.appendChild(document.createTextNode((met ? '\u2713 Goal met: ' : 'Goal: ') + num(goal) + ' \u00b7 ' + pct + '%'));
+      if (met && tileEl) tileEl.classList.add('met');
     }
 
     // A parent recruiting as "Me": one card per student in their family, with the same three tiles as "You".
@@ -1555,9 +1589,10 @@
           el.className = 'tile';
           el.appendChild(text('b', num(t[0] || 0)));
           el.appendChild(text('span', t[1]));
-          var pct = text('small', t[2] ? Math.floor((t[0] || 0) * 100 / t[2]) + '% of ' + num(t[2]) : '');
+          var pct = document.createElement('small');
           pct.className = 'pct';
           el.appendChild(pct);
+          goalLine(pct, t[0] || 0, t[2]);
           row.appendChild(el);
         });
         card.appendChild(row);
@@ -2917,12 +2952,16 @@
       // A recruiter sees their family's organizations first, then the rest. The Admin home keeps one list.
       if (adminHome()) { orgGroups(box, shown, 'h3'); return; }
       var mine = shown.filter(isMyOrg), other = shown.filter(function (o) { return !isMyOrg(o); });
-      box.appendChild(text('h3', 'My orgs'));
-      if (mine.length) orgGroups(box, mine, 'h4');
-      else box.appendChild(text('p', q ? 'None of yours match.' : 'None claimed yet. Claim one below or add one.', 'empty'));
-      box.appendChild(text('h3', 'Other orgs'));
-      if (other.length) orgGroups(box, other, 'h4');
-      else box.appendChild(text('p', q ? 'No others match.' : 'No other organizations yet.', 'empty'));
+      var part = function (cls, head, list, none) {
+        var sec = document.createElement('section');
+        sec.className = 'stack ' + cls;
+        sec.appendChild(text('h3', head + ' (' + num(list.length) + ')'));
+        if (list.length) orgGroups(sec, list, 'h4');
+        else sec.appendChild(text('p', none, 'empty'));
+        box.appendChild(sec);
+      };
+      part('orgs-mine', 'My orgs', mine, q ? 'None of yours match.' : 'None claimed yet. Claim one below or add one.');
+      part('orgs-other', 'Other orgs', other, q ? 'No others match.' : 'No other organizations yet.');
     }
 
     // Claimed for this family. Seen as a student, only that student's claims (an admin can edit them all).
@@ -3923,7 +3962,25 @@
       });
       drawChart(s);
       lastStats = s;
+      boardProgress();
       return true;
+    }
+
+    // Club progress shows the same chart card as the public page: the card moves there while Club progress is open
+    // and back to the public page otherwise. Numbers are the public totals (publicStats), loaded on every page load.
+    function placeChart(name) {
+      var card = $('chart-card');
+      if (name === 'board') { if (card.parentNode !== $('board-chart-slot')) $('board-chart-slot').appendChild(card); }
+      else if (card.parentNode !== $('view-public')) $('view-public').insertBefore(card, $('milestones-card'));
+      boardProgress();
+    }
+
+    function boardProgress() {
+      var s = lastStats;
+      $('board-progress').hidden = !s;
+      if (!s) return;
+      $('board-slots').textContent = num(s.slots);
+      $('board-slots-of').textContent = 'of ' + num(s.need) + ' judge slots filled \u00b7 ' + Math.floor(100 * s.slots / s.need) + '%';
     }
 
     function svg(name, attrs, parent) {
