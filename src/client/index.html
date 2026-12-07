@@ -143,6 +143,7 @@
     .help-q li { margin-bottom: 6px; }
     .help-shot { display: block; max-width: min(100%, 390px); height: auto; margin: 0 0 12px; border: 1px solid var(--line); border-radius: 12px; }
     .help-shot[hidden], .help-part[hidden] { display: none; }
+    .help-quick { border-top: 1px solid var(--line); padding-top: 12px; }
     details summary { cursor: pointer; min-height: 44px; padding: 10px 0; font-weight: 600; color: var(--blue); } /* keeps the ▸ marker */
     table { width: 100%; border-collapse: collapse; font-size: 15px; font-variant-numeric: tabular-nums; }
     th, td { text-align: left; padding: 6px 4px; border-bottom: 1px solid var(--line); }
@@ -315,6 +316,10 @@
       .print-item, .print-links li { break-inside: avoid; }
       #print-body h3 { break-after: avoid; }
       #print-body .rich a[href]:not([data-raw-url])::after { content: " (" attr(href) ")"; }
+      /* "Print a quick start": only the quick-start part of the help screen. */
+      body.print-quick #view-help > :not(#help-body), body.print-quick #help-body > :not(#help-quick), body.print-quick .viewas { display: none !important; }
+      body.print-quick #help-quick { display: block !important; }
+      body.print-quick #help-quick li { margin-bottom: 8px; }
     }
   </style>
 </head>
@@ -895,7 +900,8 @@
         <h2 id="h-help" tabindex="-1">How to use the hub</h2>
         <p class="msg" id="msg-help" role="status" aria-live="polite"></p>
         <div class="stack" id="help-body"></div>
-        <button type="button" class="btn btn-secondary" id="help-back">Back</button>
+        <button type="button" class="btn btn-secondary noprint" id="help-print" hidden>Print a quick start</button>
+        <button type="button" class="btn btn-secondary noprint" id="help-back">Back</button>
       </section>
 
       <section class="card" id="view-logdone" aria-labelledby="h-logdone" hidden>
@@ -968,6 +974,7 @@
       if ((name === 'public' || name === 'board') && lastStats) drawChart(lastStats); // it may have been drawn while hidden
       if (name !== 'practice') stopPracticeTimer(); // the timer only runs while you can see it
       if (name !== 'big') stopBig(); // so do the big screen's refresh, turns, and scrolling
+      if (name !== 'help') document.body.classList.remove('print-quick'); // a quick-start print never outlives the help
       if (!push) return;
       var replace = push === 'replace';
       if (hasHistoryApi()) google.script.history[replace ? 'replace' : 'push']({ view: name }, null, name);
@@ -1982,11 +1989,24 @@
         }
         state.help.built = true;
       }
-      var signedIn = !!state.me;
-      var parts = body.querySelectorAll('[data-help]');
-      for (var j = 0; j < parts.length; j++) parts[j].hidden = !signedIn && parts[j].getAttribute('data-help') !== 'signin';
-      if (!signedIn && $('help-signin')) $('help-signin').open = true;
+      // Signed out: only the sign-in help. Parents and admins also see the parent part; only admins see the admin part.
+      var role = state.me ? state.me.role : '';
+      var allowed = { signin: true, start: !!role, recruit: !!role, faq: !!role, parent: role === 'parent' || role === 'admin', admin: role === 'admin' };
+      // Every top-level part is hidden unless its data-help names someone allowed (a part with no tag stays hidden).
+      var parts = body.children;
+      for (var j = 0; j < parts.length; j++) parts[j].hidden = allowed[parts[j].getAttribute('data-help')] !== true;
+      if (!role && $('help-signin')) $('help-signin').open = true;
+      $('help-print').hidden = !role || !$('help-quick');
     }
+
+    // Prints only the one-page quick start (the print styles hide the rest while body has .print-quick). Phones open the
+    // print sheet after print() returns, so the class comes off when printing ends, or when the help screen is left.
+    function endQuickPrint() { document.body.classList.remove('print-quick'); }
+    $('help-print').addEventListener('click', function () {
+      document.body.classList.add('print-quick');
+      window.addEventListener('afterprint', endQuickPrint, { once: true });
+      window.print();
+    });
 
     ['go-help', 'admin-help', 'public-help', 'code-help'].forEach(function (id) {
       $(id).addEventListener('click', function () { showHelp(true); });

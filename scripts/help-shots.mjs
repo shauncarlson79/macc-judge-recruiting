@@ -16,7 +16,7 @@ const base = process.env.PREVIEW_URL || 'http://localhost:8080/';
 const copies = process.argv[2] || '';
 const OUT = 'src/client/help-shots.html';
 const WIDTH = 390;
-const BUDGET = 400 * 1024; // all pictures together, before hex; keeps the help quick to open on a phone
+const BUDGET = 600 * 1024; // all pictures together, before hex; keeps the help quick to open on a phone
 if (copies) mkdirSync(copies, { recursive: true });
 
 const browser = await chromium.launch();
@@ -39,7 +39,7 @@ async function shot(name, target, { from, height = 460 } = {}) {
     return { y: Math.max(0, Math.round(top + window.scrollY - 12)), page: document.documentElement.scrollHeight };
   }, [await el.evaluate((n) => { n.setAttribute('data-help-target', ''); return '[data-help-target]'; }), from || '']);
   const clip = { x: 0, y: box.y, width: WIDTH, height: Math.min(height, box.page - box.y) };
-  const buf = await page.screenshot({ type: 'jpeg', quality: 55, fullPage: true, clip });
+  const buf = await page.screenshot({ type: 'jpeg', quality: 50, fullPage: true, clip });
   await el.evaluate((n) => { n.style.outline = ''; n.style.outlineOffset = ''; n.removeAttribute('data-help-target'); });
   shots[name] = buf.toString('hex');
   if (copies) writeFileSync(join(copies, `${name}.jpg`), buf);
@@ -91,7 +91,7 @@ await page.waitForSelector('#hub:not([hidden])');
 await page.click('#go-guide');
 await page.waitForSelector('#view-guide:not([hidden])');
 await page.evaluate(() => { const d = document.querySelector('#guide-body details'); if (d) d.open = true; }); // the first script
-await shot('guide', '#guide-body details[open] button:has-text("Copy text")', { from: '#guide-body details[open]', height: 560 });
+await shot('guide', '#guide-body details[open] button:has-text("Copy text")', { height: 340 });
 await page.click('#guide-back');
 await page.waitForSelector('#hub:not([hidden])');
 
@@ -109,6 +109,53 @@ await page.waitForSelector('#view-board:not([hidden])');
 await page.click('#board-window label.chip:has-text("Last 7 days")');
 await page.waitForTimeout(300);
 await shot('board', '#board-window label.chip:has-text("Last 7 days")', { from: '#h-board', height: 560 });
+await page.click('#board-back');
+await page.waitForSelector('#hub:not([hidden])');
+
+// A parent recruiting as Me: one card per student.
+await page.click('#change-person');
+await page.waitForSelector('#view-picker:not([hidden])');
+await page.click('.person >> nth=0');
+await page.waitForSelector('#family-wrap:not([hidden])');
+await shot('family', '#family-wrap', { from: '#h-family-tiles', height: 560 });
+await page.click('#sign-out');
+await page.waitForSelector('#view-public:not([hidden])');
+
+// Admin: Admin home, adding a registered judge, the roster form, and the big screen.
+await page.click('#go-signin');
+await page.fill('#email', 'admin@example.com');
+await page.click('#form-email button[type=submit]');
+await page.waitForSelector('#view-code:not([hidden])');
+await page.fill('#code', '123456');
+await page.click('#form-code button[type=submit]');
+await page.waitForSelector('#view-admin:not([hidden])');
+await shot('admin', '#admin-recruit-as', { from: '#h-admin', height: 560 });
+await page.click('#judges-add');
+await page.waitForSelector('#view-jedit:not([hidden])');
+await shot('jedit', '#je-ref', { from: '#h-jedit', height: 720 });
+await page.click('#jedit-back');
+await page.waitForSelector('#view-judges:not([hidden])');
+await page.click('#judges-back');
+await page.waitForSelector('#view-admin:not([hidden])');
+await page.click('#go-roster');
+await page.waitForSelector('#view-roster:not([hidden])');
+await page.click('#roster-add');
+await page.waitForSelector('#view-rperson:not([hidden])');
+await shot('roster', '#form-rperson button[type=submit]', { height: 380 });
+await page.click('#rperson-back');
+await page.waitForSelector('#view-roster:not([hidden])');
+await page.click('#roster-back');
+await page.waitForSelector('#view-admin:not([hidden])');
+await page.click('#admin-board');
+await page.waitForSelector('#view-board:not([hidden])');
+await page.click('#go-big');
+await page.waitForSelector('#view-big:not([hidden])');
+await page.waitForTimeout(500);
+await shot('bigprog', '#big-full', { from: '#h-big', height: 620 });
+await page.click('#big-show label:has-text("Unassigned judges")');
+await page.waitForSelector('#big-un:not([hidden])');
+await page.waitForTimeout(300);
+await shot('bigun', '#big-un-all', { from: '#h-big', height: 700 });
 
 await browser.close();
 

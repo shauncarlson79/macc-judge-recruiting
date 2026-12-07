@@ -3,8 +3,9 @@
   Plain HTML only: no scripts, styles, or links to other sites. Words in <b data-ui="..."> are a button or heading
   exactly as it reads in the app; data-ui names that element's id in src/client/index.html.
   Pictures come from src/client/help-shots.html (made by scripts/help-shots.mjs from the preview's made-up people).
-  data-help says who sees a part: "signin" shows to everyone, even before signing in; "start" and "recruit" show to
-  anyone signed in.
+  data-help says who sees a part: "signin" shows to everyone, even before signing in; "start", "recruit" and "faq"
+  show to anyone signed in; "parent" shows to parents and admins; "admin" shows to admins only.
+  The section with id="help-quick" is what "Print a quick start" prints.
 -->
 <p class="note" data-help="start">Tap a question to see the steps. Still stuck? Email MoorheadJudges@ncfca.org.</p>
 
@@ -35,13 +36,13 @@
     <p>Your hub shows how you and the club are doing against your goals.</p>
     <ul>
       <li><b>Your next step</b> tells you the one thing to do now. Tap its button to do it.</li>
-      <li><b data-ui="h-you-tiles">You</b> shows three numbers: <b>asks</b> (people you invited), <b>said yes</b> (people who told you yes), and <b>registered judges</b> (people who actually signed up on NCFCA).</li>
-      <li><b data-ui="h-club-tiles">Club</b> shows the whole club&rsquo;s asks and registered judges.</li>
-      <li>The small &ldquo;% of&rdquo; line under each number shows how close you are to that goal. It can go past 100%.</li>
+      <li><b data-ui="h-you-tiles">Your goals</b> shows three numbers: <b>asks</b> (people you invited), <b>said yes</b> (people who told you yes), and <b>registered judges</b> (people who actually signed up on NCFCA).</li>
+      <li><b data-ui="h-club-tiles">Club goals</b> shows the whole club&rsquo;s asks and registered judges.</li>
+      <li>Under each number, a bar and a line like &ldquo;Goal: 7 &middot; 42%&rdquo; show how close you are. When you reach it, you&rsquo;ll see &ldquo;&#10003; Goal met.&rdquo; It can go past 100%.</li>
       <li>&ldquo;Said yes&rdquo; is what you report. &ldquo;Registered&rdquo; is confirmed by the club, so it may be lower until an admin adds new sign-ups.</li>
       <li>Below the numbers are your lists: <b data-ui="h-list-yes">Said yes</b>, <b data-ui="h-list-wait">Asked, not signed up yet</b>, and <b>Declined</b>.</li>
     </ul>
-    <img class="help-shot" data-shot="hub" alt="The hub with the You and Club numbers, with a box around Your next step.">
+    <img class="help-shot" data-shot="hub" alt="The hub with the Your goals and Club goals numbers, with a box around Your next step.">
   </details>
 
   <details class="help-q">
@@ -143,4 +144,151 @@
     <p>You&rsquo;ll see the top students and families, club asks each week, and where invites stand.</p>
     <img class="help-shot" data-shot="board" alt="Club progress, with a box around Last 7 days.">
   </details>
+</section>
+
+<section class="stack help-part" data-help="parent" aria-labelledby="hh-parent">
+  <h3 id="hh-parent">For parents</h3>
+
+  <details class="help-q">
+    <summary>Who should I pick when I sign in?</summary>
+    <ul>
+      <li>Pick a <b>student</b> when you&rsquo;re logging invites for them. The invite counts toward that student&rsquo;s goal.</li>
+      <li>Pick <b>Me</b> to see all your students at once. The hub shows a card for each student under <b data-ui="h-family-tiles">Your students</b>, with their asks, said yes, and registered judges.</li>
+      <li>On the last step of <b data-ui="go-log">Log an invite</b>, <b>Credit this invite to</b> lets you choose which family member gets credit.</li>
+    </ul>
+    <img class="help-shot" data-shot="family" alt="The hub when a parent picks Me, with a box around the Your students cards.">
+  </details>
+
+  <details class="help-q">
+    <summary>Why don&rsquo;t my judges show as registered?</summary>
+    <p>An admin adds each judge after they sign up on NCFCA. Once that&rsquo;s done, the judge shows as registered for the student or parent who referred them. If a judge you referred signed up a while ago and still doesn&rsquo;t show, email the club.</p>
+  </details>
+</section>
+
+<section class="stack help-part" data-help="admin" aria-labelledby="hh-admin">
+  <h3 id="hh-admin">For admins</h3>
+
+  <details class="help-q">
+    <summary>What can I do from Admin home?</summary>
+    <p>Admins land on <b data-ui="h-admin">Admin</b> after signing in. From there:</p>
+    <ul>
+      <li><b data-ui="admin-recruit-as">Recruit as&hellip;</b> shows the app exactly as a family sees it. It&rsquo;s view only. Tap <b data-ui="viewas-back">Back to admin</b> in the bar at the top to return.</li>
+      <li><b data-ui="admin-board">Club progress &amp; big screen</b>, <b data-ui="admin-orgs">Churches &amp; organizations</b>, <b data-ui="admin-guide">Scripts &amp; emails</b>, <b data-ui="go-roster">Club roster</b>, <b data-ui="go-settings">Settings</b>, and <b data-ui="go-library">Scripts &amp; links library</b>.</li>
+      <li><b data-ui="h-admin-judges">Registered judges</b>: <b data-ui="judges-add">Add a registered judge</b> and <b data-ui="go-judges">See all registered judges</b>.</li>
+    </ul>
+    <img class="help-shot" data-shot="admin" alt="Admin home, with a box around Recruit as.">
+  </details>
+
+  <details class="help-q">
+    <summary>How do I add a registered judge?</summary>
+    <p>The public slot count is the total of this list, so add every judge who signs up on NCFCA.</p>
+    <ol>
+      <li>On Admin home, tap <b data-ui="judges-add">Add a registered judge</b>.</li>
+      <li>Type their last and first name and pick their <b>Judge type</b>.</li>
+      <li>Add email and phone if you have them. These help match the judge to the student who invited them.</li>
+      <li>Under <b>Referred by</b>, pick the student or parent who recruited them, or Unassigned if you don&rsquo;t know yet.</li>
+      <li>Type the <b>Number of slots</b> and tap <b>Save judge</b>.</li>
+    </ol>
+    <p>To change or remove a judge, tap <b data-ui="go-judges">See all registered judges</b>, tap their name, edit, and tap <b>Save judge</b> or <b data-ui="je-remove">Remove from the list</b>.</p>
+    <img class="help-shot" data-shot="jedit" alt="The Add a registered judge form, with a box around Referred by.">
+  </details>
+
+  <details class="help-q">
+    <summary>How do I find judges nobody has been credited for?</summary>
+    <p><b>On your phone or computer:</b></p>
+    <ol>
+      <li>Tap <b data-ui="go-judges">See all registered judges</b>.</li>
+      <li>Tick <b>Only unassigned</b>.</li>
+      <li>Tap a judge, pick <b>Referred by</b>, and tap <b>Save judge</b>.</li>
+    </ol>
+    <p><b>At a meeting, on the big screen:</b></p>
+    <ol>
+      <li>Open <b data-ui="admin-board">Club progress &amp; big screen</b>, then <b data-ui="go-big">Big screen</b>.</li>
+      <li>Under <b>Show</b>, tap <b>Unassigned judges</b>.</li>
+      <li>Ask the room who knows each judge. Pick a name in that judge&rsquo;s list and tap <b>Save</b>, or tap <b data-ui="big-un-all">Save all</b> at the end. Emails and phones are never shown on the big screen.</li>
+    </ol>
+    <img class="help-shot" data-shot="bigun" alt="The big screen showing Unassigned judges, with a box around Save all.">
+  </details>
+
+  <details class="help-q">
+    <summary>How do I show progress at a club meeting?</summary>
+    <ol>
+      <li>On Admin home, tap <b data-ui="admin-board">Club progress &amp; big screen</b>, then <b data-ui="go-big">Big screen</b>.</li>
+      <li>Tap <b data-ui="big-full">Full screen</b>.</li>
+      <li>Under <b>Show</b>, pick <b>Progress</b>, <b>Leaderboard</b>, or <b>Auto-advance</b> (switches between them on its own).</li>
+      <li>Under <b>Rank by</b>, pick <b>Slots</b> or <b>Asks</b>.</li>
+      <li>Tap <b data-ui="big-close">Close</b> when you&rsquo;re done.</li>
+    </ol>
+    <p>The screen refreshes itself every 5 minutes.</p>
+    <img class="help-shot" data-shot="bigprog" alt="The big screen showing Progress, with a box around Full screen.">
+  </details>
+
+  <details class="help-q">
+    <summary>How do I add someone to the club roster?</summary>
+    <p>Only people on the roster can sign in.</p>
+    <ol>
+      <li>On Admin home, tap <b data-ui="go-roster">Club roster</b>, then <b data-ui="roster-add">Add a person</b>.</li>
+      <li>Type their first and full last name and pick their <b>Role</b>.</li>
+      <li>Add an email. Parents and admins need one to sign in.</li>
+      <li>Add a contact phone if you like. Only admins see it.</li>
+      <li>Pick their <b>Family</b>, or make a new one, and tap <b>Save</b>.</li>
+    </ol>
+    <p>To stop someone signing in, open them and set <b>Can sign in?</b> to <b>Inactive</b>. Nobody is ever deleted.</p>
+    <img class="help-shot" data-shot="roster" alt="The Add a person form, with a box around the Save button.">
+  </details>
+
+  <details class="help-q">
+    <summary>How do I change goals, dates, or lists?</summary>
+    <ol>
+      <li>On Admin home, tap <b data-ui="go-settings">Settings</b>.</li>
+      <li>Tap the item to change under <b data-ui="h-set-tour">Tournament</b>, <b data-ui="h-set-ms">Milestones</b>, or <b data-ui="h-set-lists">Lists</b>.</li>
+      <li>Change it and tap <b>Save</b>.</li>
+    </ol>
+    <p>Changes show for everyone right away. List items are retired, never deleted, so old invites keep their labels.</p>
+  </details>
+
+  <details class="help-q">
+    <summary>How do I change the scripts members see?</summary>
+    <ol>
+      <li>On Admin home, tap <b data-ui="go-library">Scripts &amp; links library</b>.</li>
+      <li>Tap a script or link to edit it, or tap <b data-ui="lib-script-add">Add a script</b> or <b data-ui="lib-link-add">Add a link</b>.</li>
+      <li>Tap <b>Save</b>. Members see the change right away.</li>
+    </ol>
+  </details>
+</section>
+
+<section class="stack help-part" data-help="faq" aria-labelledby="hh-faq">
+  <h3 id="hh-faq">Questions people ask</h3>
+
+  <details class="help-q">
+    <summary>I didn&rsquo;t get a code.</summary>
+    <p>Check spam and wait a minute. Codes last 10 minutes. You can ask for 3 codes every 15 minutes. If none arrive, ask an admin to check your email on the roster.</p>
+  </details>
+
+  <details class="help-q">
+    <summary>My judge signed up, but my registered number didn&rsquo;t change.</summary>
+    <p>An admin adds registered judges. It can take a few days.</p>
+  </details>
+
+  <details class="help-q">
+    <summary>Someone already claimed a church I want.</summary>
+    <p>Ask an admin. They can reassign it.</p>
+  </details>
+
+  <details class="help-q">
+    <summary>What&rsquo;s the difference between &ldquo;said yes&rdquo; and &ldquo;registered&rdquo;?</summary>
+    <p>Said yes is what you report. Registered means they actually signed up on NCFCA.</p>
+  </details>
+</section>
+
+<section class="stack help-part help-quick" id="help-quick" data-help="start" aria-labelledby="hh-quick">
+  <h3 id="hh-quick">MACC Judge Hub: quick start</h3>
+  <ol>
+    <li><b>Sign in:</b> tap <b data-ui="go-signin">Recruiter sign-in</b>, enter your email, and type the 6-digit code from your email.</li>
+    <li><b>Log every ask:</b> tap the yellow <b data-ui="go-log">Log an invite</b> button and answer 4 short questions.</li>
+    <li><b>Follow up:</b> tap a name on your hub, pick where things stand, note what happened, and tap <b>Save</b>.</li>
+    <li><b>Copy a script:</b> tap <b data-ui="go-guide">Scripts &amp; emails</b>, then <b>Copy text</b>, and paste it into a text or email.</li>
+    <li><b>Claim a church first:</b> tap <b data-ui="go-orgs">Churches &amp; organizations</b>, search, and claim it before you call.</li>
+  </ol>
+  <p>Questions? MoorheadJudges@ncfca.org</p>
 </section>

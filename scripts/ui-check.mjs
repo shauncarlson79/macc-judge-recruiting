@@ -1789,10 +1789,29 @@ for (const [width, theme] of [[390, 'light'], [390, 'dark'], [1280, 'light'], [1
   check(await page.textContent('#go-guide') === 'Scripts & emails', `${tag}: Guide button not renamed`);
   await page.click('#go-help');
   await page.waitForSelector('#view-help:not([hidden])');
-  check(JSON.stringify(await shown()) === '["start","signin","start","recruit"]', `${tag}: signed in should see every part, saw ${await shown()}`);
+  check(JSON.stringify(await shown()) === '["start","signin","start","recruit","faq","start"]', `${tag}: a student should see every part but parent and admin, saw ${await shown()}`);
+  check(await page.isVisible('#help-print'), `${tag}: no Print a quick start button`);
   await page.evaluate(() => document.querySelectorAll('#help-body details').forEach((d) => { d.open = true; }));
   const pics = await pictures();
   check(pics.length === 8 && pics.every((w) => w > 0), `${tag}: pictures missing ${JSON.stringify(pics)}`);
+  // Print a quick start: on paper only the quick start shows, and the screen is back to normal afterwards.
+  // Like a phone, print() returns before printing ends; the class must stay until "afterprint".
+  await page.evaluate(() => { window.print = () => { window.printedQuick = document.body.classList.contains('print-quick'); }; });
+  await page.click('#help-print');
+  check(await page.evaluate(() => window.printedQuick === true && document.body.classList.contains('print-quick')), `${tag}: quick start class missing while printing`);
+  await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+  check(await page.evaluate(() => !document.body.classList.contains('print-quick')), `${tag}: quick start class not cleared after printing`);
+  await page.click('#help-print');
+  await page.click('#help-back');
+  await page.waitForSelector('#view-welcome:not([hidden])');
+  check(await page.evaluate(() => !document.body.classList.contains('print-quick')), `${tag}: quick start class not cleared on leaving the help`);
+  await page.click('#go-help');
+  await page.waitForSelector('#view-help:not([hidden])');
+  await page.evaluate(() => document.body.classList.add('print-quick'));
+  await page.emulateMedia({ media: 'print' });
+  check(await page.isVisible('#help-quick') && !(await page.isVisible('#help-signin')) && !(await page.isVisible('#help-back')), `${tag}: quick start print shows more than the quick start`);
+  await page.emulateMedia({ media: 'screen' });
+  await page.evaluate(() => document.body.classList.remove('print-quick'));
   await audit(page, `${tag} signed in`);
   await page.screenshot({ path: join(out, `${tag}-signed-in.png`), fullPage: true });
   await page.goBack();
@@ -1805,16 +1824,37 @@ for (const [width, theme] of [[390, 'light'], [390, 'dark'], [1280, 'light'], [1
   await page.close();
 }
 {
-  // Admins reach the help from Admin home, and Back returns there.
+  // Admins reach the help from Admin home, see every part with all its pictures, and Back returns there.
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   await page.goto(base);
   await signIn(page, 'admin@example.com');
   await page.waitForSelector('#view-admin:not([hidden])');
   await page.click('#admin-help');
   await page.waitForSelector('#view-help:not([hidden])');
+  await page.waitForSelector('#help-signin');
+  const parts = await page.evaluate(() => [...document.querySelectorAll('#help-body [data-help]')].filter((el) => !el.hidden).map((el) => el.getAttribute('data-help')));
+  check(JSON.stringify(parts) === '["start","signin","start","recruit","parent","admin","faq","start"]', `admin help: wrong parts ${parts}`);
+  await page.evaluate(() => document.querySelectorAll('#help-body details').forEach((d) => { d.open = true; }));
+  const pics = await page.evaluate(() => Promise.all([...document.querySelectorAll('#help-body img[data-shot]')]
+    .map((i) => (i.complete ? i.naturalWidth : new Promise((r) => { i.onload = () => r(i.naturalWidth); i.onerror = () => r(0); })))));
+  check(pics.length === 14 && pics.every((w) => w > 0), `admin help: pictures missing ${JSON.stringify(pics)}`);
+  await audit(page, 'admin help');
   await page.click('#help-back');
   await page.waitForSelector('#view-admin:not([hidden])');
-  check(true, 'admin help');
+  await page.close();
+}
+{
+  // A parent sees the parent part but not the admin part.
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await page.goto(base);
+  await signIn(page, 'parent@example.com');
+  await page.waitForSelector('#view-picker:not([hidden])');
+  await page.click('.person >> nth=0');
+  await page.waitForSelector('#view-welcome:not([hidden])');
+  await page.click('#go-help');
+  await page.waitForSelector('#help-signin');
+  const parts = await page.evaluate(() => [...document.querySelectorAll('#help-body [data-help]')].filter((el) => !el.hidden).map((el) => el.getAttribute('data-help')));
+  check(JSON.stringify(parts) === '["start","signin","start","recruit","parent","faq","start"]', `parent help: wrong parts ${parts}`);
   await page.close();
 }
 
