@@ -3960,9 +3960,9 @@
         tr.appendChild(text('td', num(Math.round(paceAt(s, pt.date)))));
         rows.appendChild(tr);
       });
-      drawChart(s);
       lastStats = s;
-      boardProgress();
+      boardProgress(); // unhide Club progress's section first, so the chart measures its real width
+      drawChart(s);
       return true;
     }
 
