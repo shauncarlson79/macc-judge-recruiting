@@ -43,3 +43,11 @@ test('help words: every marked button or heading exists in the app', () => {
   const app = read('index.html');
   for (const m of html.matchAll(/data-ui="([\w-]+)"/g)) assert.match(app, new RegExp(`id="${m[1]}"`), `no element with id ${m[1]}`);
 });
+
+test('help words: every part says who sees it, and the quick start is there to print', () => {
+  const html = read('help.html');
+  const parts = [...html.matchAll(/data-help="([a-z]+)"/g)].map((m) => m[1]);
+  for (const p of parts) assert.ok(['signin', 'start', 'recruit', 'parent', 'admin', 'faq'].includes(p), `unknown part ${p}`);
+  for (const p of ['signin', 'parent', 'admin', 'faq']) assert.ok(parts.includes(p), `missing part ${p}`);
+  assert.match(html, /id="help-quick"/);
+});
