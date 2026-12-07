@@ -196,9 +196,6 @@
     .label { font-weight: 600; }
     .board li.sep { border: 0; padding: 4px 0 0; color: var(--muted); }
     .board small { color: var(--muted); white-space: nowrap; }
-    .funnel { display: flex; flex-direction: column; gap: 8px; }
-    .funnel .row { display: grid; grid-template-columns: 7.5em 1fr 2.5em; align-items: center; gap: 8px; }
-    .funnel .bar { height: 18px; background: var(--blue); border-radius: 6px; min-width: 2px; }
     #board-weeks svg { width: 100%; height: auto; display: block; }
     #board-weeks rect { fill: var(--blue); }
     #board-weeks text { fill: var(--muted); font: 500 11px var(--body); }
@@ -578,7 +575,8 @@
         </form>
       </section>
 
-      <!-- Club progress (members): standings by asks or by "said yes", asks per week, and where invites stand -->
+      <!-- Club progress (members): slots filled toward the club goal, standings by asks or by slots, and asks per week.
+           Self-reported "said yes" is never shown here (issue 59). -->
       <section class="card" id="view-board" aria-labelledby="h-board" hidden>
         <h2 id="h-board" tabindex="-1">Club progress</h2>
         <!-- Overall progress toward the slots we need: the public numbers and the public chart card, moved here while shown. -->
@@ -586,7 +584,7 @@
           <p class="hero"><span class="hero-num" id="board-slots">–</span> <span class="hero-of" id="board-slots-of"></span></p>
           <div id="board-chart-slot"></div>
         </section>
-        <p class="note">"Said yes" is what recruiters report until the NCFCA sign-up list is imported.</p>
+        <p class="note">Asks are each person&rsquo;s goal. Slots filled, from judges who registered on NCFCA, are the club&rsquo;s goal.</p>
         <p class="msg" id="msg-board" role="status" aria-live="polite"></p>
         <fieldset class="chips" id="board-window"><legend>Show</legend></fieldset>
         <fieldset class="chips" id="board-mode"><legend>Rank by</legend></fieldset>
@@ -595,7 +593,6 @@
         <section class="stack" aria-labelledby="h-board-families"><h3 id="h-board-families">Families</h3><ol class="board" id="board-families"></ol></section>
         <section class="stack" aria-labelledby="h-board-weeks"><h3 id="h-board-weeks">Club asks each week</h3><div id="board-weeks"></div>
           <details id="board-weeks-more"><summary>Show the numbers</summary><dl class="summary" id="board-weeks-table"></dl></details></section>
-        <section class="stack" aria-labelledby="h-board-funnel"><h3 id="h-board-funnel">Where invites stand</h3><div class="funnel" id="board-funnel"></div></section>
         <button type="button" class="btn btn-secondary" id="go-big">Big screen</button>
         <button type="button" class="btn btn-secondary" id="board-back">Back</button>
       </section>
@@ -1133,7 +1130,7 @@
       $('big-meter-fill').style.width = '0';
       $('big-meter-need').style.left = '0';
       say('msg-big', '');
-      ['board-students', 'board-families', 'board-weeks', 'board-weeks-table', 'board-funnel'].forEach(function (id) { var el = $(id); while (el.firstChild) el.removeChild(el.firstChild); });
+      ['board-students', 'board-families', 'board-weeks', 'board-weeks-table'].forEach(function (id) { var el = $(id); while (el.firstChild) el.removeChild(el.firstChild); });
       say('msg-board', '');
       ['orgs-list', 'org-info', 'org-contacts', 'org-reassign', 'oa-student'].forEach(function (id) { var el = $(id); while (el.firstChild) el.removeChild(el.firstChild); });
       ['org-contacts-wrap', 'org-release-confirm', 'org-reassign-confirm', 'oa-student-wrap', 'org-reassign-wrap', 'form-org', 'org-claim', 'orgs-add-note'].forEach(function (id) { $(id).hidden = true; });
@@ -3377,9 +3374,9 @@
       return el;
     }
 
-    function countOf(n, unit) { return num(n) + ' ' + (unit === 'asks' && n === 1 ? 'ask' : unit); }
+    function countOf(n, unit) { return num(n) + ' ' + (n === 1 && (unit === 'asks' || unit === 'slots') ? unit.slice(0, -1) : unit); }
 
-    function fillBoardList(id, cut, unit, otherUnit) {
+    function fillBoardList(id, cut, unit, otherUnit, slotsReady) {
       var list = $(id);
       while (list.firstChild) list.removeChild(list.firstChild);
       if (!cut.top.length) { list.appendChild(text('li', 'No one yet.', 'empty')); return; }
@@ -3387,7 +3384,9 @@
         var li = document.createElement('li');
         if (you) li.className = 'you';
         li.appendChild(text('span', r.place + '. ' + r.name + (you ? ' (you)' : '')));
-        li.appendChild(text('small', countOf(r.value, unit) + ' \u00b7 ' + countOf(r.other, otherUnit)));
+        // Slots read "– slots" until the first registered judge is entered, so a 0 doesn't look like no one tried.
+        var part = function (v, u) { return u === 'slots' && !slotsReady ? '\u2013 slots' : countOf(v, u); };
+        li.appendChild(text('small', part(r.value, unit) + (otherUnit ? ' \u00b7 ' + part(r.other, otherUnit) : '')));
         list.appendChild(li);
       };
       cut.top.forEach(function (r) { row(r, false); });
@@ -3421,35 +3420,19 @@
       weeks.forEach(function (w) { table.appendChild(text('dt', 'Week of ' + fmtDate(w.start))); table.appendChild(text('dd', countOf(w.asks, 'asks'))); });
     }
 
-    function drawFunnel(funnel) {
-      var box = $('board-funnel');
-      while (box.firstChild) box.removeChild(box.firstChild);
-      var max = Math.max(1, Math.max.apply(null, funnel.map(function (f) { return f.count; })));
-      funnel.forEach(function (f) {
-        var row = document.createElement('div');
-        row.className = 'row';
-        row.appendChild(text('span', STAGE_NAME[f.stage] || f.stage));
-        var bar = document.createElement('div');
-        bar.className = 'bar';
-        bar.style.width = Math.round(100 * f.count / max) + '%';
-        bar.setAttribute('aria-hidden', 'true');
-        row.appendChild(bar);
-        row.appendChild(text('span', num(f.count)));
-        box.appendChild(row);
-      });
-    }
-
     function renderBoard() {
-      var b = state.board, mode = chipValue('boardmode') === 'yes' ? 'by_yes' : 'by_asks';
-      var units = mode === 'by_yes' ? ['said yes', 'asks'] : ['asks', 'said yes'];
-      // Last 7 days: invites logged since the date shown, with "said yes" by their status now.
-      var recent = chipValue('boardwindow') === 'week' && b.recent ? b.recent : null, from = recent || b;
+      // Asks (the personal goal) and slots filled (the club goal), side by side. Last 7 days is asks only: slots are
+      // counted for the whole season. Slots show "–" until the first registered judge is entered.
+      var b = state.board, recent = chipValue('boardwindow') === 'week' && b.recent ? b.recent : null;
+      var bySlots = !recent && chipValue('boardmode') === 'slots';
+      $('board-mode').hidden = Boolean(recent);
       $('board-since').hidden = !recent;
-      $('board-since').textContent = recent && recent.since ? 'Invites logged since ' + fmtDate(recent.since) + ' (\u201csaid yes\u201d is where they stand now).' : '';
-      fillBoardList('board-students', from.students[mode], units[0], units[1]);
-      fillBoardList('board-families', from.families[mode], units[0], units[1]);
+      $('board-since').textContent = recent && recent.since ? 'Asks logged since ' + fmtDate(recent.since) + '. Slots count for the whole season.' : '';
+      ['students', 'families'].forEach(function (who) {
+        var list = recent ? recent[who].by_asks : b[who][bySlots ? 'by_slots' : 'by_asks'];
+        fillBoardList('board-' + who, list || { top: [], you: [] }, bySlots ? 'slots' : 'asks', recent ? null : bySlots ? 'asks' : 'slots', b.slots_ready);
+      });
       drawWeeks(b.weeks);
-      drawFunnel(b.funnel);
     }
 
     // Shown at once from the last copy (prefetched after sign-in), then refreshed quietly while it's on screen.
@@ -3476,7 +3459,7 @@
     function boardChips() {
       fillChips('board-window', [{ id: 'season', label: 'Season' }, { id: 'week', label: 'Last 7 days' }], 'boardwindow');
       setChip('boardwindow', 'season');
-      fillChips('board-mode', [{ id: 'asks', label: 'Asks' }, { id: 'yes', label: 'Said yes' }], 'boardmode');
+      fillChips('board-mode', [{ id: 'asks', label: 'Asks' }, { id: 'slots', label: 'Slots' }], 'boardmode');
       setChip('boardmode', 'asks');
     }
 
