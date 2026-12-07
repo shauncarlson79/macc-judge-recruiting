@@ -58,14 +58,14 @@ Admins edit these in the app (Settings screen, `src/server/admin-settings.js`), 
 | Tab | Columns | Purpose |
 |---|---|---|
 | `Imports` | `id`, `imported_at`, `imported_by_id`, `row_count`, `matched`, `needs_review`, `unmatched` | One row per paste. |
-| `RegisteredJudges` | `id`, `import_id`, `ncfca_key`, `first_name`, `last_name`, `email`, `phone`, `judge_type`, `referred_by_text`, `slots`, `first_seen_date` | The parsed paste. Columns are finalized once the Owner shares the paste format. |
-| `Matches` | `registered_judge_id`, `invite_id`, `credited_to_id`, `method`, `decided_by_id`, `decided_at` | `method` is `email`, `phone`, `name_referrer`, or `manual`. Matching is plain code rules; unclear rows go to the admin review screen. |
+| `RegisteredJudges` | `id`, `import_id`, `ncfca_key`, `first_name`, `last_name`, `email`, `phone`, `judge_type`, `referred_by_text`, `slots`, `first_seen_date`, `judge_type_id`, `active`, `entered_by_id`, `updated_at` | Judges who signed up on NCFCA. An admin enters them on the Registered judges screen (`import_id` blank); a later paste import may add rows too. `active` = `FALSE` means removed (rows are never deleted). `referred_by_text` is the referrer's name, for reading the sheet; the credit itself is the Matches row. Email and phone are seen only on admin screens. The public slots filled and judges counts are the totals of the active rows, written to today's Snapshots row on every change. |
+| `Matches` | `registered_judge_id`, `invite_id`, `credited_to_id`, `method`, `decided_by_id`, `decided_at` | `method` is `email`, `phone`, `name_referrer`, or `manual`. An admin's "Referred by" is one `manual` row per judge; a blank `credited_to_id` means unassigned. A student's referral counts on their leaderboard row; a parent's counts toward the family total only. `invite_id` is the referrer's invite with the same email, phone, or full name, which is marked Registered. |
 
 ## History, content, and audit
 
 | Tab | Columns | Purpose |
 |---|---|---|
-| `Snapshots` | `date`, `slots_filled`, `judges`, `asks`, `source` | One row per day for the burn-up charts. `source` is `manual` (typed in by the admin) or `import`. |
+| `Snapshots` | `date`, `slots_filled`, `judges`, `asks`, `source` | One row per day for the burn-up charts. `source` is `judges` (written from the Registered judges list on every change), or `manual` / `import` on older rows. |
 | `ScriptLibrary` | `id`, `kind`, `title`, `subject`, `html`, `sort`, `version`, `active`, `updated_at` | The members' Guide: scripts, email templates, prayer, social media policy. `kind` is `text`, `visit`, `email`, `prayer`, or `social` (older `script` = `text`, `template` = `email`). `html` allows only p, br, b, i, u, ul, ol, li, h4, and `https://` links; anything else shows as plain text. With no active rows, the Guide shows the club's starter scripts (`src/shared/guide-library.js`). |
 | `UserScripts` | `roster_id`, `script_id`, `html`, `based_on_version`, `updated_at` | Each signed-in person's own version of a script (one row per person and script). A blank `html` means they went back to the club's version. When the master's `version` is newer than `based_on_version`, they see an "updated original" notice. |
 | `AuditLog` | `at`, `actor_id`, `action`, `table`, `row_id`, `summary` | Who changed what. `summary` never repeats contact details. |
@@ -74,5 +74,6 @@ Admins edit these in the app (Settings screen, `src/server/admin-settings.js`), 
 
 Only totals: slots filled, judges, the slot need and target, milestones, days left, and round coverage counts.
 These come from `Snapshots`, `Milestones`, and `Config` (`publicStats`) and are cached for 5 minutes. Public responses
-never include a name, email, or phone number. The admin adds each day's count with `saveSnapshot` (`source` = `manual`;
-the same day again replaces the row; `asks` stays blank until invites are logged).
+never include a name, email, or phone number. Each change on the Registered judges screen (`judgeSave`,
+`judgeRemove`, `judgesAssign`) writes today's row from the list's totals (`source` = `judges`; the same day again
+replaces the row; `asks` stays blank). There is no manual slot-count entry.

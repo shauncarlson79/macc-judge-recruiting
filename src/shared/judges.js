@@ -1,0 +1,169 @@
+/**
+ * Registered judges an admin enters by hand from the NCFCA sign-up list: checking an entry, the list the admin
+ * screens show, the club totals, and finding the invite a registered judge came from.
+ * Pure: works on rows already read from the sheet. Runs in Apps Script (global `Judges`) and Node (require).
+ *
+ * A judge is never deleted, only made inactive, so the AuditLog and Matches rows still point at a real row.
+ * "Referred by" is a Matches row (method "manual"); a blank credited_to_id means unassigned.
+ * Email and phone are seen only on the admin screens; the big screen shows names, type, and slots only.
+ */
+var Judges = (function () {
+  'use strict';
+
+  var A = typeof Access !== 'undefined' ? Access : require('./access.js');
+  var MAX = { name: 60, phone: 30, slots: 99 };
+
+  function text(v) {
+    return String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
+  }
+  function trimmed(v) { return String(v == null ? '' : v).trim(); }
+  function fail(message) { return { ok: false, message: message }; }
+  function digits(v) { return String(v || '').replace(/[^0-9]/g, ''); }
+  function isOn(v) { return trimmed(v).toUpperCase() !== 'FALSE'; } // blank counts as active, like a row typed into the sheet
+
+  /** Active rows only (made inactive = removed from the list and the totals). Imported rows count too. */
+  function activeRows(rows) {
+    return (rows || []).filter(function (r) { return r && trimmed(r.id) && isOn(r.active); });
+  }
+
+  /** Full name for "Referred by": first and last name, or the initial for someone saved before full last names. */
+  function fullName(r) {
+    if (!r) return '';
+    var last = text(r.last_name) || (text(r.last_initial) ? text(r.last_initial) + '.' : '');
+    return (text(r.first_name) + ' ' + last).trim();
+  }
+
+  /** Roster members who can be credited: active, valid, with a family (students and parents) or students without one. */
+  function referrers(roster) {
+    return (roster || []).filter(function (r) { return A.isValidMember(r) && (r.role === 'student' || r.role === 'parent'); })
+      .map(function (r) { return { id: trimmed(r.id), name: fullName(r), role: r.role, family_id: trimmed(r.family_id) }; })
+      .sort(function (a, b) { return a.name.toLowerCase() < b.name.toLowerCase() ? -1 : a.name.toLowerCase() > b.name.toLowerCase() ? 1 : 0; });
+  }
+
+  /** '' (unassigned) or the id of someone in referrers(roster); anything else is refused. */
+  function checkReferrer(id, roster) {
+    var want = typeof id === 'string' ? id.trim() : '';
+    if (!want) return { ok: true, value: '' };
+    var ok = referrers(roster).some(function (p) { return p.id === want; });
+    return ok ? { ok: true, value: want } : fail('Pick who referred them from the list, or Unassigned.');
+  }
+
+  /**
+   * Checks one judge from the entry form. input: { id, first_name, last_name, judge_type_id, email, phone,
+   * referred_by_id, slots }. opts: { rows (RegisteredJudges), judgeTypes, roster, matches }. An edit may keep
+   * the judge's current type and referrer even if since retired or made inactive.
+   * Returns { ok: true, value, referred_by_id } or { ok: false, message }.
+   */
+  function validate(input, opts) {
+    var e = input && typeof input === 'object' ? input : {};
+    var o = opts || {};
+    var id = typeof e.id === 'string' ? e.id.trim() : '';
+    var old = id ? activeRows(o.rows).filter(function (r) { return trimmed(r.id) === id; })[0] : null;
+    if (id && !old) return fail('That judge wasn’t found. Please reload the list.');
+    var last = text(e.last_name), first = text(e.first_name);
+    if (!last) return fail('Please enter a last name.');
+    if (!first) return fail('Please enter a first name.');
+    if (last.length > MAX.name || first.length > MAX.name) return fail('Names can be up to 60 letters.');
+    var typeId = typeof e.judge_type_id === 'string' ? e.judge_type_id.trim() : '';
+    // An edit may keep a judge type that has since been retired; a new judge or a changed type needs an active one.
+    var keepType = !!old && typeId !== '' && typeId === trimmed(old.judge_type_id);
+    var type = (o.judgeTypes || []).filter(function (t) { return trimmed(t.id) === typeId && (keepType || A.isActive(t)); })[0];
+    if (!type && keepType) type = { label: old.judge_type };
+    if (!type) return fail('Pick a judge type.');
+    var emailText = text(e.email);
+    var email = emailText ? A.normalizeEmail(emailText) : '';
+    if (emailText && !email) return fail('That email doesn’t look right. You can leave it blank.');
+    var phone = text(e.phone);
+    if (phone && (phone.length > MAX.phone || !/^[0-9 ()+.\-]+$/.test(phone) || digits(phone).length < 7 || digits(phone).length > 15)) {
+      return fail('That phone number doesn’t look right. You can leave it blank.');
+    }
+    var slotsText = trimmed(e.slots);
+    if (!/^\d+$/.test(slotsText) || Number(slotsText) < 1 || Number(slotsText) > MAX.slots) return fail('Slots must be a whole number from 1 to 99.');
+    // An edit may also keep a referrer who has since left the roster's active list (opts.matches says who it was).
+    var wantRef = typeof e.referred_by_id === 'string' ? e.referred_by_id.trim() : '';
+    var oldRef = old ? (referrerOf(o.matches)[id] || '') : '';
+    var ref = wantRef && wantRef === oldRef ? { ok: true, value: oldRef } : checkReferrer(e.referred_by_id, o.roster);
+    if (!ref.ok) return ref;
+    return {
+      ok: true,
+      value: {
+        first_name: first, last_name: last, judge_type_id: typeId, judge_type: text(type.label), email: email, phone: phone,
+        slots: String(Number(slotsText))
+      },
+      referred_by_id: ref.value
+    };
+  }
+
+  /** The current referrer of each judge: the first Matches row for it (as the board credits slots). */
+  function referrerOf(matches) {
+    var by = Object.create(null);
+    (matches || []).forEach(function (m) {
+      var rid = trimmed(m && m.registered_judge_id);
+      if (rid && !(rid in by)) by[rid] = trimmed(m.credited_to_id);
+    });
+    return by;
+  }
+
+  /** The admin list: active judges with who referred them ('' = unassigned), sorted by last name. */
+  function list(rows, matches, roster) {
+    var ref = referrerOf(matches);
+    var names = Object.create(null);
+    (roster || []).forEach(function (r) { if (r && trimmed(r.id)) names[trimmed(r.id)] = fullName(r); });
+    return activeRows(rows).map(function (r) {
+      var id = trimmed(r.id), by = ref[id] || '';
+      var n = Number(trimmed(r.slots));
+      return {
+        id: id, first_name: text(r.first_name), last_name: text(r.last_name), judge_type_id: trimmed(r.judge_type_id),
+        judge_type: text(r.judge_type), email: text(r.email), phone: text(r.phone),
+        slots: isFinite(n) && n > 0 ? Math.floor(n) : 0, referred_by_id: by, referred_by: by ? (names[by] || 'Not on the roster') : ''
+      };
+    }).sort(function (a, b) {
+      var x = (a.last_name + ' ' + a.first_name).toLowerCase(), y = (b.last_name + ' ' + b.first_name).toLowerCase();
+      return x < y ? -1 : x > y ? 1 : 0;
+    });
+  }
+
+  /** Club totals for the public page: active judges and their slots. */
+  function totals(rows) {
+    var judges = 0, slots = 0;
+    activeRows(rows).forEach(function (r) {
+      judges++;
+      var n = Number(trimmed(r.slots));
+      if (isFinite(n) && n > 0) slots += Math.floor(n);
+    });
+    return { judges: judges, slots: slots };
+  }
+
+  /**
+   * The invite this judge most likely came from: one credited to the referrer (or, for a parent, to anyone in their
+   * family) with the same email, the same phone digits, or the same full name. Returns the invite row or null.
+   */
+  function findInvite(judge, referrerId, invites, roster) {
+    var who = trimmed(referrerId);
+    if (!who || !judge) return null;
+    var me = (roster || []).filter(function (r) { return trimmed(r.id) === who; })[0];
+    var ids = Object.create(null);
+    ids[who] = true;
+    if (me && me.role === 'parent' && trimmed(me.family_id)) {
+      (roster || []).forEach(function (r) { if (trimmed(r.family_id) === trimmed(me.family_id)) ids[trimmed(r.id)] = true; });
+    }
+    var email = A.normalizeEmail(judge.email || '');
+    var phone = digits(judge.phone);
+    var name = (text(judge.first_name) + ' ' + text(judge.last_name)).toLowerCase();
+    return (invites || []).filter(function (inv) {
+      if (!inv || !ids[trimmed(inv.credited_to_id)]) return false;
+      if (email && A.normalizeEmail(inv.email || '') === email) return true;
+      if (phone.length >= 7 && digits(inv.phone) === phone) return true;
+      return name.length > 1 && (text(inv.first_name) + ' ' + text(inv.last_name)).toLowerCase() === name;
+    })[0] || null;
+  }
+
+  return {
+    validate: validate, checkReferrer: checkReferrer, referrers: referrers, list: list, totals: totals,
+    findInvite: findInvite, activeRows: activeRows, fullName: fullName
+  };
+})();
+
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = Judges;
+}

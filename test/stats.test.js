@@ -91,7 +91,7 @@ test('Stats: output holds totals and dates only', () => {
   assert.doesNotMatch(text, /pat@example|Pat E/);
 });
 
-// Server: publicStats and saveSnapshot, run against the in-memory fake.
+// Server: publicStats, run against the in-memory fake.
 const ROSTER = [
   { id: 'r-admin', email: 'admin@example.com', first_name: 'Alex', last_initial: 'A', role: 'admin', family_id: '', is_student: 'FALSE', active: 'TRUE' },
   { id: 'r-pa', email: 'parent@example.com', first_name: 'Pat', last_initial: 'E', role: 'parent', family_id: 'fam-a', is_student: 'FALSE', active: 'TRUE' },
@@ -120,49 +120,6 @@ test('publicStats: works with no sign-in and returns no roster details', () => {
   assert.equal(s.slots, 0);
   assert.equal(s.today, '2026-11-30');
   assert.doesNotMatch(JSON.stringify(s), /admin@example|parent@example|Alex|r-admin/);
-});
-
-test('saveSnapshot: needs a valid session and the admin role', () => {
-  const env = setupEnv();
-  assert.deepEqual(plain(env.context.saveSnapshot('', { date: '2026-11-30', slots: 5 })), { ok: false, signedIn: false });
-  const parent = env.signIn('parent@example.com');
-  assert.match(env.context.saveSnapshot(parent, { date: '2026-11-30', slots: 5 }).message, /Only an admin/);
-  assert.equal(env.context.Db.readTable('Snapshots').length, 0);
-});
-
-test('saveSnapshot: rejects bad input', () => {
-  const env = setupEnv();
-  const admin = env.signIn('admin@example.com');
-  const bad = [
-    [{ date: '2026-12-01', slots: 5 }, /future/],
-    [{ date: '2026-10-31', slots: 5 }, /before recruiting/],
-    [{ date: '2026-02-30', slots: 5 }, /Pick a date/],
-    [{ date: '=1+1', slots: 5 }, /Pick a date/],
-    [{ date: '2026-11-30', slots: -1 }, /whole number/],
-    [{ date: '2026-11-30', slots: '2.5' }, /whole number/],
-    [{ date: '2026-11-30', slots: '' }, /whole number/],
-    [{ date: '2026-11-30', slots: 5, judges: 'some' }, /Judges/],
-    [null, /Pick a date/],
-  ];
-  bad.forEach(([entry, msg]) => assert.match(env.context.saveSnapshot(admin, entry).message, msg));
-  assert.equal(env.context.Db.readTable('Snapshots').length, 0);
-});
-
-test('saveSnapshot: saves, replaces the same day, audits, and refreshes the public numbers', () => {
-  const env = setupEnv();
-  const admin = env.signIn('admin@example.com');
-  assert.equal(env.context.publicStats().slots, 0); // now cached
-  const first = plain(env.context.saveSnapshot(admin, { date: '2026-11-30', slots: '40', judges: '' }));
-  assert.equal(first.ok, true);
-  assert.equal(first.stats.slots, 40); // cache was cleared
-  const again = plain(env.context.saveSnapshot(admin, { date: '2026-11-30', slots: 42, judges: '17' }));
-  assert.equal(again.stats.slots, 42);
-  assert.equal(again.stats.judges, 17);
-  const rows = plain(env.context.Db.readTable('Snapshots'));
-  assert.deepEqual(rows, [{ date: '2026-11-30', slots_filled: '42', judges: '17', asks: '', source: 'manual' }]);
-  const audit = env.context.Db.readTable('AuditLog').filter((r) => r.action === 'snapshot_save');
-  assert.deepEqual(audit.map((r) => [r.actor_id, r.row_id, r.summary]), [['r-admin', '2026-11-30', 'Slots 40'], ['r-admin', '2026-11-30', 'Slots 42, judges 17']]);
-  assert.equal(env.lock.held, false);
 });
 
 test('publicStats: serves the cached copy for 5 minutes', () => {
@@ -194,24 +151,6 @@ test('Stats: tournament-day counts update the headline but stay inside the chart
   assert.equal(s.updated, '2027-01-29');
   assert.deepEqual(plain(s.chart.points), [{ date: '2027-01-27', slots: 350 }]);
   assert.ok(s.chart.points.every((p) => p.date <= s.chart.end));
-});
-
-test('saveSnapshot: replaces every row for the day, so a pasted duplicate cannot hide the new count', () => {
-  const env = setupEnv();
-  const admin = env.signIn('admin@example.com');
-  env.context.Db.append('Snapshots', { date: '2026-11-29', slots_filled: '10', judges: '', asks: '', source: 'manual' });
-  env.context.Db.append('Snapshots', { date: '2026-11-29', slots_filled: '20', judges: '', asks: '', source: 'manual' });
-  const r = plain(env.context.saveSnapshot(admin, { date: '2026-11-29', slots: 50 }));
-  assert.equal(r.stats.slots, 50);
-  assert.deepEqual(env.context.Db.readTable('Snapshots').map((row) => row.slots_filled), ['50', '50']);
-});
-
-test('saveSnapshot: refuses a date after the tournament ended', () => {
-  const env = setupEnv();
-  env.context.authNow_ = () => Date.UTC(2027, 1, 5, 18, 0, 0);
-  const admin = env.signIn('admin@example.com');
-  assert.match(env.context.saveSnapshot(admin, { date: '2027-02-05', slots: 400 }).message, /after the tournament ended/);
-  assert.equal(env.context.Db.readTable('Snapshots').length, 0);
 });
 
 test('Db.update: changes only the first match unless asked for all', () => {
