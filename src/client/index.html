@@ -983,6 +983,7 @@
       state.roster = null;
       state.rperson = null;
       state.orgs = null;
+      quietSeq++; // background answers still on the way belong to the person signing out
       state.org = null;
       state.board = null;
       state.big = null;
@@ -1119,12 +1120,47 @@
     // Also notes when, so going back to the hub right after a save doesn't fetch the same data again.
     var hubFreshAt = 0;
     function setHub(r) { hubSeq++; state.hub = r; hubFreshAt = Date.now(); }
+    // A call that doesn't hold up the screen: no buttons wait and no message shows. Its answer is dropped if the person
+    // signed out (or someone else signed in) meanwhile. Used to warm up screens and refresh ones shown from memory.
+    var quietSeq = 0;
+    // Each saved copy (orgs, board) has its own version: any write bumps it, so a background answer that started
+    // before a newer save or load is thrown away instead of bringing back old data.
+    var ver = { orgs: 0, board: 0 };
+    function setOrgs(r) { ver.orgs++; state.orgs = r; }
+    function setBoard(r) { ver.board++; state.board = r; }
+    function quietCall(fn, args, onOk, key) {
+      var mine = quietSeq, token = store.get(TOKEN_KEY), v = key ? ver[key] : 0;
+      if (!token) return;
+      var runner = google.script.run
+        .withSuccessHandler(function (r) {
+          if (mine !== quietSeq || !r || store.get(TOKEN_KEY) !== token) return; // signed out or someone else now
+          if (authFailed(r)) return; // the sign-in ended: same as any other screen
+          if (key && ver[key] !== v) return; // a newer copy arrived while this one was on its way
+          if (r.ok) onOk(r);
+        })
+        .withFailureHandler(function () { /* the next visit loads it */ });
+      runner[fn].apply(runner, [token].concat(args || []));
+    }
+
+    // After sign-in, load the Guide, organizations, and Club progress in the background (after the hub has started),
+    // so the first tap on any of them opens at once.
+    function prefetch() {
+      var me = state.me;
+      setTimeout(function () {
+        if (state.me !== me) return;
+        if (!state.guide) quietCall('memberContent', [], function (r) { if (r.guide && !state.guide) { state.guide = r.guide; state.mine = r.mine || {}; renderGuide(r.guide); } });
+        if (!state.orgs) quietCall('orgData', [], function (r) { if (!state.orgs) setOrgs(r); }, 'orgs');
+        if (!state.board) quietCall('clubBoard', [], function (r) { if (!state.board) setBoard(r); }, 'board');
+      }, 1500);
+    }
+
     function hubIsFresh() { return hubIsCurrent() && Date.now() - hubFreshAt < 30000; }
 
     // push='replace' on page load, so a reload doesn't add a second back-button step and Back still has one to return to.
     function signedIn(result, push) {
       state.me = result.me;
       state.actors = result.actors || [];
+      prefetch();
       if (isAdmin()) {
         if (viewingAs()) showWelcome(push); else { store.del(VIEWAS_KEY); showAdmin(push); }
         return;
@@ -1255,24 +1291,30 @@
 
     function startLog(section) {
       var actor = currentActor() || state.actors[0];
+      // The hub on screen already holds the lists the wizard needs; only ask the server when it's for someone else.
+      if (hubIsCurrent() && state.hub.today === todayCentral()) { beginLog(actor, state.hub); return; } // not one left open overnight
       call(section, 'hubData', [store.get(TOKEN_KEY), actor.id], function (r) {
         if (authFailed(r)) return;
         if (!r.ok) { say('msg-' + section, r.message || 'Something went wrong. Please try again.', 'error'); return; }
         setHub(r);
-        draft = blankDraft(actor.id, r);
-        setupChoices(r);
-        var credit = $('log-credit');
-        while (credit.firstChild) credit.removeChild(credit.firstChild);
-        // Seen as a student, only that student, as on their family's screen; never credited to the admin.
-        var credits = viewingAs() ? [currentActor()] : state.actors;
-        credits.forEach(function (a) {
-          var o = text('option', fullName(a) + (a.id === state.me.id ? ' (me)' : ''));
-          o.value = a.id;
-          credit.appendChild(o);
-        });
-        $('log-credit-field').hidden = credits.length <= 1;
-        showStep(1, true);
+        beginLog(actor, r);
       });
+    }
+
+    function beginLog(actor, r) {
+      draft = blankDraft(actor.id, r);
+      setupChoices(r);
+      var credit = $('log-credit');
+      while (credit.firstChild) credit.removeChild(credit.firstChild);
+      // Seen as a student, only that student, as on their family's screen; never credited to the admin.
+      var credits = viewingAs() ? [currentActor()] : state.actors;
+      credits.forEach(function (a) {
+        var o = text('option', fullName(a) + (a.id === state.me.id ? ' (me)' : ''));
+        o.value = a.id;
+        credit.appendChild(o);
+      });
+      $('log-credit-field').hidden = credits.length <= 1;
+      showStep(1, true);
     }
 
     // Shows a step with the saved answers filled in.
@@ -2647,13 +2689,19 @@
       call(section, 'orgData', [store.get(TOKEN_KEY)], function (r) {
         if (authFailed(r)) return;
         if (!r.ok) { say('msg-' + section, r.message || 'The list didn\u2019t load. Please try again.', 'error'); return; }
-        state.orgs = r;
+        setOrgs(r);
         then();
       });
     }
 
+    // Shown at once from the last copy (prefetched after sign-in), then refreshed quietly; the list redraws only if
+    // the person is still looking at it.
     function showOrgs(push) {
-      loadOrgs(home(), function () { renderOrgs(); say('msg-orgs', ''); show('orgs', push); });
+      if (!state.orgs) { loadOrgs(home(), function () { renderOrgs(); say('msg-orgs', ''); show('orgs', push); }); return; }
+      renderOrgs();
+      say('msg-orgs', '');
+      show('orgs', push);
+      quietCall('orgData', [], function (r) { setOrgs(r); if (!$('view-orgs').hidden) renderOrgs(); }, 'orgs');
     }
 
     function showOrgAdd(push) {
@@ -2742,7 +2790,7 @@
       call('org', 'orgSave', [store.get(TOKEN_KEY), orgActor() ? orgActor().id : '', changes[0]], function (r) {
         if (authFailed(r)) return;
         if (!r.ok) { fail(saved, r.message || 'That didn’t save. Please try again.'); return; }
-        state.orgs = r;
+        setOrgs(r);
         saveOrgChanges(changes.slice(1), done, fail, saved.concat([changes[0].action]));
       });
     }
@@ -2827,7 +2875,7 @@
           if (r.duplicate) { $('oa-view-dup').hidden = false; $('oa-view-dup').dataset.id = r.duplicate.id; }
           return;
         }
-        state.orgs = r;
+        setOrgs(r);
         $('orgs-search').value = '';
         showOrg(r.saved, true);
         say('msg-org', 'Added and claimed for ' + studentName + '.', 'ok');
@@ -2925,19 +2973,32 @@
       drawFunnel(b.funnel);
     }
 
+    // Shown at once from the last copy (prefetched after sign-in), then refreshed quietly while it's on screen.
     function showBoard(push) {
+      if (state.board) {
+        boardChips(); // each visit starts on Season, by asks, as before
+        renderBoard();
+        say('msg-board', '');
+        show('board', push);
+        quietCall('clubBoard', [], function (r) { setBoard(r); if (!$('view-board').hidden) renderBoard(); }, 'board');
+        return;
+      }
       call(home(), 'clubBoard', [store.get(TOKEN_KEY)], function (r) {
         if (authFailed(r)) return;
         if (!r.ok) { say('msg-' + home(), r.message || 'Club progress didn\u2019t load. Please try again.', 'error'); return; }
-        state.board = r;
-        fillChips('board-window', [{ id: 'season', label: 'Season' }, { id: 'week', label: 'Last 7 days' }], 'boardwindow');
-        setChip('boardwindow', 'season');
-        fillChips('board-mode', [{ id: 'asks', label: 'Asks' }, { id: 'yes', label: 'Said yes' }], 'boardmode');
-        setChip('boardmode', 'asks');
+        setBoard(r);
+        boardChips();
         renderBoard();
         say('msg-board', '');
         show('board', push);
       });
+    }
+
+    function boardChips() {
+      fillChips('board-window', [{ id: 'season', label: 'Season' }, { id: 'week', label: 'Last 7 days' }], 'boardwindow');
+      setChip('boardwindow', 'season');
+      fillChips('board-mode', [{ id: 'asks', label: 'Asks' }, { id: 'yes', label: 'Said yes' }], 'boardmode');
+      setChip('boardmode', 'asks');
     }
 
     $('board-mode').addEventListener('change', function () { if (state.board) renderBoard(); });

@@ -361,13 +361,13 @@ async function signIn(page, email) {
   await page.click('#person-method label.chip:has-text("Text")');
   await page.click('#form-person button[type=submit]');
   check(/can’t be in the future/.test(await page.textContent('#msg-person')), 'person: future date has the wrong message');
-  // A hub refresh that lands while "Log an invite" is still loading keeps the person rows disabled.
+  // Speed round 2: "Log an invite" opens from the hub already on screen, without waiting on the server.
   await page.click('#person-back');
   await page.waitForSelector('#view-welcome:not([hidden])');
   await page.evaluate(() => { window.previewDelay = 1500; });
   await page.click('#go-log');
-  await page.waitForTimeout(500); // the refresh (250 ms) has redrawn the rows; "Log an invite" (1500 ms) has not answered
-  check(await page.locator('#view-welcome .prow:enabled').count() === 0, 'hub: a refresh re-enabled rows during "Log an invite"');
+  await page.waitForTimeout(200); // far less than one (slowed) server call
+  check(await page.isVisible('#view-log1'), 'hub: "Log an invite" waited on the server');
   await page.waitForSelector('#view-log1:not([hidden])');
   await page.evaluate(() => { window.previewDelay = 0; });
   await page.click('#form-log1 [data-log-back="0"]');
@@ -1534,6 +1534,114 @@ for (const theme of ['light', 'dark']) {
   check(await page.evaluate(() => document.getElementById('big-meter-fill').style.width === '0px' || document.getElementById('big-meter-fill').style.width === '0'), 'sign-out left the progress bar filled');
   await page.close();
 }
+{
+  // PR 46 review: the background refreshes behind the quick-opening screens.
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const delay = (ms) => page.evaluate((v) => { window.previewDelay = v; }, ms);
+  await page.goto(base);
+  await signIn(page, 'parent@example.com');
+  await page.waitForSelector('#view-picker:not([hidden])');
+  await page.click('.person >> nth=1'); // Sam E.
+  await page.waitForSelector('#view-welcome:not([hidden])');
+  // Give Sam a person on the hub, then sign in again so no hub is loaded yet.
+  await page.click('#go-log');
+  await page.fill('#log-first', 'Maria');
+  await page.fill('#log-last', 'Lopez');
+  await page.click('#form-log1 button[type=submit]');
+  await page.click('#log-rel label.chip:has-text("Church")');
+  await page.click('#log-type label.chip:has-text("Community")');
+  await page.click('#form-log2 button[type=submit]');
+  await page.click('#log-method label.chip:has-text("Phone call")');
+  await page.click('#form-log3 button[type=submit]');
+  await page.click('#form-log4 button[type=submit]');
+  await page.waitForSelector('#view-logdone:not([hidden])');
+  await page.click('#log-done');
+  await page.waitForSelector('#view-welcome:not([hidden])');
+  await page.click('#sign-out');
+  await signIn(page, 'parent@example.com');
+  await page.waitForSelector('#view-picker:not([hidden])');
+  await page.click('.person >> nth=1');
+  await page.waitForSelector('#view-welcome:not([hidden])');
+  // "Log an invite" before the hub has loaded still asks the server; the hub refresh that lands meanwhile
+  // must keep the person rows locked.
+  await delay(1500);
+  await page.click('#go-log');
+  await page.waitForTimeout(600); // the hub refresh (250 ms) has drawn the rows; "Log an invite" (1500 ms) has not answered
+  check(await page.locator('#view-welcome .prow').count() > 0 && await page.locator('#view-welcome .prow:enabled').count() === 0, 'hub: a refresh re-enabled rows during "Log an invite"');
+  await page.waitForSelector('#view-log1:not([hidden])');
+  await delay(0);
+  await page.click('#form-log1 [data-log-back="0"]');
+  await page.waitForSelector('#view-welcome:not([hidden])');
+  await page.waitForTimeout(2500); // the background load after sign-in has run
+  // Club progress opens at once from the saved copy, and each visit starts on Season, by asks.
+  await delay(1500);
+  await page.click('#go-board');
+  await page.waitForTimeout(150);
+  check(await page.isVisible('#view-board'), 'board: the saved copy did not open at once');
+  await page.click('#board-mode label.chip:has-text("Said yes")');
+  await page.click('#board-window label.chip:has-text("Last 7 days")');
+  await page.click('#board-back');
+  await page.waitForSelector('#view-welcome:not([hidden])');
+  await page.click('#go-board');
+  await page.waitForSelector('#view-board:not([hidden])');
+  check(await page.isChecked('#board-mode label.chip:has-text("Asks") input') && await page.isChecked('#board-window label.chip:has-text("Season") input'), 'board: a revisit kept the last chips');
+  await page.waitForTimeout(1700); // both slow refreshes have landed
+  await page.click('#board-back');
+  // An old background answer can't undo a newer save: add an organization while the list's refresh is slow.
+  await delay(4000);
+  await page.evaluate(() => { window.previewAnswerEarly = true; });
+  await page.click('#go-orgs');
+  await page.waitForTimeout(150);
+  check(await page.isVisible('#view-orgs'), 'orgs: the saved copy did not open at once');
+  await page.evaluate(() => { window.previewAnswerEarly = false; });
+  await delay(0);
+  await page.fill('#orgs-search', 'Stale Check Hall');
+  await page.click('#orgs-add');
+  await page.waitForSelector('#view-orgadd:not([hidden])');
+  await page.click('#oa-cat label.chip >> nth=0');
+  await page.click('#form-orgadd button[type=submit]');
+  await page.waitForSelector('#view-org:not([hidden])');
+  await page.click('#org-back');
+  await page.waitForSelector('#view-orgs:not([hidden])');
+  await page.fill('#orgs-search', '');
+  await page.dispatchEvent('#orgs-search', 'input');
+  await page.waitForTimeout(4000); // the slow refresh from before the save has landed
+  check(/Stale Check Hall/.test(await page.textContent('#orgs-list')), 'orgs: an old background answer brought back the list from before a save');
+  // An answer still on its way at sign-out never reaches the next person: the parent's read-only copy of
+  // Grace Bible must not replace Robin's own (Robin can edit it).
+  await page.click('#orgs-back');
+  await page.waitForSelector('#view-welcome:not([hidden])');
+  await delay(1500);
+  await page.evaluate(() => { window.previewAnswerEarly = true; });
+  await page.click('#go-orgs');
+  await page.waitForSelector('#view-orgs:not([hidden])');
+  await page.evaluate(() => { window.previewAnswerEarly = false; });
+  await delay(0);
+  await page.click('#orgs-back');
+  await page.click('#sign-out');
+  await signIn(page, 'student@example.com');
+  await page.waitForSelector('#view-welcome:not([hidden])');
+  await page.waitForTimeout(1800); // the parent's slow answer has landed (and been dropped)
+  await page.click('#go-orgs');
+  await page.waitForSelector('#view-orgs:not([hidden])');
+  await page.click('#orgs-list .prow:has-text("Grace Bible")');
+  await page.waitForSelector('#view-org:not([hidden])');
+  check(await page.isVisible('#form-org'), 'orgs: the last person\u2019s background answer reached the next person');
+  await page.click('#org-back');
+  // A sign-in that ends is noticed by the background refresh too: back to sign-in, as on any other screen.
+  await page.click('#orgs-back');
+  await page.waitForSelector('#view-welcome:not([hidden])');
+  await page.evaluate(() => { window.previewEndSession = true; });
+  await page.click('#go-orgs');
+  await page.waitForSelector('#view-email:not([hidden])');
+  check(/sign-in ended/.test(await page.textContent('#msg-email')), 'orgs: a background refresh ignored an ended sign-in');
+  await page.evaluate(() => { window.previewEndSession = false; });
+  check(errors.length === 0, `quiet refresh: console errors ${JSON.stringify(errors)}`);
+  await page.close();
+}
+
 await browser.close();
 
 if (problems.length) {
