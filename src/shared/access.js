@@ -6,7 +6,8 @@
  * - student: themselves only
  * - anything else (unknown role, inactive person): nobody, so access fails closed
  *
- * Only first name, last initial, role, and id leave this module, never emails.
+ * Only first name, last initial, role, and id leave this module, never emails. An admin also gets each
+ * person's full last name (admin screens may show full names; boards and everyone else keep the initial).
  */
 var Access = (function () {
   'use strict';
@@ -33,8 +34,10 @@ var Access = (function () {
     return Boolean(row && row.id && isActive(row) && ROLES.indexOf(row.role) >= 0);
   }
 
-  function publicPerson(row) {
-    return { id: row.id, first_name: row.first_name, last_initial: row.last_initial, role: row.role };
+  function publicPerson(row, withLastName) {
+    var out = { id: row.id, first_name: row.first_name, last_initial: row.last_initial, role: row.role };
+    if (withLastName) out.last_name = String(row.last_name == null ? '' : row.last_name).trim();
+    return out;
   }
 
   /** People this roster member may act for, starting with themselves. */
@@ -48,8 +51,9 @@ var Access = (function () {
     } else if (me.role === 'parent' && me.family_id) {
       others = people.filter(function (r) { return isStudent(r) && r.family_id === me.family_id; });
     }
-    var out = [publicPerson(me)];
-    others.forEach(function (r) { if (r.id !== me.id) out.push(publicPerson(r)); });
+    var admin = me.role === 'admin'; // only an admin's "Recruit as" list shows full last names
+    var out = [publicPerson(me, admin)];
+    others.forEach(function (r) { if (r.id !== me.id) out.push(publicPerson(r, admin)); });
     return out;
   }
 
