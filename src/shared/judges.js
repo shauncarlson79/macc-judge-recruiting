@@ -87,7 +87,7 @@ var Judges = (function () {
     var oldRef = old ? (referrerOf(o.matches)[id] || '') : '';
     var ref = wantRef && wantRef === oldRef ? { ok: true, value: oldRef } : checkReferrer(e.referred_by_id, o.roster);
     if (!ref.ok) return ref;
-    var date = checkDate(e.date_registered, old ? trimmed(old.first_seen_date) : '', trimmed(o.today), trimmed(o.recruitingStart));
+    var date = checkDate(e.date_registered, old ? trimmed(old.first_seen_date) : null, trimmed(o.today), trimmed(o.recruitingStart));
     if (!date.ok) return date;
     return {
       ok: true,
@@ -105,14 +105,23 @@ var Judges = (function () {
     return !isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v;
   }
 
-  /** Date registered: blank means today; a real day from the recruiting start to today, or the judge's saved date. */
+  /**
+   * Date registered: a real day from the recruiting start to today, or the judge's saved date. Blank means today for a
+   * new judge (saved === null); on an edit, blank keeps the saved value, so a judge with no usable date (typed into the
+   * sheet) isn't quietly moved to today. Before recruiting starts, earlier days are allowed (the chart counts them from
+   * the start), so judges can still be added during setup.
+   */
   function checkDate(input, saved, today, start) {
-    var want = trimmed(input) || today;
+    var typed = trimmed(input);
+    if (!typed && saved !== null) return { ok: true, value: saved };
+    var want = typed || today;
     if (!want) return { ok: true, value: '' }; // no date and no today given: counts from the recruiting start
     if (!isDay(want)) return fail('Date registered doesn\u2019t look right. Pick a date.');
     if (saved && want === saved) return { ok: true, value: want }; // an edit keeps its date as it was
     if (isDay(today) && want > today) return fail('Date registered can\u2019t be in the future.');
-    if (isDay(start) && want < start) return fail('Date registered can\u2019t be before recruiting started (' + start + ').');
+    if (isDay(start) && want < start && !(isDay(today) && today < start)) {
+      return fail('Date registered can\u2019t be before recruiting started (' + start + ').');
+    }
     return { ok: true, value: want };
   }
 

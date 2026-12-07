@@ -47,6 +47,16 @@ test('Judges.validate: date registered defaults to today, from the recruiting st
   assert.equal(kept.ok, true, kept.message);
   assert.equal(kept.value.first_seen_date, '2026-10-20');
   assert.match(v({ id: 'rj-1', date_registered: '2026-10-21' }, { ...opts, rows }).message, /before recruiting started/);
+  // Gemini review on #69: an edit with a blank date keeps the saved value, even a blank or bad one (not today).
+  const noDate = [{ ...rows[0], first_seen_date: '' }];
+  assert.equal(v({ id: 'rj-1', date_registered: '' }, { ...opts, rows: noDate }).value.first_seen_date, '');
+  assert.equal(v({ id: 'rj-1', date_registered: '' }, { ...opts, rows }).value.first_seen_date, '2026-10-20');
+  assert.equal(v({ id: 'rj-1', date_registered: '2026-11-20' }, { ...opts, rows: noDate }).value.first_seen_date, '2026-11-20');
+  // Before recruiting starts, judges can still be added: an earlier date is allowed, and blank is today.
+  const early = { ...opts, today: '2026-10-20' };
+  assert.equal(v({}, early).value.first_seen_date, '2026-10-20');
+  assert.equal(v({ date_registered: '2026-10-15' }, early).ok, true);
+  assert.match(v({ date_registered: '2026-10-21' }, early).message, /future/);
   // The admin list shows it; a blank or bad date shows as blank.
   const list = Judges.list([...rows, { id: 'rj-2', first_name: 'A', last_name: 'B', slots: '1', first_seen_date: 'soon', active: 'TRUE' }], [], ROSTER, TYPES);
   assert.deepEqual(list.map((j) => j.date_registered), ['', '2026-10-20']);

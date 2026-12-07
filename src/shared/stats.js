@@ -80,6 +80,21 @@ var Stats = (function () {
     return t.toISOString().slice(0, 10);
   }
 
+  /**
+   * Points up to the first tournament day. For the judges curve, once today is past that day the area still runs to
+   * it at the latest total (a helper point), rather than stopping at the last registration.
+   */
+  function chartPoints(points, end, fromJudges) {
+    var kept = points.filter(function (p) { return p.date <= end; }).map(function (p) {
+      return p.step ? { date: p.date, slots: p.slots, step: true } : { date: p.date, slots: p.slots };
+    });
+    var lastKept = kept[kept.length - 1];
+    if (fromJudges && lastKept && lastKept.date < end && points[points.length - 1].date > end) {
+      kept.push({ date: end, slots: lastKept.slots, step: true });
+    }
+    return kept;
+  }
+
   /** Active milestones that can be drawn: real date strictly inside the chart, pct in (0, 1], rising over time. */
   function cleanMilestones(rows, need, start, end) {
     var list = [];
@@ -158,9 +173,7 @@ var Stats = (function () {
         start: start,
         end: end,
         // step: a helper point that shapes the area; the table lists only the days the total changed.
-        points: points.filter(function (p) { return p.date <= end; }).map(function (p) {
-          return p.step ? { date: p.date, slots: p.slots, step: true } : { date: p.date, slots: p.slots };
-        }),
+        points: chartPoints(points, end, fromJudges.length > 0),
         pace: pacePoints
       }
     };
