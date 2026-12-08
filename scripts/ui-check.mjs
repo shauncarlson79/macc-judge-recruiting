@@ -919,7 +919,7 @@ async function signIn(page, email) {
   await page.click('#go-board');
   await page.waitForSelector('#view-board:not([hidden])');
   // Overall progress at the top: the public chart card moves here, and back to the public page afterward.
-  check(!(await page.isHidden('#board-progress')) && /judge slots filled/.test(await page.textContent('#board-progress')), 'board: overall progress missing');
+  check(!(await page.isHidden('#board-progress')) && /judge slots filled by \d+ judges?\s·\s\d+%/.test(await page.textContent('#board-progress')), 'board: overall progress missing');
   check(await page.locator('#board-chart-slot #chart svg').count() === 1, 'board: burn-up chart missing');
   // Signed in: club asks (students and parents) with the goal and stretch goal, and the asks line on its own scale.
   // Members never get every person's numbers (admins only).
@@ -1578,7 +1578,7 @@ for (const theme of ['light', 'dark']) {
   await page.click('#go-big');
   await tick();
   check(await page.isVisible('#view-big') && /Judge slots filled/.test(await page.textContent('#h-big')), 'big admin: did not open on Progress');
-  check(/of 356 slots/.test(await page.textContent('#big-slots-of')) && await page.locator('#big-chart svg').count() === 1, 'big admin: progress numbers or chart missing');
+  check(/of 356 slots by \d+ judges?\s·\s\d+%/.test(await page.textContent('#big-slots-of')) && await page.locator('#big-chart svg').count() === 1, 'big admin: progress numbers or chart missing');
   check(await page.locator('#big-ms li').count() >= 1, 'big admin: milestones missing');
   check(await page.locator('#big-chart .c-dot').count() === 1, 'big admin: no dot at the latest count');
   await page.screenshot({ path: join(out, 'big-admin-progress.png') });
