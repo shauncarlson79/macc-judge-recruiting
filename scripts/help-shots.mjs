@@ -103,12 +103,11 @@ await shot('orgs', '#orgs-add', { from: '#h-orgs', height: 620 });
 await page.click('#orgs-back');
 await page.waitForSelector('#hub:not([hidden])');
 
-// Club progress, last 7 days.
+// Club progress: slots filled, club asks and goals, and the chart.
 await page.click('#go-board');
-await page.waitForSelector('#view-board:not([hidden])');
-await page.click('#board-window label.chip:has-text("Last 7 days")');
+await page.waitForSelector('#board-asks:not([hidden])');
 await page.waitForTimeout(300);
-await shot('board', '#board-window label.chip:has-text("Last 7 days")', { from: '#h-board', height: 560 });
+await shot('board', '#board-asks', { from: '#h-board', height: 560 });
 await page.click('#board-back');
 await page.waitForSelector('#hub:not([hidden])');
 
