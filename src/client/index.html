@@ -2672,11 +2672,18 @@
       return b;
     }
 
+    // "Calculated (4)": the number the hub uses now for a setting left blank (from settingsData).
+    function calcValue(key) {
+      var v = state.settings && state.settings.calculated ? state.settings.calculated[key] : null;
+      return typeof v === 'number' && isFinite(v) ? String(v) : '';
+    }
+    function calcText(key) { return 'Calculated' + (calcValue(key) ? ' (' + calcValue(key) + ')' : ''); }
+
     function renderSettings() {
       var d = state.settings;
       ['set-tour', 'set-ms', 'set-items'].forEach(function (id) { var el = $(id); while (el.firstChild) el.removeChild(el.firstChild); });
       d.settings.forEach(function (st) {
-        var shown = st.value === '' ? 'Calculated' : SETTING_DATES.indexOf(st.key) >= 0 ? fmtDate(st.value) : st.value;
+        var shown = st.value === '' ? calcText(st.key) : SETTING_DATES.indexOf(st.key) >= 0 ? fmtDate(st.value) : st.value;
         if (d.problems.indexOf(st.key) >= 0) shown += ' (the sheet had a value that isn\u2019t valid)';
         var li = document.createElement('li');
         li.appendChild(settingRow(SETTING_LABEL[st.key] || st.key, shown, function () { showSettingEdit({ kind: 'setting', key: st.key }, true); }));
@@ -2762,7 +2769,10 @@
       $('se-value-l').textContent = edit.kind === 'setting' ? SETTING_LABEL[edit.key] || edit.key : 'Value';
       $('se-value').type = isDate ? 'date' : 'text';
       $('se-value').value = row && edit.kind === 'setting' ? row.value : '';
-      $('se-note').textContent = row && row.note ? row.note : /override|avg_/.test(edit.key || '') ? 'Leave blank to use the calculated number.' : '';
+      var seNote = row && row.note ? row.note : /override|avg_/.test(edit.key || '') ? 'Leave blank to use the calculated number.' : '';
+      // Only while blank: once a number is typed in, the hub uses that instead.
+      if (row && edit.kind === 'setting' && row.value === '' && calcValue(edit.key)) seNote += (seNote ? ' \u00b7 ' : '') + 'Calculated now: ' + calcValue(edit.key);
+      $('se-note').textContent = seNote;
       $('se-date-wrap').hidden = $('se-pct-wrap').hidden = edit.kind !== 'milestone';
       $('se-date').value = edit.kind === 'milestone' && row ? row.date : '';
       $('se-pct').value = edit.kind === 'milestone' && row && typeof row.pct === 'number' && isFinite(row.pct) ? String(row.pct) : '';
