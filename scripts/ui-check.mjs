@@ -985,6 +985,7 @@ async function signIn(page, email) {
   await page.waitForSelector('#view-settings:not([hidden])');
   check((await page.locator('#set-tour li').count()) === 13, 'settings: not 13 settings');
   check(!/timezone|Sign-in/i.test(await page.textContent('#set-tour')), 'settings: a sheet-only setting is shown');
+  check(/Judges per student\s*Calculated \(\d+\)/.test(await page.textContent('#set-tour')), 'settings: a blank setting doesn\u2019t show its calculated number');
   await audit(page, 'settings');
   await page.click('#set-tour button:has-text("Judge slots needed")');
   await page.waitForSelector('#view-sedit:not([hidden])');
