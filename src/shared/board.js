@@ -10,6 +10,13 @@
  *
  * `recent` holds the student and family standings by asks for the last 7 days only: invites logged today or in the 6
  * days before (tournament time zone). Slots stay season-only.
+ *
+ * Asks a parent logs as "Me" (credited to the parent) count everywhere a club number does (Owner, Dec 7 2026): the club
+ * total, club asks each week and over time, and their family's asks. They are not in the student standings and never
+ * change any goal; `parent_asks` lets Club progress show the stretch goal (club ask goal + parent asks).
+ * `asks_days` is club asks over time: the running total on each day it changed (asks logged before the recruiting
+ * start, or with no readable date, count from the start). `people` lists every active student and parent with their
+ * asks and slots; forViewer passes it to admins only.
  */
 var Board = (function () {
   'use strict';
@@ -24,6 +31,8 @@ var Board = (function () {
   function trimmed(v) { return String(v == null ? '' : v).trim(); }
 
   function isStudent(r) { return acc().isValidMember(r) && trimmed(r.is_student).toUpperCase() === 'TRUE'; }
+
+  function isParent(r) { return acc().isValidMember(r) && r.role === 'parent' && !isStudent(r); }
 
   function realDay(s) {
     try { goals().daysBetween(s, s); return true; } catch (e) { return false; }
@@ -94,17 +103,27 @@ var Board = (function () {
       var id = trimmed(r.id);
       if (id) byId[id] = { id: id, name: acc().displayName(r), family: trimmed(r.family_id), asks: 0, slots: 0, r_asks: 0 };
     });
-    var perWeek = Object.create(null);
-    var total = 0;
+    // Active parents: their own asks and the slots of judges they referred (Admin-only "Everyone's asks and slots").
+    var parents = Object.create(null);
+    (opts.roster || []).filter(isParent).forEach(function (r) {
+      var id = trimmed(r.id);
+      if (id && !byId[id]) parents[id] = { id: id, name: acc().displayName(r), family: trimmed(r.family_id), asks: 0, slots: 0, r_asks: 0 };
+    });
+    var perWeek = Object.create(null), perDay = Object.create(null);
+    var total = 0, parentAsks = 0;
+    var start = /^\d{4}-\d{2}-\d{2}$/.test(trimmed(opts.recruitingStart)) && realDay(trimmed(opts.recruitingStart)) ? trimmed(opts.recruitingStart) : '';
     var today = /^\d{4}-\d{2}-\d{2}$/.test(trimmed(opts.today)) && realDay(trimmed(opts.today)) ? trimmed(opts.today) : '';
     var since = today ? addDays(today, 1 - RECENT_DAYS) : '';
     counted(opts.invites, opts.judgeTypes).forEach(function (inv) {
-      var who = byId[trimmed(inv.credited_to_id)];
-      if (!who) return; // credited to someone no longer an active student
+      var cid = trimmed(inv.credited_to_id), who = byId[cid] || parents[cid];
+      if (!who) return; // credited to someone no longer an active student or parent
       total++;
+      if (!byId[cid]) parentAsks++;
       who.asks++;
       var day = dayOf(inv.created_at, opts.timeZone);
       if (day) { var wk = mondayOf(day); perWeek[wk] = (perWeek[wk] || 0) + 1; }
+      var onDay = !day || (start && day < start) ? start : day;
+      if (onDay) perDay[onDay] = (perDay[onDay] || 0) + 1;
       if (day && since && day >= since && day <= today) {
         who.r_asks++;
       }
@@ -120,14 +139,18 @@ var Board = (function () {
     });
     var parentFam = Object.create(null), famExtra = Object.create(null);
     (opts.roster || []).forEach(function (r) {
-      if (r && r.role === 'parent' && acc().isValidMember(r) && trimmed(r.family_id)) parentFam[trimmed(r.id)] = trimmed(r.family_id);
+      if (r && r.role === 'parent' && acc().isValidMember(r) && trimmed(r.id) && trimmed(r.family_id)) parentFam[trimmed(r.id)] = trimmed(r.family_id);
     });
     (opts.matches || []).forEach(function (m) {
       var rid = trimmed(m && m.registered_judge_id), cid = trimmed(m && m.credited_to_id);
-      if (!rid || done[rid] || !slotsOf[rid] || !(byId[cid] || parentFam[cid])) return;
+      if (!rid || !cid || done[rid] || !slotsOf[rid] || !(byId[cid] || parents[cid] || parentFam[cid])) return;
       done[rid] = true;
       if (byId[cid]) byId[cid].slots += slotsOf[rid];
-      else famExtra[parentFam[cid]] = (famExtra[parentFam[cid]] || 0) + slotsOf[rid];
+      else {
+        // A parent's own row always gets the slots (review on #71); their family only when one is set.
+        if (parents[cid]) parents[cid].slots += slotsOf[rid];
+        if (parentFam[cid]) famExtra[parentFam[cid]] = (famExtra[parentFam[cid]] || 0) + slotsOf[rid];
+      }
       totalSlots += slotsOf[rid];
     });
     var people = Object.keys(byId).map(function (k) { return byId[k]; });
@@ -149,6 +172,23 @@ var Board = (function () {
       var f = fams[id] = fams[id] || { id: id, name: famName[id], asks: 0, slots: 0, r_asks: 0 };
       f.slots += famExtra[id];
     });
+    // A parent's own asks add to their family, the same way the judges they refer add to its slots.
+    Object.keys(parents).forEach(function (k) {
+      var p = parents[k];
+      if (!famName[p.family] || (!p.asks && !p.r_asks)) return;
+      var f = fams[p.family] = fams[p.family] || { id: p.family, name: famName[p.family], asks: 0, slots: 0, r_asks: 0 };
+      f.asks += p.asks;
+      f.r_asks += p.r_asks;
+    });
+    var asksDays = [], running = 0;
+    Object.keys(perDay).sort().forEach(function (d) {
+      if (today && d > today) return; // a clock set ahead never draws past today
+      running += perDay[d];
+      asksDays.push({ date: d, asks: running });
+    });
+    var everyone = people.map(function (p) { return { id: p.id, name: p.name, role: 'student', asks: p.asks, slots: p.slots }; })
+      .concat(Object.keys(parents).map(function (k) { var p = parents[k]; return { id: p.id, name: p.name, role: 'parent', asks: p.asks, slots: p.slots }; }))
+      .sort(function (a, b) { return (b.asks - a.asks) || (b.slots - a.slots) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0); });
     var famList = Object.keys(fams).map(function (k) { return fams[k]; });
     var weeks = [];
     if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed(opts.recruitingStart)) && /^\d{4}-\d{2}-\d{2}$/.test(trimmed(opts.today))) {
@@ -158,6 +198,9 @@ var Board = (function () {
     }
     return {
       total_asks: total,
+      parent_asks: parentAsks,
+      asks_days: asksDays,
+      people: everyone,
       total_slots: totalSlots,
       slots_ready: registered,
       // Active students with no asks and no slots yet: shown on the big screen as one number, never by name.
@@ -183,7 +226,7 @@ var Board = (function () {
     };
   }
 
-  function forViewer(board, mine, myFamily, everyone) {
+  function forViewer(board, mine, myFamily, everyone, admin) {
     var cut = function (list, n, ids) {
       list = list || [];
       return { top: list.slice(0, n), you: list.slice(n).filter(function (r) { return ids.indexOf(r.id) >= 0; }) };
@@ -192,13 +235,16 @@ var Board = (function () {
     var lists = function (from, size, ids) {
       return { by_asks: cut(from.by_asks, size, ids), by_slots: cut(from.by_slots, size, ids) };
     };
-    return {
-      total_asks: board.total_asks, total_slots: board.total_slots || 0, slots_ready: Boolean(board.slots_ready),
+    var out = {
+      total_asks: board.total_asks, parent_asks: board.parent_asks || 0, asks_days: board.asks_days || [],
+      total_slots: board.total_slots || 0, slots_ready: Boolean(board.slots_ready),
       students_waiting: board.students_waiting || 0,
       weeks: board.weeks,
       students: lists(board.students, n, mine), families: lists(board.families, 5, fam),
       recent: recentFor(board.recent, n, mine, fam, cut)
     };
+    if (admin) out.people = board.people || []; // every person's asks and slots: admins only (Owner, Dec 7 2026)
+    return out;
   }
 
   return { build: build, forViewer: forViewer, mondayOf: mondayOf };

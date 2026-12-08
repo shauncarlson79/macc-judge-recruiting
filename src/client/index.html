@@ -17,6 +17,7 @@
       --gold: #e9c46a; --on-gold: #16324f; --blue: #1f6fb2; --on-blue: #ffffff; --soft: #f3f7fb;
       --error: #a12b2b; --ok: #1d6b45;
       --chart-actual: #1f6fb2; --chart-pace: #b3790a; /* checked with the dataviz palette validator */
+      --chart-asks: #9c3f8f; /* signed-in asks line: 5.9:1 on white */
       --display: "Fraunces", Georgia, "Times New Roman", serif;
       --body: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     }
@@ -27,7 +28,7 @@
         --bg: #0f1a27; --surface: #152234; --fg: #eaf1f8; --muted: #a9b7c8; --line: #253549;
         --gold: #e9c46a; --on-gold: #16324f; --blue: #6fb1ee; --on-blue: #0f1a27; --soft: #1a2a3e;
         --error: #ff9b9b; --ok: #7fd3a6;
-        --chart-actual: #4b95dc; --chart-pace: #c08c22;
+        --chart-actual: #4b95dc; --chart-pace: #c08c22; --chart-asks: #d47fc6;
         color-scheme: dark;
     }
     @media (prefers-color-scheme: dark) {
@@ -35,7 +36,7 @@
         --bg: #0f1a27; --surface: #152234; --fg: #eaf1f8; --muted: #a9b7c8; --line: #253549;
         --gold: #e9c46a; --on-gold: #16324f; --blue: #6fb1ee; --on-blue: #0f1a27; --soft: #1a2a3e;
         --error: #ff9b9b; --ok: #7fd3a6;
-        --chart-actual: #4b95dc; --chart-pace: #c08c22;
+        --chart-actual: #4b95dc; --chart-pace: #c08c22; --chart-asks: #d47fc6;
         color-scheme: dark;
       }
     }
@@ -112,7 +113,7 @@
     .orgs-mine { background: var(--soft); border-left: 4px solid var(--gold); border-radius: 12px; padding: 14px; }
     .orgs-other { border-top: 2px solid var(--line); padding-top: 18px; margin-top: 4px; }
     /* Club progress borrows the public chart card; inside that card it needs no card of its own. */
-    #board-progress #chart-card { border: 0; padding: 0; background: none; }
+    #board-chart-slot #chart-card { border: 0; padding: 0; background: none; }
     .family-card { border: 2px solid var(--line); border-radius: 14px; padding: 12px; }
     .family-card h4 { margin: 0 0 8px; font-size: 17px; }
     .legend { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 14px; color: var(--muted); margin: 0; padding: 0; list-style: none; }
@@ -137,6 +138,30 @@
     .tip b { display: block; }
     .tip .tk { display: inline-block; width: 12px; height: 0; margin-right: 6px; vertical-align: middle; border-top: 2px solid var(--chart-actual); }
     .tip .tk-pace { border-top: 2px dashed var(--chart-pace); }
+    /* Signed-in only: club asks on their own right-hand scale, the club ask goal, and the stretch goal (subdued). */
+    .c-asks { fill: none; stroke: var(--chart-asks); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+    .c-adot { fill: var(--chart-asks); stroke: var(--surface); stroke-width: 2; }
+    .c-agoal { stroke: var(--chart-asks); stroke-width: 1.5; stroke-dasharray: 1 3; stroke-linecap: round; }
+    .c-stretch { stroke: var(--chart-asks); stroke-width: 1.5; stroke-dasharray: 8 6; opacity: .45; }
+    #chart .c-asks-t, .big-chart .c-asks-t { fill: var(--chart-asks); font-weight: 600; }
+    #chart .c-stretch-t { fill: var(--chart-asks); opacity: .65; }
+    .key-asks { height: 0; border-top: 3px solid var(--chart-asks); border-radius: 0; }
+    .key-goal { height: 0; border-top: 2px dotted var(--chart-asks); border-radius: 0; }
+    .key-stretch { height: 0; border-top: 2px dashed var(--chart-asks); opacity: .45; border-radius: 0; }
+    .tip .tk-asks { border-top: 2px solid var(--chart-asks); }
+    #board-asks .hero-num { color: var(--chart-asks); }
+    #board-asks .goal-bar { height: 8px; margin: 6px 0 0; }
+    #board-asks .goal-bar i { background: var(--chart-asks); }
+    .ppl th, .ppl td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+    .ppl th:nth-child(n+2), .ppl td:nth-child(n+2) { text-align: right; white-space: nowrap; }
+    .ppl th button { background: none; border: 0; padding: 6px 0; min-height: 44px; font: 700 15px var(--body); color: var(--fg); cursor: pointer; }
+    .ppl th button:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+    .ppl tfoot td { font-weight: 700; border-bottom: 0; border-top: 2px solid var(--fg); }
+    .ppl .tag { font-size: 12px; font-weight: 700; color: var(--muted); background: var(--soft); border-radius: 999px; padding: 2px 8px; margin-left: 6px; white-space: nowrap; }
+    .big-chart .c-asks { stroke-width: 4; }
+    .big-chart .c-agoal { stroke-width: 2; }
+    .big-chart text { font: 15px var(--body); }
+    .big-legend { font-size: .7em; }
     .help-part h3 { margin: 6px 0 0; }
     .help-q { border-top: 1px solid var(--line); }
     .help-q > p, .help-q > ol, .help-q > ul { margin: 0 0 12px; }
@@ -371,11 +396,14 @@
             <li><span class="key key-area"></span>Slots filled</li>
             <li><span class="key key-pace"></span><span id="pace-key">Pace to reach 356 by Jan 28</span></li>
             <li><span class="key key-dot"></span>Milestone</li>
+            <li id="key-asks" hidden><span class="key key-asks"></span>Club asks (right scale)</li>
+            <li id="key-agoal" hidden><span class="key key-goal"></span><span id="key-agoal-t">Club ask goal</span></li>
+            <li id="key-stretch" hidden><span class="key key-stretch"></span><span id="key-stretch-t">Stretch goal</span></li>
           </ul>
           <div class="chart-wrap"><div id="chart"></div><div class="tip" id="tip" hidden></div></div>
           <details>
             <summary>Show the numbers</summary>
-            <table><thead><tr><th>Date</th><th>Slots filled</th><th>Pace</th></tr></thead><tbody id="chart-table"></tbody></table>
+            <table><thead><tr><th>Date</th><th>Slots filled</th><th id="chart-th-asks" hidden>Club asks</th><th>Pace</th></tr></thead><tbody id="chart-table"></tbody></table>
           </details>
         </section>
 
@@ -582,8 +610,15 @@
         <!-- Overall progress toward the slots we need: the public numbers and the public chart card, moved here while shown. -->
         <section class="stack" id="board-progress" aria-label="Overall progress" hidden>
           <p class="hero"><span class="hero-num" id="board-slots">–</span> <span class="hero-of" id="board-slots-of"></span></p>
-          <div id="board-chart-slot"></div>
         </section>
+        <!-- Club asks (students and parents) toward the club ask goal; parents' asks also raise the stretch goal. -->
+        <section class="stack" id="board-asks" aria-label="Club asks" hidden>
+          <p class="hero"><span class="hero-num" id="board-asks-n">–</span> <span class="hero-of" id="board-asks-of"></span></p>
+          <span class="goal-bar" aria-hidden="true"><i id="board-asks-bar"></i></span>
+          <p class="note" id="board-asks-note"></p>
+        </section>
+        <!-- The public chart card moves here while Club progress is open (with the asks line added). -->
+        <div id="board-chart-slot"></div>
         <p class="note">Asks are each person&rsquo;s goal. Slots filled, from judges who registered on NCFCA, are the club&rsquo;s goal.</p>
         <p class="msg" id="msg-board" role="status" aria-live="polite"></p>
         <fieldset class="chips" id="board-window"><legend>Show</legend></fieldset>
@@ -591,6 +626,17 @@
         <p class="note" id="board-since" hidden></p>
         <section class="stack" aria-labelledby="h-board-students"><h3 id="h-board-students">Students</h3><ol class="board" id="board-students"></ol></section>
         <section class="stack" aria-labelledby="h-board-families"><h3 id="h-board-families">Families</h3><ol class="board" id="board-families"></ol></section>
+        <!-- Admins only: every active student and parent with their season asks and slots. -->
+        <section class="stack" id="board-people-wrap" aria-labelledby="h-board-people" hidden>
+          <h3 id="h-board-people">Everyone&rsquo;s asks and slots</h3>
+          <p class="note">Every active student and parent, for the season. Tap a heading to sort. A parent&rsquo;s row counts the asks they logged as &ldquo;Me&rdquo; and the judges they referred.</p>
+          <table class="ppl"><thead><tr>
+            <th scope="col" data-sort="name"><button type="button">Name</button></th>
+            <th scope="col" data-sort="asks"><button type="button">Asks</button></th>
+            <th scope="col" data-sort="slots"><button type="button">Slots</button></th>
+          </tr></thead><tbody id="board-people"></tbody>
+          <tfoot><tr><td>Club total</td><td id="board-people-asks"></td><td id="board-people-slots"></td></tr></tfoot></table>
+        </section>
         <section class="stack" aria-labelledby="h-board-weeks"><h3 id="h-board-weeks">Club asks each week</h3><div id="board-weeks"></div>
           <details id="board-weeks-more"><summary>Show the numbers</summary><dl class="summary" id="board-weeks-table"></dl></details></section>
         <button type="button" class="btn btn-secondary" id="go-big">Big screen</button>
@@ -623,7 +669,14 @@
           <p class="big-hero"><b id="big-slots"></b><span id="big-slots-of"></span></p>
           <div class="big-meter" id="big-meter" aria-hidden="true"><i id="big-meter-fill"></i><em id="big-meter-need"></em></div>
           <div class="big-cols">
-            <div class="big-panel"><h3>Slots filled over time</h3><div class="big-chart" id="big-chart"></div></div>
+            <div class="big-panel"><h3 id="big-chart-h">Slots filled over time</h3>
+              <ul class="legend big-legend" id="big-legend" hidden>
+                <li><span class="key key-area"></span>Slots filled (left scale)</li>
+                <li><span class="key key-asks"></span>Club asks (right scale)</li>
+                <li><span class="key key-goal"></span>Club ask goal</li>
+                <li><span class="key key-pace"></span>Pace</li>
+              </ul>
+              <div class="big-chart" id="big-chart"></div></div>
             <div class="big-panel"><div class="big-tiles" id="big-progress-tiles"></div><h3>Milestones</h3><ul class="big-ms" id="big-ms"></ul></div>
           </div>
         </div>
@@ -1131,7 +1184,9 @@
       $('big-meter-fill').style.width = '0';
       $('big-meter-need').style.left = '0';
       say('msg-big', '');
-      ['board-students', 'board-families', 'board-weeks', 'board-weeks-table'].forEach(function (id) { var el = $(id); while (el.firstChild) el.removeChild(el.firstChild); });
+      $('board-asks').hidden = true;
+      $('board-people-wrap').hidden = true; // every person's numbers never stay on screen after sign-out
+      ['board-students', 'board-families', 'board-weeks', 'board-weeks-table', 'board-people'].forEach(function (id) { var el = $(id); while (el.firstChild) el.removeChild(el.firstChild); });
       say('msg-board', '');
       ['orgs-list', 'org-info', 'org-contacts', 'org-reassign', 'oa-student'].forEach(function (id) { var el = $(id); while (el.firstChild) el.removeChild(el.firstChild); });
       ['org-contacts-wrap', 'org-release-confirm', 'org-reassign-confirm', 'oa-student-wrap', 'org-reassign-wrap', 'form-org', 'org-claim', 'orgs-add-note'].forEach(function (id) { $(id).hidden = true; });
@@ -3453,7 +3508,78 @@
         fillBoardList('board-' + who, list || { top: [], you: [] }, bySlots ? 'slots' : 'asks', recent ? null : bySlots ? 'asks' : 'slots', b.slots_ready);
       });
       drawWeeks(b.weeks);
+      boardAsks();
+      renderPeople();
+      if (lastStats && !$('view-board').hidden) drawChart(lastStats); // the asks line comes from this board
     }
+
+    // Club asks (students and parents) toward the club ask goal. Parents' asks count toward the goal and also raise
+    // the stretch goal by the same number; no goal ever changes because of them (Owner, Dec 7 2026).
+    function asksInfo() {
+      var b = state.board;
+      if (!b || typeof b.total_asks !== 'number') return null;
+      var goal = typeof b.ask_goal === 'number' && b.ask_goal > 0 ? b.ask_goal : null;
+      var parents = typeof b.parent_asks === 'number' ? b.parent_asks : 0;
+      return { total: b.total_asks, parents: parents, students: b.total_asks - parents, goal: goal,
+        stretch: goal === null ? null : goal + parents, days: Array.isArray(b.asks_days) ? b.asks_days : [] };
+    }
+
+    function boardAsks() {
+      var a = asksInfo();
+      $('board-asks').hidden = !a;
+      if (!a) return;
+      $('board-asks-n').textContent = num(a.total);
+      $('board-asks-of').textContent = (a.total === 1 ? 'club ask' : 'club asks') +
+        (a.goal ? ' \u00b7 Goal ' + num(a.goal) + ' \u00b7 ' + Math.floor(100 * a.total / a.goal) + '%' : '');
+      $('board-asks-bar').parentNode.hidden = !a.goal;
+      $('board-asks-bar').style.width = a.goal ? Math.min(100, 100 * a.total / a.goal) + '%' : '0';
+      $('board-asks-note').textContent = (a.goal ? 'Stretch goal: ' + num(a.stretch) + ' (goal ' + num(a.goal) + ' + ' + countOf(a.parents, 'asks') + ' parents logged). ' : '') +
+        'Students: ' + num(a.students) + ' \u00b7 Parents: ' + num(a.parents);
+    }
+
+    // Admins only: every active student and parent, sortable by name, asks, or slots, with the club total.
+    var peopleSort = { key: 'asks', dir: -1 };
+    function renderPeople() {
+      var b = state.board, list = b && Array.isArray(b.people) ? b.people : null;
+      $('board-people-wrap').hidden = !list;
+      var body = clearEl('board-people');
+      if (!list) return;
+      var k = peopleSort.key, dir = peopleSort.dir;
+      var rows = list.slice().sort(function (x, y) {
+        var byName = x.name < y.name ? -1 : x.name > y.name ? 1 : 0;
+        if (k === 'name') return dir * byName;
+        return dir * ((x[k] || 0) - (y[k] || 0)) || byName;
+      });
+      if (!rows.length) {
+        var tr0 = document.createElement('tr'), td0 = text('td', 'No one yet.', 'empty');
+        td0.colSpan = 3;
+        tr0.appendChild(td0);
+        body.appendChild(tr0);
+      }
+      rows.forEach(function (r) {
+        var tr = document.createElement('tr'), name = text('td', r.name);
+        name.appendChild(text('span', r.role === 'parent' ? 'Parent' : 'Student', 'tag'));
+        tr.appendChild(name);
+        tr.appendChild(text('td', num(r.asks || 0)));
+        tr.appendChild(text('td', b.slots_ready ? num(r.slots || 0) : '\u2013'));
+        body.appendChild(tr);
+      });
+      $('board-people-asks').textContent = num(b.total_asks || 0);
+      $('board-people-slots').textContent = b.slots_ready ? num(b.total_slots || 0) : '\u2013';
+      Array.prototype.forEach.call(document.querySelectorAll('#board-people-wrap th'), function (th) {
+        var on = th.getAttribute('data-sort') === k;
+        th.setAttribute('aria-sort', on ? (dir > 0 ? 'ascending' : 'descending') : 'none');
+        th.querySelector('button').textContent = { name: 'Name', asks: 'Asks', slots: 'Slots' }[th.getAttribute('data-sort')] + (on ? (dir > 0 ? ' \u25b2' : ' \u25bc') : '');
+      });
+    }
+    Array.prototype.forEach.call(document.querySelectorAll('#board-people-wrap th button'), function (btn) {
+      btn.addEventListener('click', function () {
+        var key = btn.parentNode.getAttribute('data-sort');
+        // A new column starts A to Z for names and highest first for numbers; the same column flips.
+        peopleSort = peopleSort.key === key ? { key: key, dir: -peopleSort.dir } : { key: key, dir: key === 'name' ? 1 : -1 };
+        renderPeople();
+      });
+    });
 
     // Shown at once from the last copy (prefetched after sign-in), then refreshed quietly while it's on screen.
     function showBoard(push) {
@@ -3599,12 +3725,38 @@
       bigTile(tiles, d[0], d[1]);
       if (!s.updated || s.pace === null) bigTile(tiles, '–', 'pace starts with the first count');
       else { var diff = s.slots - s.pace; bigTile(tiles, (diff >= 0 ? '+' : '−') + num(Math.abs(diff)), diff >= 0 ? 'ahead of pace' : 'behind pace'); }
-      var c = s.chart, total = dayIndex(c.start, c.end);
+      // Club asks (students and parents) on their own right-hand scale, with the club ask goal (no stretch goal here).
+      var bb = state.big.board, c = s.chart, total = dayIndex(c.start, c.end);
+      var askGoal = bb && typeof bb.ask_goal === 'number' && bb.ask_goal > 0 ? bb.ask_goal : null;
+      var asks = bb && typeof bb.total_asks === 'number' ? bb.total_asks : null;
+      if (asks !== null) bigTile(tiles, num(asks), askGoal ? 'club asks \u00b7 goal ' + num(askGoal) : 'club asks');
+      var ap = null;
+      if (asks !== null && total > 0) {
+        var lastDay = s.today < c.end ? s.today : c.end;
+        ap = [{ date: c.start, asks: 0 }];
+        (Array.isArray(bb.asks_days) ? bb.asks_days : []).forEach(function (p) {
+          if (!p || typeof p.date !== 'string' || p.date > c.end || typeof p.asks !== 'number') return;
+          // Asks from before the start begin the line at that count, not with a jump up from 0 (review on #71).
+          var d = p.date < c.start ? c.start : p.date;
+          if (ap[ap.length - 1].date === d) ap[ap.length - 1] = { date: d, asks: p.asks };
+          else ap.push({ date: d, asks: p.asks });
+        });
+        if (ap[ap.length - 1].date < lastDay) ap.push({ date: lastDay, asks: ap[ap.length - 1].asks });
+      }
+      $('big-legend').hidden = !ap;
+      $('big-chart-h').textContent = ap ? 'Slots filled and club asks over time' : 'Slots filled over time';
       if (total > 0) {
-        var W = 600, H = 240, peak = Math.max(s.target, s.need, s.slots, c.points.reduce(function (m, p) { return Math.max(m, p.slots); }, 0)) * 1.05;
-        var x = function (dt) { return W * dayIndex(c.start, dt) / total; };
+        var W = 600, H = 240, R = ap ? 54 : 0, peak = Math.max(s.target, s.need, s.slots, c.points.reduce(function (m, p) { return Math.max(m, p.slots); }, 0)) * 1.05;
+        var x = function (dt) { return (W - R) * dayIndex(c.start, dt) / total; };
         var y = function (v) { return H - H * v / peak; };
-        var root = svg('svg', { viewBox: '0 0 ' + W + ' ' + H, role: 'img', 'aria-label': 'Slots filled over time: ' + num(s.slots) + ' of ' + num(s.need) + ', with the pace line.' }, chart);
+        var aPeak = ap ? Math.max(askGoal || 0, asks, 1) * 1.08 : 1;
+        var ya = function (v) { return H - H * v / aPeak; };
+        var root = svg('svg', { viewBox: '0 0 ' + W + ' ' + H, role: 'img', 'aria-label': 'Slots filled over time: ' + num(s.slots) + ' of ' + num(s.need) + ', with the pace line.' +
+          (ap ? ' Club asks: ' + num(asks) + (askGoal ? ' of a goal of ' + num(askGoal) : '') + ', on the right-hand scale.' : '') }, chart);
+        if (ap && askGoal) {
+          svg('line', { x1: 0, x2: W - R, y1: ya(askGoal), y2: ya(askGoal), 'class': 'c-agoal' }, root);
+          svgText(root, W - R + 6, ya(askGoal) + 5, num(askGoal), 'start', 'c-asks-t');
+        }
         svg('polyline', { points: c.pace.map(function (p) { return x(p.date) + ',' + y(p.slots); }).join(' '), 'class': 'c-pace' }, root);
         if (c.points.length) {
           var line = c.points.map(function (p) { return x(p.date) + ',' + y(p.slots); });
@@ -3615,6 +3767,14 @@
           svg('circle', { cx: x(latest.date), cy: y(latest.slots), r: 6, 'class': 'c-dot' }, root);
         }
         s.milestones.forEach(function (m) { svg('circle', { cx: x(m.date), cy: y(m.slots), r: 5, 'class': 'c-mdot' }, root); });
+        if (ap) {
+          svg('polyline', { points: ap.map(function (p) { return x(p.date) + ',' + ya(p.asks); }).join(' '), 'class': 'c-asks' }, root);
+          var aEnd = ap[ap.length - 1];
+          svg('circle', { cx: x(aEnd.date), cy: ya(aEnd.asks), r: 6, 'class': 'c-adot' }, root);
+          // Near the right edge the label sits left of the dot, and it never runs above the top (review on #71).
+          var aFlip = x(aEnd.date) > W - R - 90, aY = ya(aEnd.asks) < 24 ? ya(aEnd.asks) + 22 : ya(aEnd.asks) - 8;
+          svgText(root, x(aEnd.date) + (aFlip ? -10 : 10), aY, num(aEnd.asks) + ' asks', aFlip ? 'end' : 'start', 'c-asks-t');
+        }
       }
       s.milestones.forEach(function (m) {
         var li = document.createElement('li');
@@ -4114,23 +4274,6 @@
       });
       $('milestones-card').hidden = s.milestones.length === 0;
 
-      var rows = $('chart-table');
-      while (rows.firstChild) rows.removeChild(rows.firstChild);
-      if (!s.chart.points.length) {
-        var tr0 = document.createElement('tr');
-        var td0 = text('td', 'No counts yet.');
-        td0.colSpan = 3;
-        tr0.appendChild(td0);
-        rows.appendChild(tr0);
-      }
-      s.chart.points.forEach(function (pt) {
-        if (pt.step) return; // helper points only shape the area; the table lists the days the total changed
-        var tr = document.createElement('tr');
-        tr.appendChild(text('td', fmtDate(pt.date)));
-        tr.appendChild(text('td', num(pt.slots)));
-        tr.appendChild(text('td', num(Math.round(paceAt(s, pt.date)))));
-        rows.appendChild(tr);
-      });
       lastStats = s;
       boardProgress(); // unhide Club progress's section first, so the chart measures its real width
       drawChart(s);
@@ -4177,21 +4320,47 @@
       var c = s.chart;
       var total = dayIndex(c.start, c.end);
       $('chart-card').hidden = !(total > 0);
+      var ov = total > 0 ? asksOverlay(s) : null;
+      ['key-asks', 'key-agoal', 'key-stretch'].forEach(function (id) { $(id).hidden = !ov; });
+      $('h-chart').textContent = ov ? 'Slots filled and asks over time' : 'Slots filled over time';
+      if (ov) {
+        $('key-agoal').hidden = !ov.goal;
+        $('key-agoal-t').textContent = ov.goal ? 'Club ask goal ' + num(ov.goal) : '';
+        $('key-stretch').hidden = !(ov.stretch > ov.goal);
+        $('key-stretch-t').textContent = ov.stretch ? 'Stretch goal ' + num(ov.stretch) : '';
+      }
+      fillChartTable(s, ov);
       if (!(total > 0)) return;
       var W = Math.max(280, box.clientWidth || 600);
-      var H = 250, L = 38, R = 14, T = 30, B = 26;
+      var H = ov ? 260 : 250, L = 38, R = ov ? 46 : 14, T = 30, B = 26;
       var peak = c.points.reduce(function (m, p) { return Math.max(m, p.slots); }, Math.max(s.target, s.need, s.slots));
       var yMax = Math.ceil(peak * 1.05 / 50) * 50; // room for an earlier count higher than today's
       var step = yMax <= 600 ? 100 : Math.ceil(yMax / 500) * 100;
       var x = function (d) { return L + (W - L - R) * dayIndex(c.start, d) / total; };
       var y = function (v) { return T + (H - T - B) * (1 - v / yMax); };
+      // Club asks get their own right-hand scale: each grid line's slots value times a round factor, so the two
+      // scales share grid lines (Owner: separate scale, Dec 7 2026).
+      var k = 1, ya = null;
+      if (ov) {
+        var aPeak = ov.points.reduce(function (m, p) { return Math.max(m, p.asks); }, Math.max(ov.goal || 0, ov.stretch || 0, ov.total, 1)) * 1.08;
+        var NICE = [0.1, 0.2, 0.25, 0.5, 1, 1.5, 2, 2.5, 3, 4, 5, 10, 15, 20, 25, 50, 100];
+        k = NICE.filter(function (f) { return f * yMax >= aPeak; })[0] || Math.ceil(aPeak / yMax);
+        ya = function (v) { return y(v / k); };
+      }
       var summary = 'Chart of judge slots filled over time. ' + (s.updated ? num(s.slots) + ' filled as of ' + fmtDate(s.updated) + '. ' : 'No counts yet. ') +
-        'Pace line rises to ' + num(s.need) + ' by ' + fmtDate(c.end) + '. The table below has the numbers.';
+        'Pace line rises to ' + num(s.need) + ' by ' + fmtDate(c.end) + '. ' +
+        (ov ? 'Club asks, on the right-hand scale: ' + num(ov.total) + (ov.goal ? ', toward a goal of ' + num(ov.goal) + (ov.stretch > ov.goal ? ' and a stretch goal of ' + num(ov.stretch) : '') : '') + '. ' : '') +
+        'The table below has the numbers.';
       var root = svg('svg', { width: W, height: H, viewBox: '0 0 ' + W + ' ' + H, role: 'img', 'aria-label': summary, tabindex: '0' }, box);
 
       for (var v = 0; v <= yMax; v += step) {
         svg('line', { x1: L, x2: W - R, y1: y(v), y2: y(v), 'class': 'c-grid' }, root);
         svgText(root, L - 6, y(v) + 4, num(v), 'end');
+        if (ov) svgText(root, W - R + 6, y(v) + 4, num(Math.round(v * k)), 'start', 'c-asks-t');
+      }
+      if (ov) {
+        svgText(root, L - 6, T - 16, 'slots', 'end');
+        svgText(root, W - R + 6, T - 16, 'asks', 'start', 'c-asks-t');
       }
       var d = c.start.slice(0, 8) + '01';
       if (d < c.start) d = addDays(d.slice(0, 8) + '28', 4).slice(0, 8) + '01';
@@ -4201,7 +4370,17 @@
       svg('line', { x1: L, x2: W - R, y1: y(s.target), y2: y(s.target), 'class': 'c-ref' }, root);
       svgText(root, W - R, y(s.target) - 5, num(s.target) + ' target', 'end');
       svg('line', { x1: L, x2: W - R, y1: y(s.need), y2: y(s.need), 'class': 'c-ref' }, root);
-      svgText(root, L + 6, y(s.need) + 15, num(s.need) + ' needed');
+      // With the asks goal labels on the left, "needed" moves to the right edge.
+      if (ov) svgText(root, W - R - 4, y(s.need) + 15, num(s.need) + ' needed', 'end');
+      else svgText(root, L + 6, y(s.need) + 15, num(s.need) + ' needed');
+      if (ov && ov.goal) {
+        svg('line', { x1: L, x2: W - R, y1: ya(ov.goal), y2: ya(ov.goal), 'class': 'c-agoal' }, root);
+        svgText(root, L + 6, ya(ov.goal) + 14, num(ov.goal) + ' ask goal', 'start', 'c-asks-t');
+      }
+      if (ov && ov.stretch > ov.goal) {
+        svg('line', { x1: L, x2: W - R, y1: ya(ov.stretch), y2: ya(ov.stretch), 'class': 'c-stretch' }, root);
+        svgText(root, L + 6, ya(ov.stretch) - 5, num(ov.stretch) + ' stretch goal', 'start', 'c-stretch-t');
+      }
 
       svg('polyline', { points: c.pace.map(function (p) { return x(p.date) + ',' + y(p.slots); }).join(' '), 'class': 'c-pace' }, root);
       s.milestones.forEach(function (m) {
@@ -4216,6 +4395,14 @@
         var lastPt = pts[pts.length - 1];
         svg('circle', { cx: x(lastPt.date), cy: y(lastPt.slots), r: 4, 'class': 'c-dot' }, root);
         svgText(root, x(lastPt.date), y(lastPt.slots) - 9, num(lastPt.slots), 'middle', 'c-strong');
+      }
+      if (ov) {
+        var aLine = ov.points.map(function (p) { return x(p.date) + ',' + ya(p.asks); });
+        svg('polyline', { points: aLine.join(' '), 'class': 'c-asks' }, root);
+        var aLast = ov.points[ov.points.length - 1];
+        svg('circle', { cx: x(aLast.date), cy: ya(aLast.asks), r: 4, 'class': 'c-adot' }, root);
+        var aRight = x(aLast.date) > W - R - 70; // near the right edge, the label sits to the left of the dot
+        svgText(root, x(aLast.date) + (aRight ? -8 : 8), ya(aLast.asks) - 6, num(aLast.asks) + ' asks', aRight ? 'end' : 'start', 'c-asks-t');
       }
       if (s.today >= c.start && s.today <= c.end) {
         svg('line', { x1: x(s.today), x2: x(s.today), y1: T - 12, y2: H - B, 'class': 'c-today' }, root);
@@ -4241,6 +4428,11 @@
           var r1 = text('div', ' ' + num(have) + ' slots filled');
           r1.insertBefore(text('span', '', 'tk'), r1.firstChild);
           tip.appendChild(r1);
+        }
+        if (ov && date <= ov.points[ov.points.length - 1].date) {
+          var ra = text('div', ' ' + num(asksOn(ov.points, date)) + ' club asks');
+          ra.insertBefore(text('span', '', 'tk tk-asks'), ra.firstChild);
+          tip.appendChild(ra);
         }
         var r2 = text('div', ' ' + num(Math.round(paceAt(s, date))) + ' pace');
         r2.insertBefore(text('span', '', 'tk tk-pace'), r2.firstChild);
@@ -4274,6 +4466,54 @@
         e.preventDefault();
         showDay(focusDay + by * (e.shiftKey ? 7 : 1));
       });
+    }
+
+    // "Show the numbers": each day the slots total changed and, on Club progress, each day club asks changed too.
+    function fillChartTable(s, ov) {
+      var rows = clearEl('chart-table');
+      $('chart-th-asks').hidden = !ov;
+      var days = s.chart.points.filter(function (pt) { return !pt.step; }).map(function (pt) { return pt.date; });
+      if (ov) ov.points.forEach(function (p) { if (!p.step && days.indexOf(p.date) < 0) days.push(p.date); });
+      days.sort();
+      if (!days.length) {
+        var tr0 = document.createElement('tr');
+        var td0 = text('td', 'No counts yet.');
+        td0.colSpan = ov ? 4 : 3;
+        tr0.appendChild(td0);
+        rows.appendChild(tr0);
+      }
+      days.forEach(function (d) {
+        var tr = document.createElement('tr'), have = slotsAt(s, d);
+        tr.appendChild(text('td', fmtDate(d)));
+        tr.appendChild(text('td', have === null ? '\u2013' : num(have)));
+        if (ov) tr.appendChild(text('td', num(asksOn(ov.points, d))));
+        tr.appendChild(text('td', num(Math.round(paceAt(s, d)))));
+        rows.appendChild(tr);
+      });
+    }
+
+    // Club asks on a day: the running total from the last change on or before it.
+    function asksOn(points, date) {
+      var v = 0;
+      points.forEach(function (p) { if (p.date <= date) v = p.asks; });
+      return v;
+    }
+
+    // The asks line, only while the chart card is on Club progress (signed in) and the club board has loaded. The
+    // public page never gets it. Points run from the chart start (0) to the last change, then flat to today.
+    function asksOverlay(s) {
+      var a = asksInfo(), c = s.chart;
+      if (!a || $('chart-card').parentNode !== $('board-chart-slot')) return null;
+      var last = s.today < c.end ? s.today : c.end;
+      var pts = [{ date: c.start, asks: 0, step: true }];
+      a.days.forEach(function (p) {
+        if (!p || typeof p.date !== 'string' || p.date > c.end || typeof p.asks !== 'number') return;
+        var d = p.date < c.start ? c.start : p.date;
+        if (pts.length && pts[pts.length - 1].date === d) pts[pts.length - 1] = { date: d, asks: p.asks };
+        else pts.push({ date: d, asks: p.asks });
+      });
+      if (pts[pts.length - 1].date < last) pts.push({ date: last, asks: pts[pts.length - 1].asks, step: true });
+      return { points: pts, total: a.total, goal: a.goal, stretch: a.stretch };
     }
 
     function hideReadout() {

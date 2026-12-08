@@ -239,7 +239,12 @@ var InvitesApi = (function () {
     return done.ok ? build(g.s, actorId) : done;
   }
 
-  return { hubData: hubData, logInvite: logInvite, updateInvite: updateInvite, studentGoals: studentGoals };
+  /** The club ask goal, as on the hub's Club goals tile: asks per student x active students (parents never change it). */
+  function clubAskGoal(roster) {
+    return studentGoals(Db.config().values, roster).asksPerStudent * activeStudents(roster).length;
+  }
+
+  return { hubData: hubData, logInvite: logInvite, updateInvite: updateInvite, studentGoals: studentGoals, clubAskGoal: clubAskGoal };
 })();
 
 // Browser-callable entry points (google.script.run). Keep this list in sync with test/schema.test.js.

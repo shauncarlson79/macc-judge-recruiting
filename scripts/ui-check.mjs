@@ -920,7 +920,12 @@ async function signIn(page, email) {
   await page.waitForSelector('#view-board:not([hidden])');
   // Overall progress at the top: the public chart card moves here, and back to the public page afterward.
   check(!(await page.isHidden('#board-progress')) && /judge slots filled/.test(await page.textContent('#board-progress')), 'board: overall progress missing');
-  check(await page.locator('#board-progress #chart svg').count() === 1, 'board: burn-up chart missing');
+  check(await page.locator('#board-chart-slot #chart svg').count() === 1, 'board: burn-up chart missing');
+  // Signed in: club asks (students and parents) with the goal and stretch goal, and the asks line on its own scale.
+  // Members never get every person's numbers (admins only).
+  check(/club asks? \u00b7 Goal \d+/.test(await page.textContent('#board-asks')) && /Stretch goal: \d+/.test(await page.textContent('#board-asks-note')), 'board: club asks or stretch goal missing');
+  check(await page.locator('#chart .c-asks').count() === 1 && await page.isVisible('#key-asks') && (await page.getAttribute('#chart-th-asks', 'hidden')) === null, 'board: asks line, key, or table column missing');
+  check(await page.isHidden('#board-people-wrap'), 'board: a member sees everyone\u2019s asks and slots');
   const byAsks = await page.textContent('#board-students');
   check(/^1\. Robin Smith/.test(byAsks.trim()) && /3 asks/.test(byAsks), `board: wrong order by asks ${byAsks}`);
   check(/Evans/.test(await page.textContent('#board-families')) && /Smith/.test(await page.textContent('#board-families')), 'board: families missing');
@@ -1641,9 +1646,15 @@ for (const theme of ['light', 'dark']) {
   await page.waitForSelector('#view-admin:not([hidden])'); // admins land on the Admin home, no student picked
   await page.click('#admin-board');
   await page.waitForSelector('#view-board:not([hidden])');
+  // Admins only: every active student and parent with asks and slots, sortable, totals matching the club.
+  check(await page.isVisible('#board-people-wrap') && /Parent/.test(await page.textContent('#board-people')) &&
+    (await page.textContent('#board-people-asks')) === (await page.textContent('#board-asks-n')), 'board admin: everyone\u2019s asks and slots missing or off');
+  await page.click('#board-people-wrap th[data-sort="name"] button');
+  check((await page.getAttribute('#board-people-wrap th[data-sort="name"]', 'aria-sort')) === 'ascending', 'board admin: sort by name did not apply');
   await page.click('#go-big');
   await page.waitForSelector('#view-big:not([hidden])');
   check(await page.isVisible('#big-meter'), 'big: no progress bar when the numbers load');
+  check(await page.locator('#big-chart .c-asks').count() === 1 && await page.isVisible('#big-legend'), 'big: club asks line missing');
   await page.mouse.move(600, 400);
   await page.click('#big-close');
   await page.waitForSelector('#view-board:not([hidden])');

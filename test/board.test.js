@@ -328,3 +328,87 @@ test('Board.build: names are "First Last" when saved (RFC #67), "First L." other
   assert.deepEqual(b.students.by_asks.map((r) => r.name), ['Robin S.', 'Sam Evans', 'Sky E.']);
   assert.ok(!JSON.stringify(b).includes('555') && !JSON.stringify(b).includes('@')); // never phones or emails
 });
+
+// Owner, Dec 7 2026: asks a parent logs as "Me" count in every club number, never in the student standings or a goal.
+const PARENT_INVITES = INVITES.concat([
+  inv('p1', 'r-pa', 'st-asked', '2026-11-25'),
+  inv('p2', 'r-pa', 'st-asked', '2026-11-29T18:00:00Z'),
+  inv('p3', 'r-pa', 'st-asked', '2026-11-25', 'jt-parent'), // doesn't count toward the goal
+]);
+const buildWithParent = () => Board.build({ invites: PARENT_INVITES, judgeTypes: TYPES, roster: ROSTER, families: FAMS,
+  recruitingStart: '2026-11-01', today: '2026-11-30', timeZone: 'America/Chicago' });
+
+test('Board.build: a parent\'s own asks count in the club total, weeks, last 7 days, and their family, not the student lists', () => {
+  const b = plain(buildWithParent());
+  assert.equal(b.total_asks, 7);
+  assert.equal(b.parent_asks, 2);
+  assert.deepEqual(b.students.by_asks.map((r) => r.name), ['Robin S.', 'Sam E.', 'Sky E.']);
+  assert.deepEqual(b.families.by_asks.map((r) => [r.name, r.value]), [['Evans', 4], ['Smith', 3]]);
+  assert.deepEqual(b.weeks.find((w) => w.start === '2026-11-23'), { start: '2026-11-23', asks: 3 });
+  assert.deepEqual(b.recent.families.by_asks.map((r) => [r.name, r.value]), [['Evans', 2], ['Smith', 1]]);
+});
+
+test('Board.build: asks_days is the running club total on each day it changed', () => {
+  const b = plain(buildWithParent());
+  assert.deepEqual(b.asks_days, [
+    { date: '2026-11-02', asks: 1 }, { date: '2026-11-09', asks: 2 }, { date: '2026-11-10', asks: 4 },
+    { date: '2026-11-25', asks: 5 }, { date: '2026-11-29', asks: 7 },
+  ]);
+  // Before the recruiting start, or with no readable date: counted from the start. Never past today.
+  const early = plain(Board.build({ invites: [inv('e1', 'r-s1', 'st-asked', '2026-10-20'), inv('e2', 'r-s1', 'st-asked', ''),
+    inv('e3', 'r-s1', 'st-asked', '2026-12-05')], judgeTypes: TYPES, roster: ROSTER, families: FAMS,
+  recruitingStart: '2026-11-01', today: '2026-11-30' }));
+  assert.deepEqual(early.asks_days, [{ date: '2026-11-01', asks: 2 }]);
+  assert.equal(early.total_asks, 3);
+});
+
+test('Board.build: people lists every active student and parent with asks and slots; the totals match the club', () => {
+  const b = plain(Board.build({ invites: PARENT_INVITES, judgeTypes: TYPES, roster: ROSTER, families: FAMS,
+    registered: [{ id: 'rj1', slots: '3', active: 'TRUE' }, { id: 'rj2', slots: '2', active: 'TRUE' }],
+    matches: [{ registered_judge_id: 'rj1', credited_to_id: 'r-pa' }, { registered_judge_id: 'rj2', credited_to_id: 'r-s3' }],
+    recruitingStart: '2026-11-01', today: '2026-11-30' }));
+  assert.deepEqual(b.people.map((p) => [p.name, p.role, p.asks, p.slots]), [
+    ['Robin S.', 'student', 3, 2], ['Pat E.', 'parent', 2, 3], ['Sam E.', 'student', 2, 0], ['Sky E.', 'student', 0, 0],
+  ]);
+  assert.equal(b.people.reduce((n, p) => n + p.asks, 0), b.total_asks);
+  assert.equal(b.people.reduce((n, p) => n + p.slots, 0), b.total_slots);
+  assert.doesNotMatch(JSON.stringify(b.people), /email|phone|r-admin/); // names and counts only; admins aren't listed
+});
+
+test('Board.forViewer: people goes to admins only', () => {
+  const b = buildWithParent();
+  assert.equal(plain(Board.forViewer(b, ['r-s1'], 'fam-a')).people, undefined);
+  assert.equal(plain(Board.forViewer(b, [], '', true, false)).people, undefined);
+  assert.equal(plain(Board.forViewer(b, [], '', false, true)).people.length, 4);
+  const v = plain(Board.forViewer(b, ['r-s1'], 'fam-a'));
+  assert.equal(v.parent_asks, 2);
+  assert.equal(v.asks_days.length, 5);
+});
+
+test('clubBoard: the club ask goal for everyone, every person\'s numbers for admins only', () => {
+  const env = setupEnv();
+  env.context.Db.append('Invites', inv('pz', 'r-pa', 'st-asked', '2026-11-25'));
+  const pat = plain(env.context.clubBoard(env.signIn('parent@example.com')));
+  assert.equal(pat.people, undefined);
+  assert.equal(pat.parent_asks, 1);
+  assert.equal(typeof pat.ask_goal, 'number');
+  assert.ok(pat.ask_goal > 0);
+  const admin = plain(env.context.clubBoard(env.signIn('admin@example.com')));
+  assert.deepEqual(admin.people.map((p) => p.name).sort(), ['Pat E.', 'Robin S.', 'Sam E.', 'Sky E.']);
+  assert.equal(admin.ask_goal, pat.ask_goal);
+});
+
+test('Board.build: a parent with no family still gets their judges\' slots on their own row; blank ids never match (Gemini review on #71)', () => {
+  const roster = ROSTER.concat([
+    { id: 'r-pb', first_name: 'Lee', last_initial: 'N', role: 'parent', family_id: '', is_student: 'FALSE', active: 'TRUE' },
+    { id: ' ', first_name: 'Stray', last_initial: 'S', role: 'parent', family_id: 'fam-a', is_student: 'FALSE', active: 'TRUE' },
+  ]);
+  const b = plain(Board.build({ invites: INVITES, judgeTypes: TYPES, roster, families: FAMS,
+    registered: [{ id: 'rj1', slots: '3', active: 'TRUE' }, { id: 'rj2', slots: '2', active: 'TRUE' }],
+    matches: [{ registered_judge_id: 'rj1', credited_to_id: 'r-pb' }, { registered_judge_id: 'rj2', credited_to_id: '' }],
+    recruitingStart: '2026-11-01', today: '2026-11-30' }));
+  assert.equal(b.people.find((p) => p.id === 'r-pb').slots, 3);
+  assert.equal(b.total_slots, 3);
+  assert.equal(b.people.reduce((n, p) => n + p.slots, 0), b.total_slots);
+  assert.deepEqual(b.families.by_slots.map((r) => r.value), [0, 0]); // no family to credit
+});
