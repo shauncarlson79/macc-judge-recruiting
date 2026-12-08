@@ -162,8 +162,20 @@ const FAKE_SERVER = `
     return {
       ok: true, problems: [], stages: Settings.STAGES, lists: lists,
       settings: Settings.KEYS.map(function (k) { return { key: k, value: CONFIG[k] == null ? '' : String(CONFIG[k]), note: '' }; }),
-      milestones: MILESTONES.map(function (m) { return { id: m.id, date: m.date, pct: Math.round(Number(m.pct) * 100), label: m.label, active: m.active === 'TRUE' }; })
+      milestones: MILESTONES.map(function (m) { return { id: m.id, date: m.date, pct: Math.round(Number(m.pct) * 100), label: m.label, active: m.active === 'TRUE' }; }),
+      calculated: settingsCalculated()
     };
+  }
+  // The same goal math as InvitesApi.studentGoals, from the preview's made-up roster.
+  function settingsCalculated() {
+    var students = rosterRows.filter(function (r) { return r.is_student === 'TRUE' && r.active === 'TRUE'; });
+    var fams = {};
+    students.forEach(function (r) { if (r.family_id) fams[r.family_id] = true; });
+    var avg = CONFIG.avg_slots_per_judge || Goals.recommendSlotsPerJudge({ slotTarget: CONFIG.slot_target, families: Object.keys(fams).length }).recommended;
+    var g = Goals.computeGoals({ slotTarget: CONFIG.slot_target, avgSlotsPerJudge: avg, activeStudents: students.length, askMultiplier: CONFIG.ask_multiplier,
+      judgesPerStudentOverride: CONFIG.judges_per_student_override === '' ? null : CONFIG.judges_per_student_override,
+      asksPerStudentOverride: CONFIG.asks_per_student_override === '' ? null : CONFIG.asks_per_student_override });
+    return { avg_slots_per_judge: avg, judges_per_student_override: g.judgesPerStudent, asks_per_student_override: g.asksPerStudent };
   }
   function settingsApply(c) {
     if (c.kind === 'setting') {

@@ -64,17 +64,20 @@ var InvitesApi = (function () {
     return roster.filter(function (r) { return Access.isValidMember(r) && String(r.is_student).toUpperCase() === 'TRUE'; });
   }
 
+  /** Goals for every active student, plus the average slots per judge they used (Admin settings shows these). */
   function studentGoals(cfg, roster) {
     var students = activeStudents(roster);
     var families = {};
     students.forEach(function (r) { if (r.family_id) families[r.family_id] = true; });
     var avg = cfg.avg_slots_per_judge ||
       Goals.recommendSlotsPerJudge({ slotTarget: cfg.slot_target, families: Object.keys(families).length }).recommended;
-    return Goals.computeGoals({
+    var goals = Goals.computeGoals({
       slotTarget: cfg.slot_target, avgSlotsPerJudge: avg, activeStudents: students.length,
       askMultiplier: cfg.ask_multiplier, judgesPerStudentOverride: cfg.judges_per_student_override,
       asksPerStudentOverride: cfg.asks_per_student_override
     });
+    goals.avgSlotsPerJudge = avg;
+    return goals;
   }
 
   /**
@@ -236,7 +239,7 @@ var InvitesApi = (function () {
     return done.ok ? build(g.s, actorId) : done;
   }
 
-  return { hubData: hubData, logInvite: logInvite, updateInvite: updateInvite };
+  return { hubData: hubData, logInvite: logInvite, updateInvite: updateInvite, studentGoals: studentGoals };
 })();
 
 // Browser-callable entry points (google.script.run). Keep this list in sync with test/schema.test.js.

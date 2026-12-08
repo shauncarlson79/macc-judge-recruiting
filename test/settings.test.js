@@ -141,6 +141,24 @@ test('settingsData: admins only, the 13 editable settings, milestones as percent
   assert.deepEqual(d.stages, Settings.STAGES);
 });
 
+test('settingsData: the hub\u2019s numbers for settings left blank, following any override that is set', () => {
+  const env = setupEnv();
+  const t = env.signIn('admin@example.com');
+  const hub = plain(env.context.InvitesApi.studentGoals(env.context.Db.config().values, env.context.Db.readTable('Roster')));
+  const c = plain(env.context.settingsData(t)).calculated;
+  assert.deepEqual(c, { avg_slots_per_judge: hub.avgSlotsPerJudge, judges_per_student_override: hub.judgesPerStudent, asks_per_student_override: hub.asksPerStudent });
+  assert.ok(c.avg_slots_per_judge > 0 && c.judges_per_student_override > 0 && c.asks_per_student_override > 0);
+  // Asks per student follows a Judges per student override (ask_multiplier 1.25), and the reply to a save carries the new numbers.
+  const r = plain(env.context.settingsSave(t, { kind: 'setting', key: 'judges_per_student_override', value: '7' }));
+  assert.equal(r.calculated.judges_per_student_override, 7);
+  assert.equal(r.calculated.asks_per_student_override, 9);
+  // If the goal math can't run, the rest of Settings still loads and the screen just says "Calculated".
+  env.context.InvitesApi.studentGoals = () => { throw new RangeError('slotTarget must be positive'); };
+  const d = plain(env.context.settingsData(t));
+  assert.equal(d.ok, true);
+  assert.deepEqual(d.calculated, {});
+});
+
 test('settingsSave: a setting is saved, logged, and shows at once (caches cleared)', () => {
   const env = setupEnv();
   const t = env.signIn('admin@example.com');
