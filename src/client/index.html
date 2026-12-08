@@ -1667,6 +1667,11 @@
       if (met && tileEl) tileEl.classList.add('met');
     }
 
+    /** " by 12 judges" after a slots headline (every registered judge, 0-slot ones too); empty when the count is unknown. */
+    function byJudges(n) {
+      return typeof n === 'number' && isFinite(n) ? ' by ' + num(n) + (n === 1 ? ' judge' : ' judges') : '';
+    }
+
     /** "from 2 judges" under a slots count: the registered judges are shown, but slots are what count. */
     function judgesLine(n) {
       return typeof n === 'number' && isFinite(n) ? 'from ' + num(n) + (n === 1 ? ' judge' : ' judges') : '';
@@ -3718,7 +3723,7 @@
       if (!s) { $('big-slots').textContent = '–'; $('big-slots-of').textContent = 'Progress is unavailable right now.'; return; }
       var max = Math.max(s.target, s.need, s.slots);
       $('big-slots').textContent = num(s.slots);
-      $('big-slots-of').textContent = 'of ' + num(s.need) + ' slots · ' + Math.floor(100 * s.slots / s.need) + '%';
+      $('big-slots-of').textContent = 'of ' + num(s.need) + ' slots' + byJudges(s.judges) + '\u00a0·\u00a0' + Math.floor(100 * s.slots / s.need) + '%';
       $('big-meter-fill').style.width = (100 * s.slots / max) + '%';
       $('big-meter-need').style.left = 'calc(' + (100 * s.need / max) + '% - 1px)';
       var d = bigDays(s);
@@ -4294,7 +4299,7 @@
       $('board-progress').hidden = !s;
       if (!s) return;
       $('board-slots').textContent = num(s.slots);
-      $('board-slots-of').textContent = 'of ' + num(s.need) + ' judge slots filled \u00b7 ' + Math.floor(100 * s.slots / s.need) + '%';
+      $('board-slots-of').textContent = 'of ' + num(s.need) + ' judge slots filled' + byJudges(s.judges) + '\u00a0\u00b7\u00a0' + Math.floor(100 * s.slots / s.need) + '%';
     }
 
     function svg(name, attrs, parent) {
