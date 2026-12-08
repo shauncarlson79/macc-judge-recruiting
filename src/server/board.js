@@ -1,7 +1,7 @@
 /**
  * Club progress for signed-in members (src/shared/board.js): student and family standings by asks, by "said yes", and
  * by slots filled (from the NCFCA import's matches), the same by asks and "said yes" for the last 7 days, club asks
- * per week, and where invites stand. Counts and names only; never details of the people invited or signed up. The club-wide part is cached for 5 minutes; each viewer's own places
+ * per week and over time, the club ask goal, and (admins only) every person's asks and slots. Counts and names only; never details of the people invited or signed up. The club-wide part is cached for 5 minutes; each viewer's own places
  * are added per request. With { full: true }, an admin gets every student (the big screen's competition leaderboard).
  *
  * Browser-callable: clubBoard (pinned by test/schema.test.js).
@@ -21,7 +21,7 @@ var BoardApi = (function () {
       // issue 59), is rebuilt at once, so no screen sees the old shape.
       try {
         var saved = JSON.parse(hit), has = function (k) { return Object.prototype.hasOwnProperty.call(saved, k); };
-        if (saved && has('slots_ready') && has('recent') && !has('funnel')) return saved;
+        if (saved && has('slots_ready') && has('recent') && has('asks_days') && !has('funnel')) return saved;
       } catch (e) { /* rebuild below */ }
     }
     var cfg = Db.config().values;
@@ -43,7 +43,9 @@ var BoardApi = (function () {
     var admin = s.me.role === 'admin';
     var mine = admin ? [] : Access.actorsFor(s.me, s.roster).map(function (a) { return String(a.id || '').trim(); });
     var everyone = admin && Boolean(opts && opts.full === true); // only admins ever get the whole list
-    var out = Board.forViewer(built(s.roster), mine, admin ? '' : String(s.me.family_id || '').trim(), everyone);
+    var out = Board.forViewer(built(s.roster), mine, admin ? '' : String(s.me.family_id || '').trim(), everyone, admin);
+    // The club ask goal (as on the hub); the stretch goal is this plus the asks parents logged (Owner, Dec 7 2026).
+    try { out.ask_goal = InvitesApi.clubAskGoal(s.roster); } catch (e) { out.ask_goal = null; }
     out.ok = true;
     return out;
   }
