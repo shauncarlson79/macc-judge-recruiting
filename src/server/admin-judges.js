@@ -12,12 +12,22 @@
  * and its chart follow the list), writes an AuditLog row with no names, emails, or phones, and clears the cached
  * public numbers and club board.
  *
- * Browser-callable: judgesData, judgeSave, judgeRemove, judgesAssign (pinned by test/schema.test.js).
+ * - judgesRefresh: "Refresh now" on the list: runs the daily refresh (below) at once.
+ * - dailyRegisteredRefresh: run each morning by a time-driven trigger the Owner adds in the Apps Script editor. Links
+ *   registered judges to the asks students logged (Judges.refreshPlan): marks those asks Registered and credits an
+ *   unassigned judge whose matching asks all come from one family. It never changes a "Referred by" an admin set and
+ *   never un-marks an ask. Anyone's browser can call a top-level function, so it needs a trigger's event and runs at
+ *   most once every 20 hours; it returns no data either way.
+ *
+ * Browser-callable: judgesData, judgeSave, judgeRemove, judgesAssign, judgesRefresh, dailyRegisteredRefresh
+ * (pinned by test/schema.test.js).
  */
 var JudgesApi = (function () {
   'use strict';
 
   var CACHES = ['public-stats:v1', 'club-board:v1'];
+  var REFRESHED_KEY = 'REGISTERED_REFRESH_AT'; // Script Property: when the refresh last ran (ISO time)
+  var MIN_GAP_MS = 20 * 60 * 60 * 1000; // a trigger call runs at most once in 20 hours
 
   function refuse(message) { return { ok: false, message: message }; }
   function trimmed(v) { return String(v == null ? '' : v).trim(); }
@@ -42,6 +52,7 @@ var JudgesApi = (function () {
       judge_types: types,
       people: Judges.referrers(roster).map(function (p) { return { id: p.id, name: p.name, role: p.role }; }),
       totals: Judges.totals(rows),
+      refreshed_at: PropertiesService.getScriptProperties().getProperty(REFRESHED_KEY) || '',
       today: todayFor(Db.config().values) // the form's default date registered
     };
   }
@@ -53,13 +64,18 @@ var JudgesApi = (function () {
 
   function todayFor(cfg) { return Goals.todayIn(cfg.timezone || Goals.DEFAULT_TZ, new Date(authNow_())); }
 
+  /** The Registered status row (first active one by sort), or undefined. */
+  function registeredStatus() {
+    return Db.readTable('Statuses').filter(function (st) { return trimmed(st.stage).toLowerCase() === 'registered' && Access.isActive(st); })
+      .sort(function (a, b) { return (Number(a.sort) || 0) - (Number(b.sort) || 0); })[0];
+  }
+
   /** Sets who referred one judge: one manual Matches row, and the referrer's matching invite marked Registered. */
   function setReferrer(judgeId, judge, referrerId, me, now, roster) {
     var found = null;
     if (referrerId) {
       found = Judges.findInvite(judge, referrerId, Db.readTable('Invites'), roster);
-      var registered = Db.readTable('Statuses').filter(function (st) { return trimmed(st.stage) === 'registered' && Access.isActive(st); })
-        .sort(function (a, b) { return (Number(a.sort) || 0) - (Number(b.sort) || 0); })[0];
+      var registered = registeredStatus();
       if (found && registered && trimmed(found.status_id) !== trimmed(registered.id)) {
         Db.update('Invites', 'id', found.id, { status_id: registered.id, updated_at: now });
         Db.append('AuditLog', { at: now, actor_id: me, action: 'invite_registered', table: 'Invites', row_id: found.id, summary: 'Marked Registered from a registered judge' });
@@ -70,6 +86,79 @@ var JudgesApi = (function () {
       row.registered_judge_id = judgeId;
       Db.append('Matches', row);
     }
+  }
+
+  /**
+   * Links judges to asks (Judges.refreshPlan) and writes the result. Call under the lock. only: optional
+   * { judgeId: true }. actorId: the admin, or '' for the trigger and a member's new ask. Returns the counts and the
+   * invite ids marked. One AuditLog row with counts only (no names).
+   */
+  function applyRefresh(only, actorId, now) {
+    var roster = Db.readTable('Roster');
+    var invites = Db.readTable('Invites');
+    var plan = Judges.refreshPlan(Db.readTable('RegisteredJudges'), Db.readTable('Matches'), invites, roster, only);
+    var registered = registeredStatus();
+    var marked = [];
+    if (registered) {
+      var byId = Object.create(null);
+      invites.forEach(function (r) { var k = trimmed(r.id); if (k && !byId[k]) byId[k] = r; });
+      plan.marks.forEach(function (iid) {
+        var row = byId[iid];
+        if (!row || trimmed(row.status_id) === trimmed(registered.id)) return;
+        if (Db.update('Invites', 'id', iid, { status_id: registered.id, updated_at: now })) marked.push(iid);
+      });
+    }
+    var names = Object.create(null);
+    Judges.referrers(roster).forEach(function (p) { names[p.id] = p.name; });
+    var credited = 0;
+    plan.links.forEach(function (l) {
+      if (!l.auto) { Db.update('Matches', 'registered_judge_id', l.judge_id, { invite_id: l.invite_id }, { all: true }); return; }
+      var row = { invite_id: l.invite_id, credited_to_id: l.credited_to_id, method: 'auto', decided_by_id: actorId || '', decided_at: now };
+      if (!Db.update('Matches', 'registered_judge_id', l.judge_id, row, { all: true })) {
+        row.registered_judge_id = l.judge_id;
+        Db.append('Matches', row);
+      }
+      Db.update('RegisteredJudges', 'id', l.judge_id, { referred_by_text: names[l.credited_to_id] || '', updated_at: now });
+      credited++;
+    });
+    var linked = plan.links.length;
+    if (marked.length || linked) {
+      Db.append('AuditLog', {
+        at: now, actor_id: actorId || 'refresh', action: 'judges_refresh', table: 'Matches', row_id: '',
+        summary: 'Registered refresh: ' + marked.length + ' asks marked Registered, ' + linked + ' judges linked, ' + credited + ' credited automatically'
+      });
+    }
+    return { marked: marked, linked: linked, credited: credited, changed: marked.length + linked > 0 };
+  }
+
+  /** The whole-list refresh, under the lock, and when it ran. */
+  function refreshAll(actorId) {
+    var now = new Date(authNow_()).toISOString();
+    var r = Db.withLock(function () { return applyRefresh(null, actorId, now); });
+    PropertiesService.getScriptProperties().setProperty(REFRESHED_KEY, now);
+    if (r.changed) CACHES.forEach(function (k) { CacheService.getScriptCache().remove(k); });
+    return r;
+  }
+
+  /** "Refresh now" (admins). */
+  function judgesRefresh(token) {
+    var g = gate(token);
+    if (g.error) return g.error;
+    var no = stillAdmin(trimmed(g.s.me.id));
+    if (no) return no;
+    var r = refreshAll(trimmed(g.s.me.id));
+    var out = data();
+    out.refresh = { marked: r.marked.length, linked: r.linked, credited: r.credited };
+    return out;
+  }
+
+  /** The time-driven trigger. Needs a trigger's event object; skips if it ran in the last 20 hours. Returns no data. */
+  function scheduled(e) {
+    if (!e || typeof e !== 'object' || typeof e.triggerUid !== 'string' || !e.triggerUid) return { ok: false };
+    var last = Date.parse(PropertiesService.getScriptProperties().getProperty(REFRESHED_KEY) || '');
+    if (!isNaN(last) && authNow_() - last < MIN_GAP_MS) return { ok: true, skipped: true };
+    refreshAll('');
+    return { ok: true };
   }
 
   /** Today's Snapshots row from the list, so the public page and its chart show the list's totals. */
@@ -128,6 +217,8 @@ var JudgesApi = (function () {
       var who = roster.filter(function (p) { return trimmed(p.id) === checked.referred_by_id; })[0]; // may be inactive (kept on an edit)
       Db.update('RegisteredJudges', 'id', id, { referred_by_text: who ? Judges.fullName(who) : '' });
       setReferrer(id, v, checked.referred_by_id, meId, now, roster);
+      // A new judge left unassigned is matched to the asks at once, as the daily refresh would.
+      if (!(judge && judge.id) && !checked.referred_by_id) { var only = {}; only[id] = true; applyRefresh(only, meId, now); }
       recordTotals();
       Db.append('AuditLog', {
         at: now, actor_id: meId, action: 'judge_save', table: 'RegisteredJudges', row_id: id,
@@ -199,7 +290,10 @@ var JudgesApi = (function () {
     return done.ok ? finish() : done;
   }
 
-  return { judgesData: judgesData, judgeSave: judgeSave, judgeRemove: judgeRemove, judgesAssign: judgesAssign };
+  return {
+    judgesData: judgesData, judgeSave: judgeSave, judgeRemove: judgeRemove, judgesAssign: judgesAssign,
+    judgesRefresh: judgesRefresh, scheduled: scheduled, applyRefresh: applyRefresh
+  };
 })();
 
 // Browser-callable entry points (google.script.run). Keep this list in sync with test/schema.test.js.
@@ -207,3 +301,6 @@ function judgesData(token) { return publicCall_(function () { return JudgesApi.j
 function judgeSave(token, judge) { return publicCall_(function () { return JudgesApi.judgeSave(token, judge); }); }
 function judgeRemove(token, id) { return publicCall_(function () { return JudgesApi.judgeRemove(token, id); }); }
 function judgesAssign(token, changes) { return publicCall_(function () { return JudgesApi.judgesAssign(token, changes); }); }
+function judgesRefresh(token) { return publicCall_(function () { return JudgesApi.judgesRefresh(token); }); }
+// Run by the daily time-driven trigger (Apps Script editor > Triggers). Not for browsers: see JudgesApi.scheduled.
+function dailyRegisteredRefresh(e) { return publicCall_(function () { return JudgesApi.scheduled(e); }); }

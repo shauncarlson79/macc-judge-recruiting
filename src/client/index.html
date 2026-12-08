@@ -514,6 +514,7 @@
             <div class="tile"><b id="h-casks">0</b><span id="h-casks-l">club asks</span><small class="pct" id="h-casks-p"></small></div>
             <div class="tile"><b id="h-cslots">0</b><span id="h-cslots-l">slots filled</span><small class="pct" id="h-cslots-p"></small></div>
           </div>
+          <section class="stack" aria-labelledby="h-list-reg"><h3 id="h-list-reg">Registered</h3><ul class="plist" id="list-reg"></ul></section>
           <section class="stack" aria-labelledby="h-list-yes"><h3 id="h-list-yes">Said yes</h3><ul class="plist" id="list-yes"></ul></section>
           <section class="stack" aria-labelledby="h-list-wait"><h3 id="h-list-wait" tabindex="-1">Asked, not signed up yet</h3><ul class="plist" id="list-wait"></ul></section>
           <details id="declined-wrap" hidden><summary>Declined (<span id="declined-n">0</span>)</summary><ul class="plist" id="list-declined"></ul></details>
@@ -763,7 +764,10 @@
         <p class="note" id="judges-total"></p>
         <p class="msg" id="msg-judges" role="status" aria-live="polite"></p>
         <button type="button" class="btn btn-primary" id="judges-add2">Add a registered judge</button>
+        <p class="note" id="judges-refreshed"></p>
+        <button type="button" class="btn btn-secondary" id="judges-refresh">Refresh now</button>
         <label class="check-row"><input type="checkbox" id="judges-unassigned"><span class="box" aria-hidden="true"></span><span>Only unassigned</span></label>
+        <label class="check-row"><input type="checkbox" id="judges-unlinked"><span class="box" aria-hidden="true"></span><span>Only not linked to an ask</span></label>
         <div class="field"><label for="judges-filter">Filter</label><input id="judges-filter" type="search" autocomplete="off" placeholder="Name, type, email, phone, or referred by"></div>
         <fieldset class="chips" id="judges-sort"><legend>Sort by</legend></fieldset>
         <fieldset class="chips" id="judges-group"><legend>Group by</legend></fieldset>
@@ -1746,7 +1750,9 @@
       ns.hidden = !ns.firstChild;
       renderFamily(r);
       var by = function (stages) { return h.people.filter(function (p) { return stages.indexOf(p.stage) >= 0; }); };
-      fillList('list-yes', by(['said_yes', 'registered']), 'No one yet. You’ve got this!');
+      // Registered (confirmed by the club from the NCFCA sign-ups) gets its own list at the top, apart from Said yes.
+      fillList('list-reg', by(['registered']), 'No one yet. When someone you asked signs up on NCFCA, they show up here.');
+      fillList('list-yes', by(['said_yes']), h.people.length ? 'No one waiting to sign up.' : 'No one yet. You’ve got this!');
       fillList('list-wait', by(['asked', 'interested']), h.people.length ? 'Everyone you asked has answered.' : 'No one waiting yet.');
       var declined = by(['declined']);
       fillList('list-declined', declined, '');
@@ -2357,10 +2363,15 @@
       var line = num(t.judges) + (t.judges === 1 ? ' judge, ' : ' judges, ') + num(t.slots) + (t.slots === 1 ? ' slot' : ' slots') + (un ? ' · ' + num(un) + ' unassigned' : '');
       $('judges-summary').textContent = line + '. The public slot count is the total of this list.';
       $('judges-total').textContent = line + '.';
+      // The daily refresh's last run, so a stopped trigger is easy to spot.
+      var at = Date.parse(d.refreshed_at || '');
+      $('judges-refreshed').textContent = isNaN(at) ? 'Matching to asks hasn\u2019t run yet. It runs each morning, or tap Refresh now.' :
+        'Last matched to asks: ' + new Date(at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/Chicago' }) + '.';
     }
 
     function judgeLine(j) {
       return j.judge_type + ' · ' + (j.slots ? num(j.slots) + (j.slots === 1 ? ' slot' : ' slots') : 'No slots yet') + ' · ' + (j.referred_by || 'Unassigned') +
+        (j.auto ? ' (matched to their ask)' : '') + (j.linked ? '' : ' · not linked to an ask') +
         (j.date_registered ? ' · registered ' + fmtDate(j.date_registered) : '');
     }
 
@@ -2369,10 +2380,12 @@
       judgesSummary(d);
       var q = $('judges-filter').value.trim().toLowerCase();
       var only = $('judges-unassigned').checked;
+      var unlinked = $('judges-unlinked').checked;
       var byFirst = chipValue('jsort') === 'first';
       var group = chipValue('jgroup');
       var shown = d.judges.filter(function (j) {
         if (only && j.referred_by_id) return false;
+        if (unlinked && j.linked) return false; // registered, but no one in the club logged them as an ask
         if (!q) return true;
         // Every field but slots; "unassigned" finds the judges no one is credited with yet.
         // Full names match as shown on the list ("Ada Lovelace" or "Lovelace, Ada").
@@ -2504,7 +2517,19 @@
     fillChips('judges-group', [{ id: '', label: 'None' }, { id: 'type', label: 'Judge type' }, { id: 'ref', label: 'Referred by' }], 'jgroup');
     setChip('jsort', 'last');
     setChip('jgroup', '');
-    ['judges-sort', 'judges-group', 'judges-unassigned'].forEach(function (id) { $(id).addEventListener('change', function () { if (state.judges) renderJudges(); }); });
+    $('judges-refresh').addEventListener('click', function () {
+      say('msg-judges', 'Matching registered judges to asks…');
+      call('judges', 'judgesRefresh', [store.get(TOKEN_KEY)], function (r) {
+        if (authFailed(r)) return;
+        if (!r.ok) { say('msg-judges', r.message || 'That didn’t refresh. Please try again.', 'error'); return; }
+        state.judges = r;
+        renderJudges();
+        var f = r.refresh || {};
+        say('msg-judges', f.marked || f.linked ? 'Refreshed. ' + num(f.marked || 0) + (f.marked === 1 ? ' ask' : ' asks') + ' marked Registered, ' +
+          num(f.linked || 0) + (f.linked === 1 ? ' judge' : ' judges') + ' linked to an ask.' : 'Refreshed. Nothing new to match.');
+      });
+    });
+    ['judges-sort', 'judges-group', 'judges-unassigned', 'judges-unlinked'].forEach(function (id) { $(id).addEventListener('change', function () { if (state.judges) renderJudges(); }); });
     $('judges-filter').addEventListener('input', function () { if (state.judges) renderJudges(); });
     $('go-judges').addEventListener('click', function () { showJudges(true); });
     $('judges-add').addEventListener('click', function () { loadJudges('admin', function () { showJudgeEdit('', true); }); });
@@ -4059,7 +4084,8 @@
         lastLog = { method_id: draft.method_id, contact_date: draft.contact_date, credit: draft.credit };
         draft = null; // saved: Back can't reopen this invite to save it again
         var credited = fullName(r.actor);
-        $('done-text').textContent = name + ' is logged for ' + credited + (/\.$/.test(credited) ? '' : '.');
+        $('done-text').textContent = name + ' is logged for ' + credited + (/\.$/.test(credited) ? '' : '.') +
+          (r.already_registered ? ' Good news: they\u2019re already registered on NCFCA, so they\u2019re in your Registered list.' : '');
         var g = r.hub.goals || {};
         $('done-goal').textContent = fullName(r.actor) + ' has ' + num(r.hub.counts.asks) + (r.hub.counts.asks === 1 ? ' ask' : ' asks') +
           (g.asksPerStudent ? ' so far. The goal is ' + num(g.asksPerStudent) + '.' : ' so far.');
