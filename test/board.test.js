@@ -397,3 +397,18 @@ test('clubBoard: the club ask goal for everyone, every person\'s numbers for adm
   assert.deepEqual(admin.people.map((p) => p.name).sort(), ['Pat E.', 'Robin S.', 'Sam E.', 'Sky E.']);
   assert.equal(admin.ask_goal, pat.ask_goal);
 });
+
+test('Board.build: a parent with no family still gets their judges\' slots on their own row; blank ids never match (Gemini review on #71)', () => {
+  const roster = ROSTER.concat([
+    { id: 'r-pb', first_name: 'Lee', last_initial: 'N', role: 'parent', family_id: '', is_student: 'FALSE', active: 'TRUE' },
+    { id: ' ', first_name: 'Stray', last_initial: 'S', role: 'parent', family_id: 'fam-a', is_student: 'FALSE', active: 'TRUE' },
+  ]);
+  const b = plain(Board.build({ invites: INVITES, judgeTypes: TYPES, roster, families: FAMS,
+    registered: [{ id: 'rj1', slots: '3', active: 'TRUE' }, { id: 'rj2', slots: '2', active: 'TRUE' }],
+    matches: [{ registered_judge_id: 'rj1', credited_to_id: 'r-pb' }, { registered_judge_id: 'rj2', credited_to_id: '' }],
+    recruitingStart: '2026-11-01', today: '2026-11-30' }));
+  assert.equal(b.people.find((p) => p.id === 'r-pb').slots, 3);
+  assert.equal(b.total_slots, 3);
+  assert.equal(b.people.reduce((n, p) => n + p.slots, 0), b.total_slots);
+  assert.deepEqual(b.families.by_slots.map((r) => r.value), [0, 0]); // no family to credit
+});

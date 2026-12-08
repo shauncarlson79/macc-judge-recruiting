@@ -3736,7 +3736,10 @@
         ap = [{ date: c.start, asks: 0 }];
         (Array.isArray(bb.asks_days) ? bb.asks_days : []).forEach(function (p) {
           if (!p || typeof p.date !== 'string' || p.date > c.end || typeof p.asks !== 'number') return;
-          ap.push({ date: p.date < c.start ? c.start : p.date, asks: p.asks });
+          // Asks from before the start begin the line at that count, not with a jump up from 0 (review on #71).
+          var d = p.date < c.start ? c.start : p.date;
+          if (ap[ap.length - 1].date === d) ap[ap.length - 1] = { date: d, asks: p.asks };
+          else ap.push({ date: d, asks: p.asks });
         });
         if (ap[ap.length - 1].date < lastDay) ap.push({ date: lastDay, asks: ap[ap.length - 1].asks });
       }
@@ -3768,7 +3771,9 @@
           svg('polyline', { points: ap.map(function (p) { return x(p.date) + ',' + ya(p.asks); }).join(' '), 'class': 'c-asks' }, root);
           var aEnd = ap[ap.length - 1];
           svg('circle', { cx: x(aEnd.date), cy: ya(aEnd.asks), r: 6, 'class': 'c-adot' }, root);
-          svgText(root, x(aEnd.date) + 10, ya(aEnd.asks) - 8, num(aEnd.asks) + ' asks', 'start', 'c-asks-t');
+          // Near the right edge the label sits left of the dot, and it never runs above the top (review on #71).
+          var aFlip = x(aEnd.date) > W - R - 90, aY = ya(aEnd.asks) < 24 ? ya(aEnd.asks) + 22 : ya(aEnd.asks) - 8;
+          svgText(root, x(aEnd.date) + (aFlip ? -10 : 10), aY, num(aEnd.asks) + ' asks', aFlip ? 'end' : 'start', 'c-asks-t');
         }
       }
       s.milestones.forEach(function (m) {

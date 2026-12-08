@@ -139,16 +139,17 @@ var Board = (function () {
     });
     var parentFam = Object.create(null), famExtra = Object.create(null);
     (opts.roster || []).forEach(function (r) {
-      if (r && r.role === 'parent' && acc().isValidMember(r) && trimmed(r.family_id)) parentFam[trimmed(r.id)] = trimmed(r.family_id);
+      if (r && r.role === 'parent' && acc().isValidMember(r) && trimmed(r.id) && trimmed(r.family_id)) parentFam[trimmed(r.id)] = trimmed(r.family_id);
     });
     (opts.matches || []).forEach(function (m) {
       var rid = trimmed(m && m.registered_judge_id), cid = trimmed(m && m.credited_to_id);
-      if (!rid || done[rid] || !slotsOf[rid] || !(byId[cid] || parentFam[cid])) return;
+      if (!rid || !cid || done[rid] || !slotsOf[rid] || !(byId[cid] || parents[cid] || parentFam[cid])) return;
       done[rid] = true;
       if (byId[cid]) byId[cid].slots += slotsOf[rid];
       else {
-        famExtra[parentFam[cid]] = (famExtra[parentFam[cid]] || 0) + slotsOf[rid];
+        // A parent's own row always gets the slots (review on #71); their family only when one is set.
         if (parents[cid]) parents[cid].slots += slotsOf[rid];
+        if (parentFam[cid]) famExtra[parentFam[cid]] = (famExtra[parentFam[cid]] || 0) + slotsOf[rid];
       }
       totalSlots += slotsOf[rid];
     });
