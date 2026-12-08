@@ -249,10 +249,11 @@ var Judges = (function () {
    * only: optional { judgeId: true } to look at some judges only.
    * - A judge with a "Referred by": that person's (or, for a parent, their family's) matching invite (findInvite) is
    *   marked Registered, and linked to the judge if no invite is linked yet. Who is credited never changes.
-   * - An unassigned judge: if every matching invite belongs to one family (or one person with no family), all of them
-   *   are marked Registered and the judge is credited to whoever logged the earliest one (method "auto"). Invites from
-   *   two or more families, or only from people who can't be credited, leave the judge unassigned for an admin.
-   * Never un-marks an invite. Returns { marks: [inviteId], links: [{ judge_id, invite_id, credited_to_id, auto }] }.
+   * - An unassigned judge: if every matching invite belongs to one family (or one person with no family), the judge is
+   *   credited to whoever logged the earliest one (method "auto"). Invites from two or more families, or only from
+   *   people who can't be credited, leave the judge unassigned for an admin.
+   * Every invite that is the same person as an active judge is marked Registered, whoever the judge is credited to
+   * (Owner, Dec 8): the person did register; the credit is a separate question. Never un-marks an invite. Returns { marks: [inviteId], links: [{ judge_id, invite_id, credited_to_id, auto }] }.
    */
   function refreshPlan(rows, matches, invites, roster, only) {
     var first = matchOf(matches);
@@ -269,11 +270,10 @@ var Judges = (function () {
       if (only && !only[id]) return;
       var m = first[id];
       var ref = m ? trimmed(m.credited_to_id) : '';
+      (invites || []).forEach(function (x) { if (x && trimmed(x.id) && samePerson(r, x)) mark(x); });
       if (ref) {
         var inv = findInvite(r, ref, invites, roster);
-        if (!inv || !trimmed(inv.id)) return;
-        mark(inv);
-        if (!trimmed(m.invite_id)) links.push({ judge_id: id, invite_id: trimmed(inv.id), credited_to_id: ref, auto: false });
+        if (inv && trimmed(inv.id) && !trimmed(m.invite_id)) links.push({ judge_id: id, invite_id: trimmed(inv.id), credited_to_id: ref, auto: false });
         return;
       }
       var found = (invites || []).filter(function (x) { return x && trimmed(x.id) && who[trimmed(x.credited_to_id)] && samePerson(r, x); });
@@ -282,16 +282,40 @@ var Judges = (function () {
       found.forEach(function (x) { var g = groupOf(trimmed(x.credited_to_id)); if (!groups[g]) { groups[g] = true; n++; } });
       if (n !== 1) return; // more than one family: an admin picks
       found.sort(function (a, b) { var x = String(a.created_at || ''), y = String(b.created_at || ''); return x < y ? -1 : x > y ? 1 : 0; });
-      found.forEach(mark);
       links.push({ judge_id: id, invite_id: trimmed(found[0].id), credited_to_id: trimmed(found[0].credited_to_id), auto: true });
     });
     return { marks: marks, links: links };
   }
 
+  /**
+   * For a recruiter's hub: invites that match an active judge credited to someone outside their family, or to no one
+   * yet. { inviteId: 'other' | 'undecided' }. Says only "another family", never who (Owner, Dec 8).
+   * actorId: the person being recruited as; their family (if any) counts as theirs.
+   */
+  function creditNotes(myInvites, rows, matches, roster, actorId) {
+    var ref = referrerOf(matches), fam = Object.create(null), me = trimmed(actorId);
+    var meRow = (roster || []).filter(function (r) { return trimmed(r.id) === me; })[0];
+    var famId = meRow ? trimmed(meRow.family_id) : '';
+    fam[me] = true;
+    if (famId) (roster || []).forEach(function (r) { if (trimmed(r.family_id) === famId) fam[trimmed(r.id)] = true; });
+    var judges = activeRows(rows), out = Object.create(null);
+    (myInvites || []).forEach(function (inv) {
+      var iid = trimmed(inv && inv.id);
+      if (!iid) return;
+      var notes = judges.filter(function (r) { return samePerson(r, inv); }).map(function (r) {
+        var by = ref[trimmed(r.id)] || '';
+        return !by ? 'undecided' : fam[by] ? '' : 'other';
+      });
+      if (!notes.length || notes.indexOf('') >= 0) return; // a judge credited to this family: nothing to say
+      out[iid] = notes.indexOf('undecided') >= 0 ? 'undecided' : 'other';
+    });
+    return out;
+  }
+
   return {
     validate: validate, checkReferrer: checkReferrer, referrers: referrers, list: list, totals: totals,
     creditFor: creditFor, findInvite: findInvite, activeRows: activeRows, fullName: fullName, typeIdFor: typeIdFor,
-    samePerson: samePerson, judgesFor: judgesFor, refreshPlan: refreshPlan
+    samePerson: samePerson, judgesFor: judgesFor, refreshPlan: refreshPlan, creditNotes: creditNotes
   };
 })();
 

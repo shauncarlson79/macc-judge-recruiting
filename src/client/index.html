@@ -1618,6 +1618,13 @@
     // A retired status isn't in the active list, so fall back to its stage's plain name.
     function stageLabel(p) { return labelFor(state.hub.lookups.statuses, p.status_id) || STAGE_LABEL[p.stage] || 'Asked'; }
 
+    /** An ask that matches a registered judge credited elsewhere: " · credited to another family" (never who). */
+    var CREDIT_NOTE = { other: 'credited to another family', undecided: 'credit not decided yet' };
+    function creditNote(inviteId) {
+      var n = state.hub && state.hub.credit_notes ? state.hub.credit_notes[inviteId] : '';
+      return CREDIT_NOTE[n] ? ' · ' + CREDIT_NOTE[n] : '';
+    }
+
     function fillList(id, people, emptyText) {
       var list = $(id);
       while (list.firstChild) list.removeChild(list.firstChild);
@@ -1629,7 +1636,7 @@
         b.className = 'prow';
         b.appendChild(text('span', p.first_name + ' ' + p.last_name));
         b.appendChild(text('small', stageLabel(p) + (p.last_contact ? ' · ' + fmtDate(p.last_contact) : '') +
-          (p.counts_toward_goal === false ? ' · doesn\u2019t count toward your goal' : '')));
+          (p.counts_toward_goal === false ? ' · doesn\u2019t count toward your goal' : '') + creditNote(p.id)));
         b.addEventListener('click', function () { cancelCalls(); showPerson(p.id, true); }); // drop a pending "Log an invite" load
         li.appendChild(b);
         list.appendChild(li);
@@ -1814,6 +1821,8 @@
       fillChips('person-status', confirmer ? lk.statuses : lk.statuses.filter(function (st) { return st.stage !== 'registered'; }), 'pstatus');
       $('person-status').hidden = locked;
       $('person-registered').hidden = !locked;
+      var note = state.hub && state.hub.credit_notes ? CREDIT_NOTE[state.hub.credit_notes[p.id]] : '';
+      $('person-registered').textContent = 'Registered (confirmed by the club).' + (note ? ' Their sign-up is ' + note + '.' : '') + ' You can still log a follow-up.';
       // "No follow-up" first, so a chip tapped by mistake can be undone.
       fillChips('person-method', [{ id: '', label: 'No follow-up' }].concat(lk.methods), 'pmethod');
       setChip('pmethod', '');
@@ -4085,7 +4094,8 @@
         draft = null; // saved: Back can't reopen this invite to save it again
         var credited = fullName(r.actor);
         $('done-text').textContent = name + ' is logged for ' + credited + (/\.$/.test(credited) ? '' : '.') +
-          (r.already_registered ? ' Good news: they\u2019re already registered on NCFCA, so they\u2019re in your Registered list.' : '');
+          (r.already_registered ? ' Good news: they\u2019re already registered on NCFCA, so they\u2019re in your Registered list.' +
+            ({ other: ' Their sign-up is credited to another family.', undecided: ' Who gets credit isn\u2019t decided yet.' }[(r.credit_notes || {})[r.saved]] || '') : '');
         var g = r.hub.goals || {};
         $('done-goal').textContent = fullName(r.actor) + ' has ' + num(r.hub.counts.asks) + (r.hub.counts.asks === 1 ? ' ask' : ' asks') +
           (g.asksPerStudent ? ' so far. The goal is ' + num(g.asksPerStudent) + '.' : ' so far.');

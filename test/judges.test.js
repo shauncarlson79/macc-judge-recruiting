@@ -315,15 +315,15 @@ test('judgesAssign: sets several at once, and writes nothing if any is refused',
 // ---- Registered asks: the daily refresh, Refresh now, and the check when an ask is logged ----
 const inv = (id, credited, patch) => ({ id, first_name: 'Maria', last_name: 'Lopez', email: '', phone: '', status_id: 'st-asked', credited_to_id: credited, judge_type_id: 'jt-community', created_at: '2026-11-20T00:00:00Z', ...patch });
 
-test('Judges.refreshPlan: a referred judge marks and links that referrer’s ask; who is credited never changes', () => {
+test('Judges.refreshPlan: a referred judge links that referrer’s ask; every matching ask is marked; who is credited never changes', () => {
   const rows = [{ id: 'rj-1', first_name: 'Maria', last_name: 'Lopez', email: 'maria@example.com', slots: '2', active: 'TRUE' }];
   const invites = [inv('i-other', 'r-s3'), inv('i-sam', 'r-s1', { first_name: 'M', email: 'MARIA@example.com' })];
   const p = Judges.refreshPlan(rows, [{ registered_judge_id: 'rj-1', invite_id: '', credited_to_id: 'r-s1', method: 'manual' }], invites, ROSTER);
-  assert.deepEqual(p.marks, ['i-sam']); // Robin's ask with the same name is left alone
+  assert.deepEqual(p.marks, ['i-other', 'i-sam']); // Robin's ask (same name) is marked too, but not linked or credited
   assert.deepEqual(p.links, [{ judge_id: 'rj-1', invite_id: 'i-sam', credited_to_id: 'r-s1', auto: false }]);
   // Already linked: still marked (in case someone changed it), not linked again.
   const q = Judges.refreshPlan(rows, [{ registered_judge_id: 'rj-1', invite_id: 'i-sam', credited_to_id: 'r-s1', method: 'manual' }], invites, ROSTER);
-  assert.deepEqual([q.marks, q.links], [['i-sam'], []]);
+  assert.deepEqual([q.marks, q.links], [['i-other', 'i-sam'], []]);
 });
 
 test('Judges.refreshPlan: an unassigned judge is credited only when every matching ask is from one family', () => {
@@ -334,14 +334,14 @@ test('Judges.refreshPlan: an unassigned judge is credited only when every matchi
   // A student and their parent both logged her: one family, credited to the earliest ask.
   const fam = [inv('i-late', 'r-s1', { created_at: '2026-11-25T00:00:00Z' }), inv('i-early', 'r-pa', { created_at: '2026-11-21T00:00:00Z' }), inv('i-gone', 'r-s1', { first_name: 'Gone', last_name: 'Judge' })];
   const p = Judges.refreshPlan(rows, unassigned, fam, ROSTER);
-  assert.deepEqual(p.marks.sort(), ['i-early', 'i-late']);
+  assert.deepEqual(p.marks.sort(), ['i-early', 'i-late']); // i-gone matches only a removed judge
   assert.deepEqual(p.links, [{ judge_id: 'rj-1', invite_id: 'i-early', credited_to_id: 'r-pa', auto: true }]);
   // No Matches row at all counts as unassigned too.
   assert.equal(Judges.refreshPlan(rows, [], fam, ROSTER).links.length, 1);
-  // Two families: left for an admin.
-  assert.deepEqual(Judges.refreshPlan(rows, unassigned, [inv('a', 'r-s1'), inv('b', 'r-s3')], ROSTER), { marks: [], links: [] });
-  // Asks from someone who can't be credited (inactive) are ignored.
-  assert.deepEqual(Judges.refreshPlan(rows, unassigned, [inv('a', 'r-old')], ROSTER), { marks: [], links: [] });
+  // Two families: both marked, credit left for an admin.
+  assert.deepEqual(Judges.refreshPlan(rows, unassigned, [inv('a', 'r-s1'), inv('b', 'r-s3')], ROSTER), { marks: ['a', 'b'], links: [] });
+  // An ask from someone who can't be credited (inactive) is marked but never credited.
+  assert.deepEqual(Judges.refreshPlan(rows, unassigned, [inv('a', 'r-old')], ROSTER), { marks: ['a'], links: [] });
   // only: limits the judges looked at.
   assert.deepEqual(Judges.refreshPlan(rows, unassigned, fam, ROSTER, { 'rj-2': true }), { marks: [], links: [] });
 });
@@ -366,10 +366,10 @@ test('judgesRefresh: admins only; marks asks Registered, credits an unassigned j
   Db.append('Invites', inv('i-ben', 'r-s1', { first_name: 'Ben', last_name: 'Ng', email: 'ben@example.com' })); // Ben is Robin's by hand: untouched
   const r = plain(env.context.judgesRefresh(admin));
   assert.equal(r.ok, true, r.message);
-  assert.deepEqual(r.refresh, { marked: 1, linked: 1, credited: 1 });
+  assert.deepEqual(r.refresh, { marked: 2, linked: 1, credited: 1 });
   assert.equal(r.refreshed_at, '2026-11-30T18:00:00.000Z');
   const status = Object.fromEntries(Db.readTable('Invites').map((x) => [x.id, x.status_id]));
-  assert.deepEqual(status, { 'i-sam': 'st-registered', 'i-ben': 'st-asked' });
+  assert.deepEqual(status, { 'i-sam': 'st-registered', 'i-ben': 'st-registered' }); // Ben registered; his credit stays Robin's
   const m = plain(Db.readTable('Matches')).map((x) => [x.registered_judge_id, x.invite_id, x.credited_to_id, x.method]);
   assert.deepEqual(m.sort(), [['rj-a', 'i-sam', 'r-s1', 'auto'], ['rj-b', '', 'r-s3', 'manual']]);
   assert.equal(r.judges.filter((j) => j.id === 'rj-a')[0].referred_by, 'Sam Evans');
@@ -377,8 +377,9 @@ test('judgesRefresh: admins only; marks asks Registered, credits an unassigned j
   assert.doesNotMatch(JSON.stringify(Db.readTable('AuditLog')), /Maria|Lopez|ben@/);
   // Sam's hub: Maria is in Registered and her slots count.
   const hub = plain(env.context.hubData(admin, 'r-s1'));
-  assert.deepEqual(hub.hub.people.filter((p) => p.stage === 'registered').map((p) => p.id), ['i-sam']);
+  assert.deepEqual(hub.hub.people.filter((p) => p.stage === 'registered').map((p) => p.id), ['i-sam', 'i-ben']);
   assert.equal(hub.credit.slots, 2);
+  assert.deepEqual(hub.credit_notes, { 'i-ben': 'other' }); // Ben: “credited to another family”, never who
   // Running again changes nothing and never un-marks.
   assert.deepEqual(plain(env.context.judgesRefresh(admin)).refresh, { marked: 0, linked: 0, credited: 0 });
   assert.equal(env.lock.held, false);
@@ -441,15 +442,25 @@ test('logInvite: someone already registered (unassigned, or credited to this rec
   assert.equal(n.already_registered, false);
 });
 
-test('logInvite: a judge credited to someone else is left alone and the recruiter hears nothing about it', () => {
+test('logInvite: a judge credited to another family: the ask shows Registered, the credit stays, and the recruiter never hears who', () => {
   const env = setupEnv();
   const Db = env.context.Db;
   const admin = env.signIn('admin@example.com');
   env.context.judgeSave(admin, { ...ENTRY, referred_by_id: 'r-s3' });
   const r = plain(env.context.logInvite(env.signIn('parent@example.com'), 'r-s1', askLookups(env), true));
   assert.equal(r.ok, true, r.message);
-  assert.equal(r.already_registered, false);
-  assert.equal(r.hub.people[0].stage, 'asked');
+  assert.equal(r.already_registered, true);
+  assert.equal(r.hub.people[0].stage, 'registered');
+  assert.deepEqual(r.credit_notes, { [r.saved]: 'other' });
+  assert.deepEqual(r.credit, { judges: 0, slots: 0, no_slots: [] });
   assert.deepEqual(plain(Db.readTable('Matches')).map((x) => x.credited_to_id), ['r-s3']);
   assert.doesNotMatch(JSON.stringify(r), /Robin/);
+});
+
+test('Judges.creditNotes: “other” for another family, “undecided” for no one yet, nothing for this family', () => {
+  const rows = [{ id: 'rj-1', first_name: 'Maria', last_name: 'Lopez', slots: '1', active: 'TRUE' }, { id: 'rj-2', first_name: 'Ben', last_name: 'Ng', slots: '1', active: 'TRUE' },
+    { id: 'rj-3', first_name: 'Cy', last_name: 'Fam', slots: '1', active: 'TRUE' }];
+  const m = [{ registered_judge_id: 'rj-1', credited_to_id: 'r-s3' }, { registered_judge_id: 'rj-3', credited_to_id: 'r-pa' }];
+  const mine = [inv('i-1', 'r-s1'), inv('i-2', 'r-s1', { first_name: 'Ben', last_name: 'Ng' }), inv('i-3', 'r-s1', { first_name: 'Cy', last_name: 'Fam' }), inv('i-4', 'r-s1', { first_name: 'No', last_name: 'Judge' })];
+  assert.deepEqual(plain(Judges.creditNotes(mine, rows, m, ROSTER, 'r-s1')), { 'i-1': 'other', 'i-2': 'undecided' }); // Cy: credited to Sam's parent
 });
