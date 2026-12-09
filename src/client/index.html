@@ -170,6 +170,7 @@
     .help-shot[hidden], .help-part[hidden] { display: none; }
     .help-quick { border-top: 1px solid var(--line); padding-top: 12px; }
     details summary { cursor: pointer; min-height: 44px; padding: 10px 0; font-weight: 600; color: var(--blue); } /* keeps the ▸ marker */
+    #board-people-more > summary h3 { display: inline; color: var(--fg); } /* a section heading that opens the table */
     table { width: 100%; border-collapse: collapse; font-size: 15px; font-variant-numeric: tabular-nums; }
     th, td { text-align: left; padding: 6px 4px; border-bottom: 1px solid var(--line); }
     .milestones { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
@@ -219,7 +220,6 @@
     .slot-alert { margin: 0; padding: 10px 12px; border-radius: 10px; border-left: 4px solid var(--gold); background: var(--soft); font-size: 15px; }
     .tile .sub { font-size: 13px; }
     .label { font-weight: 600; }
-    .board li.sep { border: 0; padding: 4px 0 0; color: var(--muted); }
     .board small { color: var(--muted); white-space: nowrap; }
     #board-weeks svg { width: 100%; height: auto; display: block; }
     #board-weeks rect { fill: var(--blue); }
@@ -627,9 +627,11 @@
         <p class="note" id="board-since" hidden></p>
         <section class="stack" aria-labelledby="h-board-students"><h3 id="h-board-students">Students</h3><ol class="board" id="board-students"></ol></section>
         <section class="stack" aria-labelledby="h-board-families"><h3 id="h-board-families">Families</h3><ol class="board" id="board-families"></ol></section>
-        <!-- Admins only: every active student and parent with their season asks and slots. -->
+        <!-- Admins only: every active student and parent with their season asks and slots. Closed until tapped open
+             (Owner, Dec 9 2026); closed again at sign-out. -->
         <section class="stack" id="board-people-wrap" aria-labelledby="h-board-people" hidden>
-          <h3 id="h-board-people">Everyone&rsquo;s asks and slots</h3>
+          <details id="board-people-more"><summary><h3 id="h-board-people">Everyone&rsquo;s asks and slots</h3></summary>
+          <div class="stack">
           <p class="note">Every active student and parent, for the season. Tap a heading to sort. A parent&rsquo;s row counts the asks they logged as &ldquo;Me&rdquo; and the judges they referred.</p>
           <table class="ppl"><thead><tr>
             <th scope="col" data-sort="name"><button type="button">Name</button></th>
@@ -637,6 +639,7 @@
             <th scope="col" data-sort="slots"><button type="button">Slots</button></th>
           </tr></thead><tbody id="board-people"></tbody>
           <tfoot><tr><td>Club total</td><td id="board-people-asks"></td><td id="board-people-slots"></td></tr></tfoot></table>
+          </div></details>
         </section>
         <section class="stack" aria-labelledby="h-board-weeks"><h3 id="h-board-weeks">Club asks each week</h3><div id="board-weeks"></div>
           <details id="board-weeks-more"><summary>Show the numbers</summary><dl class="summary" id="board-weeks-table"></dl></details></section>
@@ -1190,6 +1193,7 @@
       say('msg-big', '');
       $('board-asks').hidden = true;
       $('board-people-wrap').hidden = true; // every person's numbers never stay on screen after sign-out
+      $('board-people-more').open = false; // and the next admin starts with it closed
       ['board-students', 'board-families', 'board-weeks', 'board-weeks-table', 'board-people'].forEach(function (id) { var el = $(id); while (el.firstChild) el.removeChild(el.firstChild); });
       say('msg-board', '');
       ['orgs-list', 'org-info', 'org-contacts', 'org-reassign', 'oa-student'].forEach(function (id) { var el = $(id); while (el.firstChild) el.removeChild(el.firstChild); });
@@ -3504,9 +3508,8 @@
         li.appendChild(text('small', part(r.value, unit) + (otherUnit ? ' \u00b7 ' + part(r.other, otherUnit) : '')));
         list.appendChild(li);
       };
-      cut.top.forEach(function (r) { row(r, false); });
-      if (cut.you.length) list.appendChild(text('li', 'Your place', 'sep')); // below the top of the list
-      cut.you.forEach(function (r) { row(r, true); });
+      // Every student and family is listed (Owner, Dec 9 2026); the viewer's own rows are marked in place.
+      cut.top.forEach(function (r) { row(r, Boolean(r.you)); });
     }
 
     function drawWeeks(weeks) {
@@ -3748,7 +3751,7 @@
       var st = splitAsked(((b.students[by] || {}).top || []).slice(0, 10), b);
       bigColumns(clearEl('big-club-students'), st.asked, b, 'Name', 1, st.waiting, false);
       var fams = clearEl('big-club-families');
-      fams.appendChild(bigList(((b.families[by] || {}).top || []).filter(isActiveRow), b, 'Family', 1));
+      fams.appendChild(bigList(((b.families[by] || {}).top || []).slice(0, 5).filter(isActiveRow), b, 'Family', 1));
     }
 
     function drawBigProgress() {
@@ -3892,7 +3895,7 @@
       };
       google.script.run.withSuccessHandler(function (r) { got.board = r || { ok: false }; done(); })
         .withFailureHandler(function () { got.board = { ok: false, message: 'We could not reach the hub. Check your connection and try again.' }; done(); })
-        .clubBoard(store.get(TOKEN_KEY), { full: bigAdmin() });
+        .clubBoard(store.get(TOKEN_KEY));
       google.script.run.withSuccessHandler(function (r) { got.stats = r && r.ok && renderStats(r) ? r : null; done(); })
         .withFailureHandler(function () { got.stats = null; done(); })
         .publicStats();

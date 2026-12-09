@@ -298,7 +298,7 @@ const FAKE_SERVER = `
     },
     signOut: function () { signedInAs = null; return { ok: true }; },
     // Club progress: the real rules from src/shared/board.js on made-up invites plus any logged in this preview.
-    clubBoard: function (token, opts) {
+    clubBoard: function () {
       if (!signedInAs) return { ok: false, signedIn: false };
       var seed = [['s1', 'st-asked', '2026-11-03'], ['s1', 'st-said-yes', '2026-11-10'], ['s9', 'st-asked', '2026-11-11'],
         ['s9', 'st-registered', '2026-11-18'], ['s9', 'st-asked', '2026-11-19'], ['s2', 'st-declined', '2026-11-24'],
@@ -306,7 +306,7 @@ const FAKE_SERVER = `
         return { id: 'b' + i, credited_to_id: x[0], status_id: x[1], created_at: x[2], judge_type_id: '' };
       });
       // ui-check sets window.previewBigClub to add 12 made-up rival families (one student, 5 asks each), so the viewer's
-      // own places fall below the top 10 students and top 5 families.
+      // own places fall below the big screen's top 10 students and top 5 families.
       var roster = rosterRows, fams = rosterFamilies;
       if (window.previewBigClub) {
         roster = roster.slice(); fams = fams.slice();
@@ -324,7 +324,7 @@ const FAKE_SERVER = `
       var me = signedInAs[0];
       var mine = me.role === 'admin' ? [] : signedInAs.map(function (p) { return p.id; });
       var fam = (rosterRows.filter(function (r) { return r.id === me.id; })[0] || {}).family_id || '';
-      var out = Board.forViewer(board, mine, fam, me.role === 'admin' && Boolean(opts && opts.full === true), me.role === 'admin');
+      var out = Board.forViewer(board, mine, fam, me.role === 'admin');
       out.ask_goal = 7 * 9; // as on the preview hub's Club goals tile
       out.ok = true;
       return out;
