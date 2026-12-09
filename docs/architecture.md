@@ -242,7 +242,7 @@ Until the first import, slots show "–" and the lists rank by asks.
   families, ranked by slots or asks.
 - Admins: a control bar (it fades after a few seconds) to show **Progress** (slots filled, progress bar, days left,
   pace, chart, milestones), the **Leaderboard** (every active student: `clubBoard(token)` returns the
-  whole list for admins only; top 3 highlighted; a long list scrolls slowly), or **Take turns** (every 30 seconds).
+  whole list to every signed-in member; this view is admins only; top 3 highlighted; a long list scrolls slowly), or **Take turns** (every 30 seconds).
 - Students with no asks yet are never named on the screen; they're counted on one line. **Full screen** uses the
   browser's full-screen mode where the page allows it. Close or Back returns to Club progress.
 
