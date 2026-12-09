@@ -111,6 +111,9 @@
     .tile.met { box-shadow: inset 0 0 0 2px var(--chart-pace); }
     /* Organizations: the recruiter's own list in a tinted box, then a divider before everyone else's. */
     .orgs-mine { background: var(--soft); border-left: 4px solid var(--gold); border-radius: 12px; padding: 14px; }
+    .review-item { background: var(--soft); border-left: 4px solid var(--gold); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+    .review-item p { margin: 0; }
+    .review-ask { border-top: 1px solid var(--line); padding-top: 10px; display: flex; flex-direction: column; gap: 8px; overflow-wrap: anywhere; }
     .orgs-other { border-top: 2px solid var(--line); padding-top: 18px; margin-top: 4px; }
     /* Club progress borrows the public chart card; inside that card it needs no card of its own. */
     #board-chart-slot #chart-card { border: 0; padding: 0; background: none; }
@@ -768,6 +771,12 @@
         <button type="button" class="btn btn-secondary" id="judges-refresh">Refresh now</button>
         <label class="check-row"><input type="checkbox" id="judges-unassigned"><span class="box" aria-hidden="true"></span><span>Only unassigned</span></label>
         <label class="check-row"><input type="checkbox" id="judges-unlinked"><span class="box" aria-hidden="true"></span><span>Only not linked to an ask</span></label>
+        <label class="check-row"><input type="checkbox" id="judges-needs-review"><span class="box" aria-hidden="true"></span><span>Only needs review</span></label>
+        <section class="stack" id="judges-review" aria-labelledby="h-jreview" hidden>
+          <h3 id="h-jreview">Needs review</h3>
+          <p class="note">Matches the hub couldn&rsquo;t settle on its own. Pick the ask that&rsquo;s the same person, or keep things as they are.</p>
+          <div class="stack" id="judges-review-list"></div>
+        </section>
         <div class="field"><label for="judges-filter">Filter</label><input id="judges-filter" type="search" autocomplete="off" placeholder="Name, type, email, phone, or referred by"></div>
         <fieldset class="chips" id="judges-sort"><legend>Sort by</legend></fieldset>
         <fieldset class="chips" id="judges-group"><legend>Group by</legend></fieldset>
@@ -2374,8 +2383,9 @@
     // ---- Registered judges (judgesData, judgeSave, judgeRemove, judgesAssign; admins only, checked on the server;
     // rules in src/shared/judges.js). The public slot count is the total of this list. ----
     function judgesSummary(d) {
-      var t = d.totals, un = d.judges.filter(function (j) { return !j.referred_by_id; }).length;
-      var line = num(t.judges) + (t.judges === 1 ? ' judge, ' : ' judges, ') + num(t.slots) + (t.slots === 1 ? ' slot' : ' slots') + (un ? ' · ' + num(un) + ' unassigned' : '');
+      var t = d.totals, un = d.judges.filter(function (j) { return !j.referred_by_id; }).length, rv = (d.review || []).length;
+      var line = num(t.judges) + (t.judges === 1 ? ' judge, ' : ' judges, ') + num(t.slots) + (t.slots === 1 ? ' slot' : ' slots') + (un ? ' · ' + num(un) + ' unassigned' : '') +
+        (rv ? ' · ' + num(rv) + (rv === 1 ? ' needs' : ' need') + ' review' : '');
       $('judges-summary').textContent = line + '. The public slot count is the total of this list.';
       $('judges-total').textContent = line + '.';
       // The daily refresh's last run, so a stopped trigger is easy to spot.
@@ -2390,9 +2400,61 @@
         (j.date_registered ? ' · registered ' + fmtDate(j.date_registered) : '');
     }
 
+    // Needs review (judgeReview): what the hub couldn't settle. Admins see the asks' contact details to decide.
+    var REVIEW_WHY = {
+      conflict: function (j) { return 'Credited to ' + (j.referred_by || 'someone') + ', but only another family logged them as an ask.'; },
+      families: function () { return 'Asks from more than one family match. Who should get the credit?'; },
+      close: function () { return 'A close match, not an exact one (a similar name, or a different email or phone). Is this the same person?'; }
+    };
+    function renderReview() {
+      var d = state.judges, items = d.review || [], box = clearEl('judges-review-list');
+      var byId = Object.create(null);
+      d.judges.forEach(function (j) { byId[j.id] = j; });
+      $('h-jreview').textContent = 'Needs review (' + num(items.length) + ')';
+      $('judges-review').hidden = !items.length;
+      items.forEach(function (it) {
+        var j = byId[it.judge_id];
+        if (!j) return;
+        var card = document.createElement('div');
+        card.className = 'review-item';
+        card.appendChild(text('b', j.first_name + ' ' + j.last_name));
+        card.appendChild(text('p', judgeLine(j), 'note'));
+        card.appendChild(text('p', REVIEW_WHY[it.kind] ? REVIEW_WHY[it.kind](j) : 'Please check this one.'));
+        it.asks.forEach(function (a) {
+          var row = document.createElement('div');
+          row.className = 'review-ask';
+          row.appendChild(text('p', (a.credited_to || 'Someone') + ' logged ' + a.first_name + ' ' + a.last_name +
+            [a.email, a.phone].filter(String).map(function (x) { return ' · ' + x; }).join('')));
+          var use = text('button', 'Credit ' + (a.credited_to || 'them'), 'btn btn-secondary');
+          use.type = 'button';
+          use.addEventListener('click', function () { review(it, 'use', a.invite_id, 'Saved. ' + j.first_name + ' ' + j.last_name + ' is credited to ' + (a.credited_to || 'them') + '.'); });
+          row.appendChild(use);
+          card.appendChild(row);
+        });
+        var keep = text('button', 'Keep as is', 'btn btn-secondary');
+        keep.type = 'button';
+        keep.addEventListener('click', function () { review(it, 'keep', '', 'Kept as is. It comes back only if new asks match.'); });
+        card.appendChild(keep);
+        box.appendChild(card);
+      });
+    }
+    function review(it, action, inviteId, done) {
+      call('judges', 'judgeReview', [store.get(TOKEN_KEY), { judge_id: it.judge_id, key: it.key, action: action, invite_id: inviteId }], function (r) {
+        if (authFailed(r)) return;
+        if (!r.ok) { say('msg-judges', r.message || 'That didn\u2019t save. Please try again.', 'error'); return; }
+        state.judges = r;
+        renderJudges();
+        say('msg-judges', done);
+      });
+    }
+
     function renderJudges() {
       var d = state.judges, box = clearEl('judges-list');
       judgesSummary(d);
+      renderReview();
+      var needs = Object.create(null);
+      (d.review || []).forEach(function (it) { needs[it.judge_id] = true; });
+      var onlyReview = $('judges-needs-review').checked;
       var q = $('judges-filter').value.trim().toLowerCase();
       var only = $('judges-unassigned').checked;
       var unlinked = $('judges-unlinked').checked;
@@ -2401,6 +2463,7 @@
       var shown = d.judges.filter(function (j) {
         if (only && j.referred_by_id) return false;
         if (unlinked && j.linked) return false; // registered, but no one in the club logged them as an ask
+        if (onlyReview && !needs[j.id]) return false;
         if (!q) return true;
         // Every field but slots; "unassigned" finds the judges no one is credited with yet.
         // Full names match as shown on the list ("Ada Lovelace" or "Lovelace, Ada").
@@ -2544,7 +2607,7 @@
           num(f.linked || 0) + (f.linked === 1 ? ' judge' : ' judges') + ' linked to an ask.' : 'Refreshed. Nothing new to match.');
       });
     });
-    ['judges-sort', 'judges-group', 'judges-unassigned', 'judges-unlinked'].forEach(function (id) { $(id).addEventListener('change', function () { if (state.judges) renderJudges(); }); });
+    ['judges-sort', 'judges-group', 'judges-unassigned', 'judges-unlinked', 'judges-needs-review'].forEach(function (id) { $(id).addEventListener('change', function () { if (state.judges) renderJudges(); }); });
     $('judges-filter').addEventListener('input', function () { if (state.judges) renderJudges(); });
     $('go-judges').addEventListener('click', function () { showJudges(true); });
     $('judges-add').addEventListener('click', function () { loadJudges('admin', function () { showJudgeEdit('', true); }); });

@@ -103,13 +103,24 @@ const FAKE_SERVER = `
     return { ok: true, judges: Judges.list(judgeRows, judgeMatches, rosterRows, LOOKUPS.judgeTypes),
       judge_types: slim(LOOKUPS.judgeTypes).map(function (t) { return { id: t.id, label: t.label }; }),
       people: Judges.referrers(rosterRows).map(function (p) { return { id: p.id, name: p.name, role: p.role }; }), totals: Judges.totals(judgeRows), today: TODAY,
-      refreshed_at: refreshedAt };
+      refreshed_at: refreshedAt, review: reviewView() };
   }
   var refreshedAt = '';
+  var kept = {}; // "Keep as is" choices, as the server keeps them in Script Properties
+  function reviewView() {
+    var names = {};
+    rosterRows.forEach(function (r) { names[r.id] = Judges.fullName(r); });
+    return Judges.reviewItems(judgeRows, judgeMatches, invites, rosterRows, kept).map(function (it) {
+      return { judge_id: it.judge_id, kind: it.kind, key: it.key, asks: it.invite_ids.map(function (iid) {
+        var r = invites.filter(function (x) { return x.id === iid; })[0];
+        return { invite_id: iid, first_name: r.first_name, last_name: r.last_name, email: r.email || '', phone: r.phone || '', credited_to_id: r.credited_to_id, credited_to: names[r.credited_to_id] || '' };
+      }) };
+    });
+  }
   // The daily refresh (src/shared/judges.js refreshPlan, applied as src/server/admin-judges.js does): marks asks Registered
   // and links or credits judges. Returns the invite ids marked.
   function applyRefresh(only) {
-    var plan = Judges.refreshPlan(judgeRows, judgeMatches, invites, rosterRows, only);
+    var plan = Judges.refreshPlan(judgeRows, judgeMatches, invites, rosterRows, only, kept);
     var marked = [];
     plan.marks.forEach(function (iid) {
       var row = invites.filter(function (r) { return r.id === iid; })[0];
@@ -555,6 +566,19 @@ const FAKE_SERVER = `
       var row = Judges.activeRows(judgeRows).filter(function (r) { return r.id === id; })[0];
       if (!row) return { ok: false, message: 'That judge wasn’t found. Please reload the list.' };
       row.active = 'FALSE';
+      return judgesChanged();
+    },
+    judgeReview: function (token, c) {
+      if (!isAdminNow(token)) return { ok: false, message: 'Only an admin can manage registered judges.' };
+      var it = Judges.reviewItems(judgeRows, judgeMatches, invites, rosterRows, kept).filter(function (x) { return x.judge_id === c.judge_id && x.key === c.key; })[0];
+      if (!it) return { ok: false, message: 'This changed since the list loaded. Please reload.' };
+      if (c.action === 'keep') { kept[c.judge_id] = c.key; return judgesChanged(); }
+      if (it.invite_ids.indexOf(c.invite_id) < 0) return { ok: false, message: 'Pick one of the asks shown.' };
+      var inv = invites.filter(function (x) { return x.id === c.invite_id; })[0];
+      setJudgeRef(c.judge_id, inv.credited_to_id);
+      judgeMatches.filter(function (m) { return m.registered_judge_id === c.judge_id; })[0].invite_id = inv.id;
+      inv.status_id = 'st-registered';
+      delete kept[c.judge_id];
       return judgesChanged();
     },
     judgesRefresh: function (token) {

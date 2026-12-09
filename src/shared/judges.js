@@ -355,6 +355,7 @@ var Judges = (function () {
 
   /**
    * Needs review: judges an admin should look at, by kind.
+   * A judge credited to someone and linked to an ask that still exists is settled and never listed.
    * - conflict: credited to someone, but only another family's ask matches (none from the referrer's family).
    * - families: unassigned, and asks from two or more families match.
    * - close: no exact match where one is wanted, but a close one (nearPerson).
@@ -363,7 +364,9 @@ var Judges = (function () {
    * Returns [{ judge_id, kind, key, invite_ids }].
    */
   function reviewItems(rows, matches, invites, roster, kept) {
-    var ref = referrerOf(matches), ok = Object.create(null), group = groupFn(roster), out = [];
+    var ref = referrerOf(matches), first = matchOf(matches), ok = Object.create(null), group = groupFn(roster), out = [];
+    var ids = Object.create(null);
+    (invites || []).forEach(function (x) { if (x && trimmed(x.id)) ids[trimmed(x.id)] = true; });
     referrers(roster).forEach(function (p) { ok[p.id] = true; });
     var can = (invites || []).filter(function (x) { return x && trimmed(x.id) && ok[trimmed(x.credited_to_id)]; });
     activeRows(rows).forEach(function (r) {
@@ -371,6 +374,7 @@ var Judges = (function () {
       var exact = can.filter(function (x) { return samePerson(r, x); });
       var near = can.filter(function (x) { return nearPerson(r, x); });
       var item = null;
+      if (by && first[id] && ids[trimmed(first[id].invite_id)]) return; // linked to an ask (a refresh or an admin's pick): settled
       if (by) {
         var mine = (invites || []).filter(function (x) { return x && group(x.credited_to_id) === group(by) && samePerson(r, x); });
         var others = exact.filter(function (x) { return group(x.credited_to_id) !== group(by); });
