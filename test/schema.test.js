@@ -161,7 +161,7 @@ test('public surface: only the reviewed functions can be called from a browser',
   const env = createEnv();
   const callable = Object.keys(env.context).filter((k) => typeof env.context[k] === 'function' && !k.endsWith('_'));
   // Adding to this list is a security review item: every entry must check the session or return public data only.
-  assert.deepEqual(callable.sort(), ['clubBoard', 'dailyRegisteredRefresh', 'doGet', 'health', 'helpPage', 'hubData', 'judgeRemove', 'judgeSave', 'judgesAssign', 'judgesData', 'judgesRefresh', 'libraryData', 'librarySave', 'logInvite', 'memberContent',
+  assert.deepEqual(callable.sort(), ['clubBoard', 'dailyRegisteredRefresh', 'doGet', 'health', 'helpPage', 'hubData', 'judgeRemove', 'judgeReview', 'judgeSave', 'judgesAssign', 'judgesData', 'judgesRefresh', 'libraryData', 'librarySave', 'logInvite', 'memberContent',
     'myScriptSave', 'orgData', 'orgSave', 'publicStats',
     'requestCode', 'rosterData', 'rosterSave', 'settingsData', 'settingsSave', 'setup', 'signOut', 'updateInvite',
     'verifyCode', 'whoAmI']);

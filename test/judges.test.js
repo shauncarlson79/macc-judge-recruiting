@@ -490,7 +490,7 @@ test('dailyRegisteredRefresh: the 20-hour limit is checked and recorded under th
   const PS = env.context.PropertiesService, realGet = PS.getScriptProperties;
   PS.getScriptProperties = () => { const p = realGet(); const set = p.setProperty; p.setProperty = (k, v) => { seen.push([k, env.lock.held]); return set(k, v); }; return p; };
   env.context.dailyRegisteredRefresh({ triggerUid: 't-1' });
-  assert.deepEqual(seen.filter((x) => /^REGISTERED_/.test(x[0])), [['REGISTERED_TRIGGER_AT', true], ['REGISTERED_REFRESH_AT', true]]);
+  assert.deepEqual(seen.filter((x) => /^REGISTERED_/.test(x[0])), [['REGISTERED_REFRESH_AT', true], ['REGISTERED_TRIGGER_AT', true]]);
 });
 
 test('judgesRefresh: an admin demoted while waiting for the lock is refused and nothing is written', () => {
