@@ -311,3 +311,212 @@ test('judgesAssign: sets several at once, and writes nothing if any is refused',
   assert.deepEqual(r.judges.map((j) => j.referred_by).sort(), ['Robin S.', 'Sam Evans']);
   assert.equal(env.context.Db.readTable('RegisteredJudges').filter((j) => j.referred_by_text === 'Robin S.').length, 1);
 });
+
+// ---- Registered asks: the daily refresh, Refresh now, and the check when an ask is logged ----
+const inv = (id, credited, patch) => ({ id, first_name: 'Maria', last_name: 'Lopez', email: '', phone: '', status_id: 'st-asked', credited_to_id: credited, judge_type_id: 'jt-community', created_at: '2026-11-20T00:00:00Z', ...patch });
+
+test('Judges.refreshPlan: a referred judge links that referrer’s ask; every matching ask is marked; who is credited never changes', () => {
+  const rows = [{ id: 'rj-1', first_name: 'Maria', last_name: 'Lopez', email: 'maria@example.com', slots: '2', active: 'TRUE' }];
+  const invites = [inv('i-other', 'r-s3'), inv('i-sam', 'r-s1', { first_name: 'M', email: 'MARIA@example.com' })];
+  const p = Judges.refreshPlan(rows, [{ registered_judge_id: 'rj-1', invite_id: '', credited_to_id: 'r-s1', method: 'manual' }], invites, ROSTER);
+  assert.deepEqual(p.marks, ['i-other', 'i-sam']); // Robin's ask (same name) is marked too, but not linked or credited
+  assert.deepEqual(p.links, [{ judge_id: 'rj-1', invite_id: 'i-sam', credited_to_id: 'r-s1', auto: false }]);
+  // Already linked: still marked (in case someone changed it), not linked again.
+  const q = Judges.refreshPlan(rows, [{ registered_judge_id: 'rj-1', invite_id: 'i-sam', credited_to_id: 'r-s1', method: 'manual' }], invites, ROSTER);
+  assert.deepEqual([q.marks, q.links], [['i-other', 'i-sam'], []]);
+});
+
+test('Judges.refreshPlan: an unassigned judge is credited only when every matching ask is from one family', () => {
+  const rows = [{ id: 'rj-1', first_name: 'Maria', last_name: 'Lopez', email: '', slots: '2', active: 'TRUE' },
+    { id: 'rj-2', first_name: 'Nobody', last_name: 'Here', slots: '1', active: 'TRUE' },
+    { id: 'rj-3', first_name: 'Gone', last_name: 'Judge', slots: '1', active: 'FALSE' }];
+  const unassigned = [{ registered_judge_id: 'rj-1', invite_id: '', credited_to_id: '', method: 'manual' }];
+  // A student and their parent both logged her: one family, credited to the earliest ask.
+  const fam = [inv('i-late', 'r-s1', { created_at: '2026-11-25T00:00:00Z' }), inv('i-early', 'r-pa', { created_at: '2026-11-21T00:00:00Z' }), inv('i-gone', 'r-s1', { first_name: 'Gone', last_name: 'Judge' })];
+  const p = Judges.refreshPlan(rows, unassigned, fam, ROSTER);
+  assert.deepEqual(p.marks.sort(), ['i-early', 'i-late']); // i-gone matches only a removed judge
+  assert.deepEqual(p.links, [{ judge_id: 'rj-1', invite_id: 'i-early', credited_to_id: 'r-pa', auto: true }]);
+  // No Matches row at all counts as unassigned too.
+  assert.equal(Judges.refreshPlan(rows, [], fam, ROSTER).links.length, 1);
+  // Two families: both marked, credit left for an admin.
+  assert.deepEqual(Judges.refreshPlan(rows, unassigned, [inv('a', 'r-s1'), inv('b', 'r-s3')], ROSTER), { marks: ['a', 'b'], links: [] });
+  // An ask from someone who can't be credited (inactive) is marked but never credited.
+  assert.deepEqual(Judges.refreshPlan(rows, unassigned, [inv('a', 'r-old')], ROSTER), { marks: ['a'], links: [] });
+  // only: limits the judges looked at.
+  assert.deepEqual(Judges.refreshPlan(rows, unassigned, fam, ROSTER, { 'rj-2': true }), { marks: [], links: [] });
+});
+
+test('Judges.list: linked and auto flags for the “not linked to an ask” filter', () => {
+  const rows = [{ id: 'rj-1', first_name: 'A', last_name: 'A', slots: '1', active: 'TRUE' }, { id: 'rj-2', first_name: 'B', last_name: 'B', slots: '1', active: 'TRUE' },
+    { id: 'rj-3', first_name: 'C', last_name: 'C', slots: '1', active: 'TRUE' }];
+  const m = [{ registered_judge_id: 'rj-1', invite_id: 'i-1', credited_to_id: 'r-s1', method: 'auto' }, { registered_judge_id: 'rj-2', invite_id: '', credited_to_id: 'r-s1', method: 'manual' }];
+  assert.deepEqual(Judges.list(rows, m, ROSTER, TYPES).map((j) => [j.id, j.linked, j.auto]), [['rj-1', true, true], ['rj-2', false, false], ['rj-3', false, false]]);
+});
+
+test('judgesRefresh: admins only; marks asks Registered, credits an unassigned judge, keeps hand-set referrers, and records the time', () => {
+  const env = setupEnv();
+  const Db = env.context.Db;
+  const admin = env.signIn('admin@example.com');
+  assert.match(env.context.judgesRefresh(env.signIn('parent@example.com')).message, /Only an admin/);
+  assert.equal(plain(env.context.judgesData(admin)).refreshed_at, '');
+  Db.append('RegisteredJudges', { id: 'rj-a', first_name: 'Maria', last_name: 'Lopez', email: '', slots: '2', active: 'TRUE' }); // unassigned, no Matches row
+  Db.append('RegisteredJudges', { id: 'rj-b', first_name: 'Ben', last_name: 'Ng', email: 'ben@example.com', slots: '1', active: 'TRUE' });
+  Db.append('Matches', { registered_judge_id: 'rj-b', invite_id: '', credited_to_id: 'r-s3', method: 'manual', decided_by_id: 'r-admin', decided_at: 'x' });
+  Db.append('Invites', inv('i-sam', 'r-s1')); // matches Maria
+  Db.append('Invites', inv('i-ben', 'r-s1', { first_name: 'Ben', last_name: 'Ng', email: 'ben@example.com' })); // Ben is Robin's by hand: untouched
+  const r = plain(env.context.judgesRefresh(admin));
+  assert.equal(r.ok, true, r.message);
+  assert.deepEqual(r.refresh, { marked: 2, linked: 1, credited: 1 });
+  assert.equal(r.refreshed_at, '2026-11-30T18:00:00.000Z');
+  const status = Object.fromEntries(Db.readTable('Invites').map((x) => [x.id, x.status_id]));
+  assert.deepEqual(status, { 'i-sam': 'st-registered', 'i-ben': 'st-registered' }); // Ben registered; his credit stays Robin's
+  const m = plain(Db.readTable('Matches')).map((x) => [x.registered_judge_id, x.invite_id, x.credited_to_id, x.method]);
+  assert.deepEqual(m.sort(), [['rj-a', 'i-sam', 'r-s1', 'auto'], ['rj-b', '', 'r-s3', 'manual']]);
+  assert.equal(r.judges.filter((j) => j.id === 'rj-a')[0].referred_by, 'Sam Evans');
+  assert.equal(Db.readTable('RegisteredJudges').filter((x) => x.id === 'rj-a')[0].referred_by_text, 'Sam Evans');
+  assert.doesNotMatch(JSON.stringify(Db.readTable('AuditLog')), /Maria|Lopez|ben@/);
+  // Sam's hub: Maria is in Registered and her slots count.
+  const hub = plain(env.context.hubData(admin, 'r-s1'));
+  assert.deepEqual(hub.hub.people.filter((p) => p.stage === 'registered').map((p) => p.id), ['i-sam', 'i-ben']);
+  assert.equal(hub.credit.slots, 2);
+  assert.deepEqual(hub.credit_notes, { 'i-ben': 'other' }); // Ben: “credited to another family”, never who
+  // Running again changes nothing and never un-marks.
+  assert.deepEqual(plain(env.context.judgesRefresh(admin)).refresh, { marked: 0, linked: 0, credited: 0 });
+  assert.equal(env.lock.held, false);
+});
+
+test('dailyRegisteredRefresh: needs a trigger event, runs at most once in 20 hours, and returns no data', () => {
+  const env = setupEnv();
+  const Db = env.context.Db;
+  Db.append('RegisteredJudges', { id: 'rj-a', first_name: 'Maria', last_name: 'Lopez', slots: '2', active: 'TRUE' });
+  Db.append('Invites', inv('i-sam', 'r-s1'));
+  assert.deepEqual(plain(env.context.dailyRegisteredRefresh()), { ok: false });
+  assert.deepEqual(plain(env.context.dailyRegisteredRefresh({ triggerUid: 5 })), { ok: false });
+  assert.equal(Db.readTable('Invites')[0].status_id, 'st-asked');
+  assert.deepEqual(plain(env.context.dailyRegisteredRefresh({ triggerUid: 't-1' })), { ok: true });
+  assert.equal(Db.readTable('Invites')[0].status_id, 'st-registered');
+  Db.update('Invites', 'id', 'i-sam', { status_id: 'st-asked' }); // a run 1 hour later is skipped
+  env.context.authNow_ = () => Date.UTC(2026, 10, 30, 19, 0, 0);
+  assert.deepEqual(plain(env.context.dailyRegisteredRefresh({ triggerUid: 't-1' })), { ok: true, skipped: true });
+  assert.equal(Db.readTable('Invites')[0].status_id, 'st-asked');
+  env.context.authNow_ = () => Date.UTC(2026, 11, 1, 17, 0, 0); // the next morning
+  assert.deepEqual(plain(env.context.dailyRegisteredRefresh({ triggerUid: 't-1' })), { ok: true });
+  assert.equal(Db.readTable('Invites')[0].status_id, 'st-registered');
+});
+
+test('judgeSave: a new unassigned judge is matched to asks at once; an edit to Unassigned is not re-credited', () => {
+  const env = setupEnv();
+  const Db = env.context.Db;
+  const admin = env.signIn('admin@example.com');
+  Db.append('Invites', inv('i-sam', 'r-s1', { email: 'maria@example.com' }));
+  const r = plain(env.context.judgeSave(admin, { ...ENTRY, referred_by_id: '' }));
+  assert.equal(r.ok, true, r.message);
+  assert.equal(r.judges[0].referred_by, 'Sam Evans');
+  assert.equal(r.judges[0].auto, true);
+  assert.equal(Db.readTable('Invites')[0].status_id, 'st-registered');
+  const e = plain(env.context.judgeSave(admin, { ...ENTRY, id: r.saved, referred_by_id: '' }));
+  assert.equal(e.judges[0].referred_by, '');
+});
+
+const ASK = { first_name: 'Maria', last_name: 'Lopez', email: 'maria@example.com', phone: '', relationship_id: '', judge_type_id: 'jt-community', method_id: '', status_id: 'st-asked', contact_date: '2026-11-30', notes: '' };
+function askLookups(env) {
+  const pickId = (t) => env.context.Db.readTable(t).filter((x) => String(x.active).toUpperCase() !== 'FALSE')[0].id;
+  return { ...ASK, relationship_id: pickId('Relationships'), method_id: pickId('ContactMethods') };
+}
+
+test('logInvite: someone already registered (unassigned, or credited to this recruiter) saves as Registered', () => {
+  const env = setupEnv();
+  const Db = env.context.Db;
+  const admin = env.signIn('admin@example.com');
+  env.context.judgeSave(admin, { ...ENTRY, referred_by_id: '' }); // nobody logged her yet: stays unassigned
+  assert.deepEqual(plain(Db.readTable('Matches')).map((x) => x.credited_to_id), ['']);
+  const parent = env.signIn('parent@example.com');
+  const r = plain(env.context.logInvite(parent, 'r-s1', askLookups(env)));
+  assert.equal(r.ok, true, r.message);
+  assert.equal(r.already_registered, true);
+  assert.equal(r.hub.people[0].stage, 'registered');
+  assert.deepEqual(plain(Db.readTable('Matches')).map((x) => [x.credited_to_id, x.method]), [['r-s1', 'auto']]);
+  assert.equal(r.credit.slots, 3);
+  // A plain ask (no judge) saves as picked.
+  const n = plain(env.context.logInvite(parent, 'r-s1', { ...askLookups(env), first_name: 'Nina', email: 'nina@example.com' }));
+  assert.equal(n.already_registered, false);
+});
+
+test('logInvite: a judge credited to another family: the ask shows Registered, the credit stays, and the recruiter never hears who', () => {
+  const env = setupEnv();
+  const Db = env.context.Db;
+  const admin = env.signIn('admin@example.com');
+  env.context.judgeSave(admin, { ...ENTRY, referred_by_id: 'r-s3' });
+  const r = plain(env.context.logInvite(env.signIn('parent@example.com'), 'r-s1', askLookups(env), true));
+  assert.equal(r.ok, true, r.message);
+  assert.equal(r.already_registered, true);
+  assert.equal(r.hub.people[0].stage, 'registered');
+  assert.deepEqual(r.credit_notes, { [r.saved]: 'other' });
+  assert.deepEqual(r.credit, { judges: 0, slots: 0, no_slots: [] });
+  assert.deepEqual(plain(Db.readTable('Matches')).map((x) => x.credited_to_id), ['r-s3']);
+  assert.doesNotMatch(JSON.stringify(r), /Robin/);
+});
+
+test('Judges.creditNotes: “other” for another family, “undecided” for no one yet, nothing for this family', () => {
+  const rows = [{ id: 'rj-1', first_name: 'Maria', last_name: 'Lopez', slots: '1', active: 'TRUE' }, { id: 'rj-2', first_name: 'Ben', last_name: 'Ng', slots: '1', active: 'TRUE' },
+    { id: 'rj-3', first_name: 'Cy', last_name: 'Fam', slots: '1', active: 'TRUE' }];
+  const m = [{ registered_judge_id: 'rj-1', credited_to_id: 'r-s3' }, { registered_judge_id: 'rj-3', credited_to_id: 'r-pa' }];
+  const reg = { status_id: 'st-registered' };
+  const mine = [inv('i-1', 'r-s1', reg), inv('i-2', 'r-s1', { ...reg, first_name: 'Ben', last_name: 'Ng' }), inv('i-3', 'r-s1', { ...reg, first_name: 'Cy', last_name: 'Fam' }),
+    inv('i-4', 'r-s1', { ...reg, first_name: 'No', last_name: 'Judge' }), inv('i-5', 'r-s1', { first_name: 'Ben', last_name: 'Ng' })];
+  const statuses = [{ id: 'st-asked', stage: 'asked' }, { id: 'st-registered', stage: ' Registered ' }];
+  // Cy: credited to Sam's parent. i-5 matches Ben but is only Asked, so it gets no note (Gemini review, PR 75).
+  assert.deepEqual(plain(Judges.creditNotes(mine, rows, m, ROSTER, 'r-s1', statuses)), { 'i-1': 'other', 'i-2': 'undecided' });
+  assert.deepEqual(plain(Judges.creditNotes(mine, rows, m, ROSTER, 'r-s1')), {}); // no statuses: nothing is Registered
+});
+
+// Gemini review, PR 75.
+test('dailyRegisteredRefresh: Refresh now never uses up the trigger’s 20-hour limit', () => {
+  const env = setupEnv();
+  const Db = env.context.Db;
+  const admin = env.signIn('admin@example.com');
+  plain(env.context.judgesRefresh(admin)); // 12 PM
+  Db.append('RegisteredJudges', { id: 'rj-a', first_name: 'Maria', last_name: 'Lopez', slots: '2', active: 'TRUE' });
+  Db.append('Invites', inv('i-sam', 'r-s1'));
+  env.context.authNow_ = () => Date.UTC(2026, 11, 1, 11, 30, 0); // 5:30 AM Central the next morning
+  assert.deepEqual(plain(env.context.dailyRegisteredRefresh({ triggerUid: 't-1' })), { ok: true });
+  assert.equal(Db.readTable('Invites')[0].status_id, 'st-registered');
+  assert.equal(plain(env.context.judgesData(admin)).refreshed_at, '2026-12-01T11:30:00.000Z');
+});
+
+test('dailyRegisteredRefresh: the 20-hour limit is checked and recorded under the lock', () => {
+  const env = setupEnv();
+  const seen = [];
+  const PS = env.context.PropertiesService, realGet = PS.getScriptProperties;
+  PS.getScriptProperties = () => { const p = realGet(); const set = p.setProperty; p.setProperty = (k, v) => { seen.push([k, env.lock.held]); return set(k, v); }; return p; };
+  env.context.dailyRegisteredRefresh({ triggerUid: 't-1' });
+  assert.deepEqual(seen.filter((x) => /^REGISTERED_/.test(x[0])), [['REGISTERED_TRIGGER_AT', true], ['REGISTERED_REFRESH_AT', true]]);
+});
+
+test('judgesRefresh: an admin demoted while waiting for the lock is refused and nothing is written', () => {
+  const env = setupEnv();
+  const Db = env.context.Db;
+  const admin = env.signIn('admin@example.com');
+  Db.append('RegisteredJudges', { id: 'rj-a', first_name: 'Maria', last_name: 'Lopez', slots: '2', active: 'TRUE' });
+  Db.append('Invites', inv('i-sam', 'r-s1'));
+  const realLock = Db.withLock;
+  let demoted = false;
+  Db.withLock = (fn) => {
+    if (!demoted) { demoted = true; realLock(() => Db.update('Roster', 'id', 'r-admin', { role: 'parent' })); }
+    return realLock(fn);
+  };
+  assert.match(env.context.judgesRefresh(admin).message, /Only an admin/);
+  assert.equal(Db.readTable('Invites')[0].status_id, 'st-asked');
+  assert.equal(env.context.PropertiesService.getScriptProperties().getProperty('REGISTERED_REFRESH_AT'), null);
+});
+
+test('judgeSave: a spaces-only id is a new judge (matched at once, audited as added)', () => {
+  const env = setupEnv();
+  const Db = env.context.Db;
+  const admin = env.signIn('admin@example.com');
+  Db.append('Invites', inv('i-sam', 'r-s1', { email: 'maria@example.com' }));
+  const r = plain(env.context.judgeSave(admin, { ...ENTRY, id: '   ', referred_by_id: '' }));
+  assert.equal(r.ok, true, r.message);
+  assert.equal(r.judges[0].referred_by, 'Sam Evans');
+  assert.match(Db.readTable('AuditLog').filter((a) => a.action === 'judge_save')[0].summary, /^Added/);
+});

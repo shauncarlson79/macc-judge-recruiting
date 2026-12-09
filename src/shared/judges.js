@@ -4,7 +4,8 @@
  * Pure: works on rows already read from the sheet. Runs in Apps Script (global `Judges`) and Node (require).
  *
  * A judge is never deleted, only made inactive, so the AuditLog and Matches rows still point at a real row.
- * "Referred by" is a Matches row (method "manual"); a blank credited_to_id means unassigned.
+ * "Referred by" is a Matches row (method "manual", or "auto" when the daily refresh credited the only family whose
+ * ask matches); a blank credited_to_id means unassigned.
  * Email and phone are seen only on the admin screens; the big screen shows names, type, and slots only.
  */
 var Judges = (function () {
@@ -127,11 +128,8 @@ var Judges = (function () {
 
   /** The current referrer of each judge: the first Matches row for it (as the board credits slots). */
   function referrerOf(matches) {
-    var by = Object.create(null);
-    (matches || []).forEach(function (m) {
-      var rid = trimmed(m && m.registered_judge_id);
-      if (rid && !(rid in by)) by[rid] = trimmed(m.credited_to_id);
-    });
+    var by = Object.create(null), first = matchOf(matches);
+    Object.keys(first).forEach(function (rid) { by[rid] = trimmed(first[rid].credited_to_id); });
     return by;
   }
 
@@ -151,7 +149,7 @@ var Judges = (function () {
 
   /** The admin list: active judges with who referred them ('' = unassigned), sorted by last name. */
   function list(rows, matches, roster, judgeTypes) {
-    var ref = referrerOf(matches);
+    var ref = referrerOf(matches), first = matchOf(matches);
     var names = Object.create(null);
     (roster || []).forEach(function (r) { if (r && trimmed(r.id)) names[trimmed(r.id)] = fullName(r); });
     return activeRows(rows).map(function (r) {
@@ -161,7 +159,9 @@ var Judges = (function () {
         id: id, first_name: text(r.first_name), last_name: text(r.last_name), judge_type_id: typeIdFor(r, judgeTypes),
         judge_type: text(r.judge_type), email: text(r.email), phone: text(r.phone),
         slots: isFinite(n) && n > 0 ? Math.floor(n) : 0, referred_by_id: by, referred_by: by ? (names[by] || 'Not on the roster') : '',
-        date_registered: isDay(trimmed(r.first_seen_date)) ? trimmed(r.first_seen_date) : ''
+        date_registered: isDay(trimmed(r.first_seen_date)) ? trimmed(r.first_seen_date) : '',
+        linked: !!(first[id] && trimmed(first[id].invite_id)), // tied to an ask someone logged
+        auto: !!(by && first[id] && trimmed(first[id].method) === 'auto') // credited by the refresh, not an admin
       };
     }).sort(function (a, b) {
       var x = (a.last_name + ' ' + a.first_name).toLowerCase(), y = (b.last_name + ' ' + b.first_name).toLowerCase();
@@ -213,20 +213,111 @@ var Judges = (function () {
     if (me && me.role === 'parent' && trimmed(me.family_id)) {
       (roster || []).forEach(function (r) { if (trimmed(r.family_id) === trimmed(me.family_id)) ids[trimmed(r.id)] = true; });
     }
-    var email = A.normalizeEmail(judge.email || '');
-    var phone = digits(judge.phone);
-    var name = (text(judge.first_name) + ' ' + text(judge.last_name)).toLowerCase();
     return (invites || []).filter(function (inv) {
-      if (!inv || !ids[trimmed(inv.credited_to_id)]) return false;
-      if (email && A.normalizeEmail(inv.email || '') === email) return true;
-      if (phone.length >= 7 && digits(inv.phone) === phone) return true;
-      return name.length > 1 && (text(inv.first_name) + ' ' + text(inv.last_name)).toLowerCase() === name;
+      return !!inv && !!ids[trimmed(inv.credited_to_id)] && samePerson(judge, inv);
     })[0] || null;
+  }
+
+  /** The same person: same email, the same phone digits (7 or more), or the same full name (case ignored). */
+  function samePerson(judge, inv) {
+    if (!judge || !inv) return false;
+    var email = A.normalizeEmail(judge.email || '');
+    if (email && A.normalizeEmail(inv.email || '') === email) return true;
+    var phone = digits(judge.phone);
+    if (phone.length >= 7 && digits(inv.phone) === phone) return true;
+    var name = (text(judge.first_name) + ' ' + text(judge.last_name)).toLowerCase();
+    return name.length > 1 && (text(inv.first_name) + ' ' + text(inv.last_name)).toLowerCase() === name;
+  }
+
+  /** The first Matches row for each judge (the one that credits it), by judge id. */
+  function matchOf(matches) {
+    var by = Object.create(null);
+    (matches || []).forEach(function (m) {
+      var rid = trimmed(m && m.registered_judge_id);
+      if (rid && !(rid in by)) by[rid] = m;
+    });
+    return by;
+  }
+
+  /** Active judges who are the same person as this invite (an ask being logged): their ids. */
+  function judgesFor(invite, rows) {
+    return activeRows(rows).filter(function (r) { return samePerson(r, invite); }).map(function (r) { return trimmed(r.id); });
+  }
+
+  /**
+   * The daily refresh: which asks to mark Registered and which judges to link to an ask. Pure; the server applies it.
+   * only: optional { judgeId: true } to look at some judges only.
+   * - A judge with a "Referred by": that person's (or, for a parent, their family's) matching invite (findInvite) is
+   *   marked Registered, and linked to the judge if no invite is linked yet. Who is credited never changes.
+   * - An unassigned judge: if every matching invite belongs to one family (or one person with no family), the judge is
+   *   credited to whoever logged the earliest one (method "auto"). Invites from two or more families, or only from
+   *   people who can't be credited, leave the judge unassigned for an admin.
+   * Every invite that is the same person as an active judge is marked Registered, whoever the judge is credited to
+   * (Owner, Dec 8): the person did register; the credit is a separate question. Never un-marks an invite. Returns { marks: [inviteId], links: [{ judge_id, invite_id, credited_to_id, auto }] }.
+   */
+  function refreshPlan(rows, matches, invites, roster, only) {
+    var first = matchOf(matches);
+    var who = Object.create(null);
+    referrers(roster).forEach(function (p) { who[p.id] = p; });
+    var groupOf = function (id) { return who[id].family_id ? 'f:' + who[id].family_id : 'p:' + id; };
+    var marks = [], seen = Object.create(null), links = [];
+    var mark = function (inv) {
+      var iid = trimmed(inv.id);
+      if (iid && !seen[iid]) { seen[iid] = true; marks.push(iid); }
+    };
+    activeRows(rows).forEach(function (r) {
+      var id = trimmed(r.id);
+      if (only && !only[id]) return;
+      var m = first[id];
+      var ref = m ? trimmed(m.credited_to_id) : '';
+      (invites || []).forEach(function (x) { if (x && trimmed(x.id) && samePerson(r, x)) mark(x); });
+      if (ref) {
+        var inv = findInvite(r, ref, invites, roster);
+        if (inv && trimmed(inv.id) && !trimmed(m.invite_id)) links.push({ judge_id: id, invite_id: trimmed(inv.id), credited_to_id: ref, auto: false });
+        return;
+      }
+      var found = (invites || []).filter(function (x) { return x && trimmed(x.id) && who[trimmed(x.credited_to_id)] && samePerson(r, x); });
+      if (!found.length) return;
+      var groups = Object.create(null), n = 0;
+      found.forEach(function (x) { var g = groupOf(trimmed(x.credited_to_id)); if (!groups[g]) { groups[g] = true; n++; } });
+      if (n !== 1) return; // more than one family: an admin picks
+      found.sort(function (a, b) { var x = String(a.created_at || ''), y = String(b.created_at || ''); return x < y ? -1 : x > y ? 1 : 0; });
+      links.push({ judge_id: id, invite_id: trimmed(found[0].id), credited_to_id: trimmed(found[0].credited_to_id), auto: true });
+    });
+    return { marks: marks, links: links };
+  }
+
+  /**
+   * For a recruiter's hub: Registered invites (statuses: Statuses rows) that match an active judge credited to someone outside their family, or to no one
+   * yet. { inviteId: 'other' | 'undecided' }. Says only "another family", never who (Owner, Dec 8).
+   * actorId: the person being recruited as; their family (if any) counts as theirs.
+   */
+  function creditNotes(myInvites, rows, matches, roster, actorId, statuses) {
+    var registered = Object.create(null); // only Registered asks get a note (an Asked one may not be this person)
+    (statuses || []).forEach(function (st) { if (st && trimmed(st.stage).toLowerCase() === 'registered') registered[trimmed(st.id)] = true; });
+    var ref = referrerOf(matches), fam = Object.create(null), me = trimmed(actorId);
+    var meRow = (roster || []).filter(function (r) { return trimmed(r.id) === me; })[0];
+    var famId = meRow ? trimmed(meRow.family_id) : '';
+    fam[me] = true;
+    if (famId) (roster || []).forEach(function (r) { if (trimmed(r.family_id) === famId) fam[trimmed(r.id)] = true; });
+    var judges = activeRows(rows), out = Object.create(null);
+    (myInvites || []).forEach(function (inv) {
+      var iid = trimmed(inv && inv.id);
+      if (!iid || !registered[trimmed(inv.status_id)]) return;
+      var notes = judges.filter(function (r) { return samePerson(r, inv); }).map(function (r) {
+        var by = ref[trimmed(r.id)] || '';
+        return !by ? 'undecided' : fam[by] ? '' : 'other';
+      });
+      if (!notes.length || notes.indexOf('') >= 0) return; // a judge credited to this family: nothing to say
+      out[iid] = notes.indexOf('undecided') >= 0 ? 'undecided' : 'other';
+    });
+    return out;
   }
 
   return {
     validate: validate, checkReferrer: checkReferrer, referrers: referrers, list: list, totals: totals,
-    creditFor: creditFor, findInvite: findInvite, activeRows: activeRows, fullName: fullName, typeIdFor: typeIdFor
+    creditFor: creditFor, findInvite: findInvite, activeRows: activeRows, fullName: fullName, typeIdFor: typeIdFor,
+    samePerson: samePerson, judgesFor: judgesFor, refreshPlan: refreshPlan, creditNotes: creditNotes
   };
 })();
 

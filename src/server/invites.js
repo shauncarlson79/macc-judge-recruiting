@@ -4,7 +4,8 @@
  *
  * - hubData: lookups for the wizard, the student's goals, their invites and next step, and the club total.
  * - logInvite: one new invite (one ask) plus its first contact. A person the club already invited gets a warning
- *   (with only the date, never who) unless the recruiter confirms.
+ *   (with only the date, never who) unless the recruiter confirms. Someone already on the Registered judges list is
+ *   linked at once (JudgesApi.applyRefresh) and the ask saved as Registered.
  * - updateInvite: change where an invite stands, edit its Note, and/or add a follow-up contact (follow-ups never add asks).
  *   Registered is the club's to set (an admin now; Phase 3 matching later): members can't pick it, and once an
  *   invite is Registered they can add follow-ups but not change where it stands.
@@ -129,6 +130,8 @@ var InvitesApi = (function () {
       lookups: { judgeTypes: active(lk.judgeTypes), relationships: active(lk.relationships), methods: active(lk.methods), statuses: active(lk.statuses) },
       retired_labels: Settings.retiredLabels([lk.judgeTypes, lk.relationships, lk.methods, lk.statuses]), // for old invites
       hub: Invites.hub(mine, contacts, lk.statuses, goals, todayFor(cfg), lk.judgeTypes, cfg.timezone),
+      // Asks that match a registered judge credited to another family ('other') or to no one yet ('undecided').
+      credit_notes: Judges.creditNotes(mine, reg.rows, reg.matches, s.roster, actorId, lk.statuses),
       // Registered judges and slots credited to this recruiter (asks are the personal target; slots add to the club's).
       credit: Judges.creditFor(reg.rows, reg.matches, actorId),
       // Club row on the hub: all counted asks (the cached club board), and the slots filled and judges from the
@@ -175,11 +178,23 @@ var InvitesApi = (function () {
         at: now, actor_id: g.s.me.id, action: 'invite_log', table: 'Invites', row_id: id,
         summary: 'Invite logged for ' + actorId + (dup ? ' (confirmed after duplicate warning)' : '')
       });
-      return { ok: true, id: id };
+      // Already on the Registered judges list? Mark and link them now, as the daily refresh would (never changes who a
+      // judge is credited to). The recruiter hears whether this ask was marked Registered, and the hub's credit_notes
+      // say "another family" or "not decided yet", never who.
+      var hits = Judges.judgesFor(v, Db.readTable('RegisteredJudges'));
+      var registered = false;
+      if (hits.length) {
+        var only = {};
+        hits.forEach(function (h) { only[h] = true; });
+        registered = JudgesApi.applyRefresh(only, '', now).marked.indexOf(id) >= 0;
+      }
+      return { ok: true, id: id, registered: registered };
     });
     if (!saved.ok) return saved;
+    if (saved.registered) ['public-stats:v1', 'club-board:v1'].forEach(function (k) { CacheService.getScriptCache().remove(k); });
     var out = build(g.s, actorId);
     out.saved = saved.id;
+    out.already_registered = saved.registered;
     return out;
   }
 

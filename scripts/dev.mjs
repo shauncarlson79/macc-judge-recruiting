@@ -102,7 +102,26 @@ const FAKE_SERVER = `
   function judgesView() {
     return { ok: true, judges: Judges.list(judgeRows, judgeMatches, rosterRows, LOOKUPS.judgeTypes),
       judge_types: slim(LOOKUPS.judgeTypes).map(function (t) { return { id: t.id, label: t.label }; }),
-      people: Judges.referrers(rosterRows).map(function (p) { return { id: p.id, name: p.name, role: p.role }; }), totals: Judges.totals(judgeRows), today: TODAY };
+      people: Judges.referrers(rosterRows).map(function (p) { return { id: p.id, name: p.name, role: p.role }; }), totals: Judges.totals(judgeRows), today: TODAY,
+      refreshed_at: refreshedAt };
+  }
+  var refreshedAt = '';
+  // The daily refresh (src/shared/judges.js refreshPlan, applied as src/server/admin-judges.js does): marks asks Registered
+  // and links or credits judges. Returns the invite ids marked.
+  function applyRefresh(only) {
+    var plan = Judges.refreshPlan(judgeRows, judgeMatches, invites, rosterRows, only);
+    var marked = [];
+    plan.marks.forEach(function (iid) {
+      var row = invites.filter(function (r) { return r.id === iid; })[0];
+      if (row && row.status_id !== 'st-registered') { row.status_id = 'st-registered'; marked.push(iid); }
+    });
+    plan.links.forEach(function (l) {
+      var m = judgeMatches.filter(function (x) { return x.registered_judge_id === l.judge_id; })[0];
+      if (!m) { m = { registered_judge_id: l.judge_id }; judgeMatches.push(m); }
+      m.invite_id = l.invite_id;
+      if (l.auto) { m.credited_to_id = l.credited_to_id; m.method = 'auto'; }
+    });
+    return { marked: marked, linked: plan.links.length, credited: plan.links.filter(function (l) { return l.auto; }).length };
   }
   function setJudgeRef(id, ref) {
     judgeMatches = judgeMatches.filter(function (m) { return m.registered_judge_id !== id; }).concat([{ registered_judge_id: id, credited_to_id: ref }]);
@@ -252,6 +271,7 @@ const FAKE_SERVER = `
       retired_labels: Settings.retiredLabels([LOOKUPS.judgeTypes, LOOKUPS.relationships, LOOKUPS.methods, LOOKUPS.statuses]),
       hub: Invites.hub(mine, contacts, LOOKUPS.statuses, goals, TODAY, LOOKUPS.judgeTypes),
       credit: Judges.creditFor(judgeRows, judgeMatches, actorId),
+      credit_notes: Judges.creditNotes(mine, judgeRows, judgeMatches, rosterRows, actorId, LOOKUPS.statuses),
       club: { slots: stats().slots, need: 356, target: 380, slot_goal: 380, asks: invites.length + 6, ask_goal: 7 * 9, judges: stats().judges }
     };
   }
@@ -486,8 +506,12 @@ const FAKE_SERVER = `
       row.id = id; row.credited_to_id = actorId; row.created_at = TODAY + 'T12:00:00Z';
       invites.push(row);
       contacts.push({ invite_id: id, contact_date: v.value.contact_date, method_id: v.value.method_id, outcome: '' });
+      var only = {};
+      Judges.judgesFor(v.value, judgeRows).forEach(function (h) { only[h] = true; });
+      var reg = Object.keys(only).length ? applyRefresh(only).marked.indexOf(id) >= 0 : false;
       var out = JSON.parse(JSON.stringify(hubFor(actorId)));
       out.saved = id;
+      out.already_registered = reg;
       return out;
     },
     updateInvite: function (token, actorId, inviteId, change) {
@@ -532,6 +556,14 @@ const FAKE_SERVER = `
       if (!row) return { ok: false, message: 'That judge wasn’t found. Please reload the list.' };
       row.active = 'FALSE';
       return judgesChanged();
+    },
+    judgesRefresh: function (token) {
+      if (!isAdminNow(token)) return { ok: false, message: 'Only an admin can manage registered judges.' };
+      var r = applyRefresh(null);
+      refreshedAt = new Date().toISOString();
+      var out = judgesChanged();
+      out.refresh = { marked: r.marked.length, linked: r.linked, credited: r.credited };
+      return out;
     },
     judgesAssign: function (token, list) {
       if (!isAdminNow(token)) return { ok: false, message: 'Only an admin can manage registered judges.' };
