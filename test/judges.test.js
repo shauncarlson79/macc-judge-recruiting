@@ -611,3 +611,35 @@ test('dailyRegisteredRefresh: a run that fails can be tried again (the limit is 
   Db.readTable = real;
   assert.deepEqual(plain(env.context.dailyRegisteredRefresh({ triggerUid: 't-1' })), { ok: true });
 });
+
+// Gemini review, PR 76.
+test('judgeSave: editing a judge after a close match was credited keeps the link (no new Needs review item)', () => {
+  const env = setupEnv();
+  const Db = env.context.Db;
+  const admin = env.signIn('admin@example.com');
+  Db.append('Invites', inv('i-n', 'r-s1', { first_name: 'Bob', last_name: 'Nash' }));
+  const id = env.context.judgeSave(admin, { ...ENTRY, first_name: 'Robert', last_name: 'Nash', email: '', referred_by_id: '', slots: '0' }).saved;
+  const d = plain(env.context.judgesData(admin));
+  plain(env.context.judgeReview(admin, { judge_id: id, key: d.review[0].key, action: 'use', invite_id: 'i-n' }));
+  const r = plain(env.context.judgeSave(admin, { ...ENTRY, id, first_name: 'Robert', last_name: 'Nash', email: '', referred_by_id: 'r-s1', slots: '2' }));
+  assert.equal(r.ok, true, r.message);
+  assert.deepEqual(r.review, []);
+  assert.equal(Db.readTable('Matches')[0].invite_id, 'i-n');
+});
+
+test('judgeSave: a slots edit never clears Keep as is, and a kept Unassigned stays kept', () => {
+  const env = setupEnv();
+  const Db = env.context.Db;
+  const admin = env.signIn('admin@example.com');
+  Db.append('Invites', inv('i-f1', 'r-s1', { first_name: 'Finn', last_name: 'Fox' }));
+  Db.append('Invites', inv('i-f2', 'r-s3', { first_name: 'Finn', last_name: 'Fox' }));
+  Db.append('Invites', inv('i-c', 'r-s3', { first_name: 'Cara', last_name: 'Cole' }));
+  const f = env.context.judgeSave(admin, { ...ENTRY, first_name: 'Finn', last_name: 'Fox', email: '', referred_by_id: '', slots: '1' }).saved;
+  const c = env.context.judgeSave(admin, { ...ENTRY, first_name: 'Cara', last_name: 'Cole', email: '', referred_by_id: 'r-s1', slots: '0' }).saved;
+  const d = plain(env.context.judgesData(admin));
+  assert.deepEqual(d.review.map((x) => x.kind).sort(), ['conflict', 'families']);
+  d.review.forEach((it) => plain(env.context.judgeReview(admin, { judge_id: it.judge_id, key: it.key, action: 'keep' })));
+  plain(env.context.judgeSave(admin, { ...ENTRY, id: f, first_name: 'Finn', last_name: 'Fox', email: '', referred_by_id: '', slots: '3' }));
+  const r = plain(env.context.judgeSave(admin, { ...ENTRY, id: c, first_name: 'Cara', last_name: 'Cole', email: '', referred_by_id: 'r-s1', slots: '2' }));
+  assert.deepEqual(r.review, []);
+});
