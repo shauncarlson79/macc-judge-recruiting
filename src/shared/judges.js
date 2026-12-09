@@ -218,15 +218,54 @@ var Judges = (function () {
     })[0] || null;
   }
 
-  /** The same person: same email, the same phone digits (7 or more), or the same full name (case ignored). */
+  /**
+   * The same person: same email, the same phone digits (7 or more), or the same full name (case ignored). A full-name
+   * match where both have an email (or both a phone) and they differ is not sure enough: it goes to Needs review
+   * (nearPerson) instead.
+   */
   function samePerson(judge, inv) {
     if (!judge || !inv) return false;
-    var email = A.normalizeEmail(judge.email || '');
-    if (email && A.normalizeEmail(inv.email || '') === email) return true;
-    var phone = digits(judge.phone);
-    if (phone.length >= 7 && digits(inv.phone) === phone) return true;
-    var name = (text(judge.first_name) + ' ' + text(judge.last_name)).toLowerCase();
-    return name.length > 1 && (text(inv.first_name) + ' ' + text(inv.last_name)).toLowerCase() === name;
+    var email = A.normalizeEmail(judge.email || ''), invEmail = A.normalizeEmail(inv.email || '');
+    if (email && invEmail === email) return true;
+    var phone = digits(judge.phone), invPhone = digits(inv.phone);
+    if (phone.length >= 7 && invPhone === phone) return true;
+    if (!sameName(judge, inv)) return false;
+    return !(email && invEmail) && !(phone.length >= 7 && invPhone.length >= 7);
+  }
+
+  function nameKey(v) { return text(v).toLowerCase().replace(/[^a-z\u00c0-\u024f]/g, ''); }
+  function sameName(a, b) {
+    var first = nameKey(a.first_name), last = nameKey(a.last_name);
+    return !!(first && last) && nameKey(b.first_name) === first && nameKey(b.last_name) === last;
+  }
+
+  // Common nicknames, so Bob and Robert count as a close match. Each group is one name and its short forms.
+  var NICK = ['robert bob rob bobby robbie', 'william bill will billy liam', 'james jim jimmy jamie', 'michael mike mick mickey',
+    'richard rick dick rich ricky', 'thomas tom tommy', 'joseph joe joey', 'charles chuck charlie chas', 'elizabeth liz beth betsy lizzie eliza libby',
+    'margaret maggie meg peggy marge', 'katherine kate kathy katie kat catherine kathryn', 'jennifer jen jenny', 'patricia pat patty trish',
+    'daniel dan danny', 'david dave davey', 'edward ed eddie ted ned', 'anthony tony', 'christopher chris', 'matthew matt', 'andrew andy drew',
+    'steven steve stephen', 'jonathan jon john johnny jack', 'benjamin ben benny', 'samuel sam sammy', 'susan sue susie suzanne',
+    'deborah deb debbie', 'rebecca becky becca', 'kimberly kim', 'barbara barb barbie', 'nicholas nick nicky', 'gregory greg',
+    'timothy tim timmy', 'kenneth ken kenny', 'ronald ron ronnie', 'donald don donnie', 'lawrence larry', 'gerald jerry', 'alexander alex al',
+    'alexandra alex sandra sandy', 'victoria vicky tori', 'abigail abby', 'theodore ted teddy theo', 'douglas doug', 'frederick fred freddie'];
+  var NICKS = Object.create(null);
+  NICK.forEach(function (g, i) { g.split(' ').forEach(function (n) { (NICKS[n] = NICKS[n] || []).push(i); }); });
+
+  function firstNear(a, b) {
+    if (!a || !b) return false;
+    if (a === b || a.indexOf(b) === 0 || b.indexOf(a) === 0) return true; // Kate / Katelyn, or just an initial
+    if (a.length >= 3 && b.length >= 3 && a.slice(0, 3) === b.slice(0, 3)) return true;
+    return (NICKS[a] || []).some(function (g) { return (NICKS[b] || []).indexOf(g) >= 0; });
+  }
+
+  /**
+   * A close match an admin should look at: not samePerson, but the same last name with a similar first name (Bob and
+   * Robert, an initial, the same first 3 letters), or the same full name with a different email or phone.
+   */
+  function nearPerson(judge, inv) {
+    if (!judge || !inv || samePerson(judge, inv)) return false;
+    var last = nameKey(judge.last_name);
+    return !!last && nameKey(inv.last_name) === last && firstNear(nameKey(judge.first_name), nameKey(inv.first_name));
   }
 
   /** The first Matches row for each judge (the one that credits it), by judge id. */
@@ -253,9 +292,11 @@ var Judges = (function () {
    *   credited to whoever logged the earliest one (method "auto"). Invites from two or more families, or only from
    *   people who can't be credited, leave the judge unassigned for an admin.
    * Every invite that is the same person as an active judge is marked Registered, whoever the judge is credited to
-   * (Owner, Dec 8): the person did register; the credit is a separate question. Never un-marks an invite. Returns { marks: [inviteId], links: [{ judge_id, invite_id, credited_to_id, auto }] }.
+   * (Owner, Dec 8): the person did register; the credit is a separate question. Never un-marks an invite.
+   * kept: optional { judgeId: key } of "Keep as is" choices (autoKey): a judge an admin set to Unassigned isn't credited
+   * again for the same asks. Returns { marks: [inviteId], links: [{ judge_id, invite_id, credited_to_id, auto }] }.
    */
-  function refreshPlan(rows, matches, invites, roster, only) {
+  function refreshPlan(rows, matches, invites, roster, only, kept) {
     var first = matchOf(matches);
     var who = Object.create(null);
     referrers(roster).forEach(function (p) { who[p.id] = p; });
@@ -281,10 +322,77 @@ var Judges = (function () {
       var groups = Object.create(null), n = 0;
       found.forEach(function (x) { var g = groupOf(trimmed(x.credited_to_id)); if (!groups[g]) { groups[g] = true; n++; } });
       if (n !== 1) return; // more than one family: an admin picks
+      if (kept && kept[id] === keyOf('auto', found)) return; // an admin set this judge to Unassigned for these asks
       found.sort(function (a, b) { var x = String(a.created_at || ''), y = String(b.created_at || ''); return x < y ? -1 : x > y ? 1 : 0; });
       links.push({ judge_id: id, invite_id: trimmed(found[0].id), credited_to_id: trimmed(found[0].credited_to_id), auto: true });
     });
     return { marks: marks, links: links };
+  }
+
+  function keyOf(kind, invites) {
+    return kind + ':' + invites.map(function (x) { return trimmed(x.id); }).sort().join(',');
+  }
+
+  /** Family (or the person, with no family) of a roster id: who counts as "one family". */
+  function groupFn(roster) {
+    var by = Object.create(null);
+    (roster || []).forEach(function (r) { if (r && trimmed(r.id)) by[trimmed(r.id)] = trimmed(r.family_id); });
+    return function (id) { var f = by[trimmed(id)]; return f ? 'f:' + f : 'p:' + trimmed(id); };
+  }
+
+  /**
+   * The key the refresh would auto-credit an unassigned judge under ('auto:<invite ids>'), or '' if it wouldn't. When an
+   * admin sets a judge to Unassigned, this key is kept so the refresh leaves that judge alone until new asks match.
+   */
+  function autoKey(judge, invites, roster) {
+    var ok = Object.create(null), group = groupFn(roster);
+    referrers(roster).forEach(function (p) { ok[p.id] = true; });
+    var found = (invites || []).filter(function (x) { return x && trimmed(x.id) && ok[trimmed(x.credited_to_id)] && samePerson(judge, x); });
+    var groups = Object.create(null), n = 0;
+    found.forEach(function (x) { var g = group(x.credited_to_id); if (!groups[g]) { groups[g] = true; n++; } });
+    return n === 1 ? keyOf('auto', found) : '';
+  }
+
+  /**
+   * Needs review: judges an admin should look at, by kind.
+   * A judge credited to someone and linked to an ask that still exists is settled and never listed.
+   * - conflict: credited to someone, but only another family's ask matches (none from the referrer's family).
+   * - families: unassigned, and asks from two or more families match.
+   * - close: no exact match where one is wanted, but a close one (nearPerson).
+   * Candidates are asks from people who can be credited. kept: { judgeId: key } of "Keep as is" choices; an item whose
+   * key matches is left out, so it comes back only when the asks change.
+   * Returns [{ judge_id, kind, key, invite_ids }].
+   */
+  function reviewItems(rows, matches, invites, roster, kept) {
+    var ref = referrerOf(matches), first = matchOf(matches), ok = Object.create(null), group = groupFn(roster), out = [];
+    var ids = Object.create(null);
+    (invites || []).forEach(function (x) { if (x && trimmed(x.id)) ids[trimmed(x.id)] = true; });
+    referrers(roster).forEach(function (p) { ok[p.id] = true; });
+    var can = (invites || []).filter(function (x) { return x && trimmed(x.id) && ok[trimmed(x.credited_to_id)]; });
+    activeRows(rows).forEach(function (r) {
+      var id = trimmed(r.id), by = ref[id] || '';
+      var exact = can.filter(function (x) { return samePerson(r, x); });
+      var near = can.filter(function (x) { return nearPerson(r, x); });
+      var item = null;
+      if (by && first[id] && ids[trimmed(first[id].invite_id)]) return; // linked to an ask (a refresh or an admin's pick): settled
+      if (by) {
+        var mine = (invites || []).filter(function (x) { return x && group(x.credited_to_id) === group(by) && samePerson(r, x); });
+        var others = exact.filter(function (x) { return group(x.credited_to_id) !== group(by); });
+        if (!mine.length && others.length) item = { kind: 'conflict', list: others };
+        else if (!mine.length && near.length) item = { kind: 'close', list: near };
+      } else if (exact.length) {
+        var g = Object.create(null), n = 0;
+        exact.forEach(function (x) { var k = group(x.credited_to_id); if (!g[k]) { g[k] = true; n++; } });
+        if (n > 1) item = { kind: 'families', list: exact };
+      } else if (near.length) {
+        item = { kind: 'close', list: near };
+      }
+      if (!item) return;
+      var key = keyOf(item.kind, item.list);
+      if (kept && kept[id] === key) return;
+      out.push({ judge_id: id, kind: item.kind, key: key, invite_ids: item.list.map(function (x) { return trimmed(x.id); }) });
+    });
+    return out;
   }
 
   /**
@@ -317,7 +425,8 @@ var Judges = (function () {
   return {
     validate: validate, checkReferrer: checkReferrer, referrers: referrers, list: list, totals: totals,
     creditFor: creditFor, findInvite: findInvite, activeRows: activeRows, fullName: fullName, typeIdFor: typeIdFor,
-    samePerson: samePerson, judgesFor: judgesFor, refreshPlan: refreshPlan, creditNotes: creditNotes
+    samePerson: samePerson, nearPerson: nearPerson, judgesFor: judgesFor, refreshPlan: refreshPlan, creditNotes: creditNotes,
+    reviewItems: reviewItems, autoKey: autoKey
   };
 })();
 

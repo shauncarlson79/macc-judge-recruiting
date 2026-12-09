@@ -76,6 +76,7 @@ function createEnv({ trackerId = 'fake-tracker', spreadsheet = new FakeSpreadshe
     PropertiesService: {
       getScriptProperties: () => ({
         getProperty: (k) => (props.has(k) ? props.get(k) : null),
+        getProperties: () => Object.fromEntries(props),
         setProperty: (k, v) => { props.set(k, String(v)); },
         deleteProperty: (k) => { props.delete(k); },
       }),

@@ -19,7 +19,11 @@
  *   never un-marks an ask. Anyone's browser can call a top-level function, so it needs a trigger's event and runs at
  *   most once every 20 hours; it returns no data either way.
  *
- * Browser-callable: judgesData, judgeSave, judgeRemove, judgesAssign, judgesRefresh, dailyRegisteredRefresh
+ * - judgeReview: the Needs review box (Judges.reviewItems): "Use this match" credits the judge to whoever logged that
+ *   ask and marks it Registered; "Keep as is" is remembered (Script Property REVIEW_KEEP_<judge id>) until the asks change. An admin's change to
+ *   Unassigned is remembered apart (UNASSIGNED_KEEP_<judge id>) so the refresh doesn't credit them again.
+ *
+ * Browser-callable: judgesData, judgeSave, judgeRemove, judgesAssign, judgesRefresh, dailyRegisteredRefresh, judgeReview
  * (pinned by test/schema.test.js).
  */
 var JudgesApi = (function () {
@@ -29,6 +33,29 @@ var JudgesApi = (function () {
   var REFRESHED_KEY = 'REGISTERED_REFRESH_AT'; // Script Property: when the refresh last ran, any way (ISO time; shown)
   var TRIGGER_KEY = 'REGISTERED_TRIGGER_AT'; // Script Property: when the trigger's run last ran (its 20-hour limit only)
   var MIN_GAP_MS = 20 * 60 * 60 * 1000; // a trigger call runs at most once in 20 hours
+  // Script Properties per judge, kept apart so saving one never clears the other:
+  var KEEP_PREFIX = 'REVIEW_KEEP_'; // the Needs review "Keep as is" key (Judges.reviewItems)
+  var UNASSIGNED_PREFIX = 'UNASSIGNED_KEEP_'; // the asks an admin left a judge Unassigned for (Judges.autoKey)
+
+  /** { judgeId: key } of every choice stored under prefix. */
+  function keptChoices(prefix) {
+    var all = PropertiesService.getScriptProperties().getProperties() || {}, out = Object.create(null);
+    Object.keys(all).forEach(function (k) { if (k.indexOf(prefix) === 0) out[k.slice(prefix.length)] = all[k]; });
+    return out;
+  }
+  function setKept(prefix, judgeId, key) {
+    var props = PropertiesService.getScriptProperties();
+    if (key) props.setProperty(prefix + judgeId, key); else props.deleteProperty(prefix + judgeId);
+  }
+
+  /**
+   * After a referrer change only: set to Unassigned, remember the asks the refresh would credit them for, so it doesn't
+   * undo that choice; set to someone, forget it. A save that keeps the referrer (a slots edit) changes nothing here.
+   */
+  function rememberUnassigned(judgeId, judge, referrerId, oldReferrerId) {
+    if (referrerId === oldReferrerId) return;
+    setKept(UNASSIGNED_PREFIX, judgeId, referrerId ? '' : Judges.autoKey(judge, Db.readTable('Invites'), Db.readTable('Roster')));
+  }
 
   function refuse(message) { return { ok: false, message: message }; }
   function trimmed(v) { return String(v == null ? '' : v).trim(); }
@@ -54,8 +81,30 @@ var JudgesApi = (function () {
       people: Judges.referrers(roster).map(function (p) { return { id: p.id, name: p.name, role: p.role }; }),
       totals: Judges.totals(rows),
       refreshed_at: PropertiesService.getScriptProperties().getProperty(REFRESHED_KEY) || '',
+      review: reviewView(rows, roster),
       today: todayFor(Db.config().values) // the form's default date registered
     };
+  }
+
+  /** Needs review items with what an admin needs to decide: each candidate ask, who logged it, and its contact details. */
+  function reviewView(rows, roster) {
+    var invites = Db.readTable('Invites');
+    var items = Judges.reviewItems(rows, Db.readTable('Matches'), invites, roster, keptChoices(KEEP_PREFIX));
+    var byId = Object.create(null), names = Object.create(null);
+    invites.forEach(function (r) { var k = trimmed(r.id); if (k && !byId[k]) byId[k] = r; });
+    roster.forEach(function (r) { if (trimmed(r.id)) names[trimmed(r.id)] = Judges.fullName(r); });
+    return items.map(function (it) {
+      return {
+        judge_id: it.judge_id, kind: it.kind, key: it.key,
+        asks: it.invite_ids.map(function (iid) {
+          var r = byId[iid];
+          return {
+            invite_id: iid, first_name: trimmed(r.first_name), last_name: trimmed(r.last_name), email: trimmed(r.email), phone: trimmed(r.phone),
+            credited_to_id: trimmed(r.credited_to_id), credited_to: names[trimmed(r.credited_to_id)] || ''
+          };
+        })
+      };
+    });
   }
 
   function judgesData(token) {
@@ -71,8 +120,13 @@ var JudgesApi = (function () {
       .sort(function (a, b) { return (Number(a.sort) || 0) - (Number(b.sort) || 0); })[0];
   }
 
-  /** Sets who referred one judge: one manual Matches row, and the referrer's matching invite marked Registered. */
+  /**
+   * Sets who referred one judge: one manual Matches row, and the referrer's matching invite marked Registered. Returns
+   * who was credited before ('' = unassigned).
+   */
   function setReferrer(judgeId, judge, referrerId, me, now, roster) {
+    var old = Db.readTable('Matches').filter(function (m) { return trimmed(m.registered_judge_id) === judgeId; })[0];
+    var oldRef = old ? trimmed(old.credited_to_id) : '';
     var found = null;
     if (referrerId) {
       found = Judges.findInvite(judge, referrerId, Db.readTable('Invites'), roster);
@@ -82,11 +136,14 @@ var JudgesApi = (function () {
         Db.append('AuditLog', { at: now, actor_id: me, action: 'invite_registered', table: 'Invites', row_id: found.id, summary: 'Marked Registered from a registered judge' });
       }
     }
-    var row = { invite_id: found ? trimmed(found.id) : '', credited_to_id: referrerId, method: 'manual', decided_by_id: me, decided_at: now };
+    // Same referrer and no exact match: keep the ask already linked (a close match an admin accepted in Needs review).
+    var keepLink = !found && referrerId && referrerId === oldRef && old ? trimmed(old.invite_id) : '';
+    var row = { invite_id: found ? trimmed(found.id) : keepLink, credited_to_id: referrerId, method: 'manual', decided_by_id: me, decided_at: now };
     if (!Db.update('Matches', 'registered_judge_id', judgeId, row, { all: true })) {
       row.registered_judge_id = judgeId;
       Db.append('Matches', row);
     }
+    return oldRef;
   }
 
   /**
@@ -97,7 +154,7 @@ var JudgesApi = (function () {
   function applyRefresh(only, actorId, now) {
     var roster = Db.readTable('Roster');
     var invites = Db.readTable('Invites');
-    var plan = Judges.refreshPlan(Db.readTable('RegisteredJudges'), Db.readTable('Matches'), invites, roster, only);
+    var plan = Judges.refreshPlan(Db.readTable('RegisteredJudges'), Db.readTable('Matches'), invites, roster, only, keptChoices(UNASSIGNED_PREFIX));
     var registered = registeredStatus();
     var marked = [];
     if (registered) {
@@ -136,13 +193,14 @@ var JudgesApi = (function () {
    * The whole-list refresh. Everything happens under the lock: check(), when given, runs first and may refuse
    * (returning a result that is passed back as is); then the refresh, and when it ran.
    */
-  function refreshAll(actorId, check) {
+  function refreshAll(actorId, check, after) {
     var r = Db.withLock(function () {
       var no = check ? check() : null;
       if (no) return { refused: no };
       var now = new Date(authNow_()).toISOString();
       var done = applyRefresh(null, actorId, now);
       PropertiesService.getScriptProperties().setProperty(REFRESHED_KEY, now);
+      if (after) after(now); // only once the refresh went through
       return done;
     });
     if (r.changed) CACHES.forEach(function (k) { CacheService.getScriptCache().remove(k); });
@@ -168,11 +226,10 @@ var JudgesApi = (function () {
   function scheduled(e) {
     if (!e || typeof e !== 'object' || typeof e.triggerUid !== 'string' || !e.triggerUid) return { ok: false };
     var r = refreshAll('', function () {
-      var props = PropertiesService.getScriptProperties();
-      var last = Date.parse(props.getProperty(TRIGGER_KEY) || '');
-      if (!isNaN(last) && authNow_() - last < MIN_GAP_MS) return { ok: true, skipped: true };
-      props.setProperty(TRIGGER_KEY, new Date(authNow_()).toISOString());
-      return null;
+      var last = Date.parse(PropertiesService.getScriptProperties().getProperty(TRIGGER_KEY) || '');
+      return !isNaN(last) && authNow_() - last < MIN_GAP_MS ? { ok: true, skipped: true } : null;
+    }, function (now) {
+      PropertiesService.getScriptProperties().setProperty(TRIGGER_KEY, now); // a run that failed can be tried again
     });
     return r.refused || { ok: true };
   }
@@ -233,8 +290,9 @@ var JudgesApi = (function () {
       }
       var who = roster.filter(function (p) { return trimmed(p.id) === checked.referred_by_id; })[0]; // may be inactive (kept on an edit)
       Db.update('RegisteredJudges', 'id', id, { referred_by_text: who ? Judges.fullName(who) : '' });
-      setReferrer(id, v, checked.referred_by_id, meId, now, roster);
+      var oldRef = setReferrer(id, v, checked.referred_by_id, meId, now, roster);
       // A new judge left unassigned is matched to the asks at once, as the daily refresh would.
+      if (isEdit) rememberUnassigned(id, v, checked.referred_by_id, oldRef); // an edit to Unassigned stays Unassigned
       if (!isEdit && !checked.referred_by_id) { var only = {}; only[id] = true; applyRefresh(only, meId, now); }
       recordTotals();
       Db.append('AuditLog', {
@@ -296,7 +354,7 @@ var JudgesApi = (function () {
       Judges.referrers(roster).forEach(function (p) { names[p.id] = p.name; });
       checked.forEach(function (c) {
         Db.update('RegisteredJudges', 'id', c.id, { referred_by_text: names[c.ref] || '', updated_at: now });
-        setReferrer(c.id, c.row, c.ref, meId, now, roster);
+        rememberUnassigned(c.id, c.row, c.ref, setReferrer(c.id, c.row, c.ref, meId, now, roster));
       });
       Db.append('AuditLog', {
         at: now, actor_id: meId, action: 'judges_assign', table: 'Matches', row_id: '',
@@ -307,7 +365,60 @@ var JudgesApi = (function () {
     return done.ok ? finish() : done;
   }
 
+  /**
+   * The Needs review box. change: { judge_id, key, action: 'use' | 'keep', invite_id }. The item must still be on the
+   * list with the same key (else "This changed"). 'use': the ask must be one of the item's; the judge is credited to
+   * whoever logged it (a manual Matches row, as if the admin picked them) and the ask is marked Registered.
+   * 'keep': remembered until the matching asks change.
+   */
+  function judgeReview(token, change) {
+    var g = gate(token);
+    if (g.error) return g.error;
+    var meId = trimmed(g.s.me.id);
+    var c = change && typeof change === 'object' ? change : {};
+    var jid = typeof c.judge_id === 'string' ? c.judge_id.trim() : '';
+    var key = typeof c.key === 'string' ? c.key : '';
+    var action = c.action === 'use' || c.action === 'keep' ? c.action : '';
+    if (!jid || !key || !action) return refuse('That can\u2019t be saved. Please reload the list.');
+    var done = Db.withLock(function () {
+      var no = stillAdmin(meId);
+      if (no) return no;
+      var rows = Judges.activeRows(Db.readTable('RegisteredJudges'));
+      var roster = Db.readTable('Roster');
+      var item = Judges.reviewItems(rows, Db.readTable('Matches'), Db.readTable('Invites'), roster, keptChoices(KEEP_PREFIX))
+        .filter(function (it) { return it.judge_id === jid && it.key === key; })[0];
+      if (!item) return refuse('This changed since the list loaded. Please reload.');
+      var now = new Date(authNow_()).toISOString();
+      if (action === 'keep') {
+        setKept(KEEP_PREFIX, jid, key);
+        Db.append('AuditLog', { at: now, actor_id: meId, action: 'judge_review_keep', table: 'RegisteredJudges', row_id: jid, summary: 'Kept as is (' + item.kind + ')' });
+        return { ok: true };
+      }
+      var iid = typeof c.invite_id === 'string' ? c.invite_id.trim() : '';
+      if (item.invite_ids.indexOf(iid) < 0) return refuse('Pick one of the asks shown.');
+      var inv = Db.readTable('Invites').filter(function (r) { return trimmed(r.id) === iid; })[0];
+      var ref = Judges.checkReferrer(trimmed(inv && inv.credited_to_id), roster);
+      if (!inv || !ref.ok || !ref.value) return refuse('Whoever logged that ask can\u2019t be credited. Pick another, or edit the judge.');
+      var row = { invite_id: iid, credited_to_id: ref.value, method: 'manual', decided_by_id: meId, decided_at: now };
+      if (!Db.update('Matches', 'registered_judge_id', jid, row, { all: true })) {
+        row.registered_judge_id = jid;
+        Db.append('Matches', row);
+      }
+      var names = Object.create(null);
+      Judges.referrers(roster).forEach(function (p) { names[p.id] = p.name; });
+      Db.update('RegisteredJudges', 'id', jid, { referred_by_text: names[ref.value] || '', updated_at: now });
+      var registered = registeredStatus();
+      if (registered && trimmed(inv.status_id) !== trimmed(registered.id)) Db.update('Invites', 'id', iid, { status_id: registered.id, updated_at: now });
+      setKept(KEEP_PREFIX, jid, '');
+      setKept(UNASSIGNED_PREFIX, jid, '');
+      Db.append('AuditLog', { at: now, actor_id: meId, action: 'judge_review_use', table: 'Matches', row_id: jid, summary: 'Used the match from Needs review (' + item.kind + ')' });
+      return { ok: true };
+    });
+    return done.ok ? finish() : done;
+  }
+
   return {
+    judgeReview: judgeReview,
     judgesData: judgesData, judgeSave: judgeSave, judgeRemove: judgeRemove, judgesAssign: judgesAssign,
     judgesRefresh: judgesRefresh, scheduled: scheduled, applyRefresh: applyRefresh
   };
@@ -321,3 +432,4 @@ function judgesAssign(token, changes) { return publicCall_(function () { return 
 function judgesRefresh(token) { return publicCall_(function () { return JudgesApi.judgesRefresh(token); }); }
 // Run by the daily time-driven trigger (Apps Script editor > Triggers). Not for browsers: see JudgesApi.scheduled.
 function dailyRegisteredRefresh(e) { return publicCall_(function () { return JudgesApi.scheduled(e); }); }
+function judgeReview(token, change) { return publicCall_(function () { return JudgesApi.judgeReview(token, change); }); }
