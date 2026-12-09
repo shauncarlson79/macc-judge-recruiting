@@ -461,6 +461,62 @@ test('Judges.creditNotes: “other” for another family, “undecided” for no
   const rows = [{ id: 'rj-1', first_name: 'Maria', last_name: 'Lopez', slots: '1', active: 'TRUE' }, { id: 'rj-2', first_name: 'Ben', last_name: 'Ng', slots: '1', active: 'TRUE' },
     { id: 'rj-3', first_name: 'Cy', last_name: 'Fam', slots: '1', active: 'TRUE' }];
   const m = [{ registered_judge_id: 'rj-1', credited_to_id: 'r-s3' }, { registered_judge_id: 'rj-3', credited_to_id: 'r-pa' }];
-  const mine = [inv('i-1', 'r-s1'), inv('i-2', 'r-s1', { first_name: 'Ben', last_name: 'Ng' }), inv('i-3', 'r-s1', { first_name: 'Cy', last_name: 'Fam' }), inv('i-4', 'r-s1', { first_name: 'No', last_name: 'Judge' })];
-  assert.deepEqual(plain(Judges.creditNotes(mine, rows, m, ROSTER, 'r-s1')), { 'i-1': 'other', 'i-2': 'undecided' }); // Cy: credited to Sam's parent
+  const reg = { status_id: 'st-registered' };
+  const mine = [inv('i-1', 'r-s1', reg), inv('i-2', 'r-s1', { ...reg, first_name: 'Ben', last_name: 'Ng' }), inv('i-3', 'r-s1', { ...reg, first_name: 'Cy', last_name: 'Fam' }),
+    inv('i-4', 'r-s1', { ...reg, first_name: 'No', last_name: 'Judge' }), inv('i-5', 'r-s1', { first_name: 'Ben', last_name: 'Ng' })];
+  const statuses = [{ id: 'st-asked', stage: 'asked' }, { id: 'st-registered', stage: ' Registered ' }];
+  // Cy: credited to Sam's parent. i-5 matches Ben but is only Asked, so it gets no note (Gemini review, PR 75).
+  assert.deepEqual(plain(Judges.creditNotes(mine, rows, m, ROSTER, 'r-s1', statuses)), { 'i-1': 'other', 'i-2': 'undecided' });
+  assert.deepEqual(plain(Judges.creditNotes(mine, rows, m, ROSTER, 'r-s1')), {}); // no statuses: nothing is Registered
+});
+
+// Gemini review, PR 75.
+test('dailyRegisteredRefresh: Refresh now never uses up the trigger’s 20-hour limit', () => {
+  const env = setupEnv();
+  const Db = env.context.Db;
+  const admin = env.signIn('admin@example.com');
+  plain(env.context.judgesRefresh(admin)); // 12 PM
+  Db.append('RegisteredJudges', { id: 'rj-a', first_name: 'Maria', last_name: 'Lopez', slots: '2', active: 'TRUE' });
+  Db.append('Invites', inv('i-sam', 'r-s1'));
+  env.context.authNow_ = () => Date.UTC(2026, 11, 1, 11, 30, 0); // 5:30 AM Central the next morning
+  assert.deepEqual(plain(env.context.dailyRegisteredRefresh({ triggerUid: 't-1' })), { ok: true });
+  assert.equal(Db.readTable('Invites')[0].status_id, 'st-registered');
+  assert.equal(plain(env.context.judgesData(admin)).refreshed_at, '2026-12-01T11:30:00.000Z');
+});
+
+test('dailyRegisteredRefresh: the 20-hour limit is checked and recorded under the lock', () => {
+  const env = setupEnv();
+  const seen = [];
+  const PS = env.context.PropertiesService, realGet = PS.getScriptProperties;
+  PS.getScriptProperties = () => { const p = realGet(); const set = p.setProperty; p.setProperty = (k, v) => { seen.push([k, env.lock.held]); return set(k, v); }; return p; };
+  env.context.dailyRegisteredRefresh({ triggerUid: 't-1' });
+  assert.deepEqual(seen.filter((x) => /^REGISTERED_/.test(x[0])), [['REGISTERED_TRIGGER_AT', true], ['REGISTERED_REFRESH_AT', true]]);
+});
+
+test('judgesRefresh: an admin demoted while waiting for the lock is refused and nothing is written', () => {
+  const env = setupEnv();
+  const Db = env.context.Db;
+  const admin = env.signIn('admin@example.com');
+  Db.append('RegisteredJudges', { id: 'rj-a', first_name: 'Maria', last_name: 'Lopez', slots: '2', active: 'TRUE' });
+  Db.append('Invites', inv('i-sam', 'r-s1'));
+  const realLock = Db.withLock;
+  let demoted = false;
+  Db.withLock = (fn) => {
+    if (!demoted) { demoted = true; realLock(() => Db.update('Roster', 'id', 'r-admin', { role: 'parent' })); }
+    return realLock(fn);
+  };
+  assert.match(env.context.judgesRefresh(admin).message, /Only an admin/);
+  assert.equal(Db.readTable('Invites')[0].status_id, 'st-asked');
+  assert.equal(env.context.PropertiesService.getScriptProperties().getProperty('REGISTERED_REFRESH_AT'), null);
+});
+
+test('judgeSave: a spaces-only id is a new judge (matched at once, audited as added)', () => {
+  const env = setupEnv();
+  const Db = env.context.Db;
+  const admin = env.signIn('admin@example.com');
+  Db.append('Invites', inv('i-sam', 'r-s1', { email: 'maria@example.com' }));
+  const r = plain(env.context.judgeSave(admin, { ...ENTRY, id: '   ', referred_by_id: '' }));
+  assert.equal(r.ok, true, r.message);
+  assert.equal(r.judges[0].referred_by, 'Sam Evans');
+  assert.match(Db.readTable('AuditLog').filter((a) => a.action === 'judge_save')[0].summary, /^Added/);
 });

@@ -288,11 +288,13 @@ var Judges = (function () {
   }
 
   /**
-   * For a recruiter's hub: invites that match an active judge credited to someone outside their family, or to no one
+   * For a recruiter's hub: Registered invites (statuses: Statuses rows) that match an active judge credited to someone outside their family, or to no one
    * yet. { inviteId: 'other' | 'undecided' }. Says only "another family", never who (Owner, Dec 8).
    * actorId: the person being recruited as; their family (if any) counts as theirs.
    */
-  function creditNotes(myInvites, rows, matches, roster, actorId) {
+  function creditNotes(myInvites, rows, matches, roster, actorId, statuses) {
+    var registered = Object.create(null); // only Registered asks get a note (an Asked one may not be this person)
+    (statuses || []).forEach(function (st) { if (st && trimmed(st.stage).toLowerCase() === 'registered') registered[trimmed(st.id)] = true; });
     var ref = referrerOf(matches), fam = Object.create(null), me = trimmed(actorId);
     var meRow = (roster || []).filter(function (r) { return trimmed(r.id) === me; })[0];
     var famId = meRow ? trimmed(meRow.family_id) : '';
@@ -301,7 +303,7 @@ var Judges = (function () {
     var judges = activeRows(rows), out = Object.create(null);
     (myInvites || []).forEach(function (inv) {
       var iid = trimmed(inv && inv.id);
-      if (!iid) return;
+      if (!iid || !registered[trimmed(inv.status_id)]) return;
       var notes = judges.filter(function (r) { return samePerson(r, inv); }).map(function (r) {
         var by = ref[trimmed(r.id)] || '';
         return !by ? 'undecided' : fam[by] ? '' : 'other';

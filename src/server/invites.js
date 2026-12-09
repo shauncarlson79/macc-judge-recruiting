@@ -131,7 +131,7 @@ var InvitesApi = (function () {
       retired_labels: Settings.retiredLabels([lk.judgeTypes, lk.relationships, lk.methods, lk.statuses]), // for old invites
       hub: Invites.hub(mine, contacts, lk.statuses, goals, todayFor(cfg), lk.judgeTypes, cfg.timezone),
       // Asks that match a registered judge credited to another family ('other') or to no one yet ('undecided').
-      credit_notes: Judges.creditNotes(mine, reg.rows, reg.matches, s.roster, actorId),
+      credit_notes: Judges.creditNotes(mine, reg.rows, reg.matches, s.roster, actorId, lk.statuses),
       // Registered judges and slots credited to this recruiter (asks are the personal target; slots add to the club's).
       credit: Judges.creditFor(reg.rows, reg.matches, actorId),
       // Club row on the hub: all counted asks (the cached club board), and the slots filled and judges from the

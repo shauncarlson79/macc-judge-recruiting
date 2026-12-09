@@ -26,7 +26,8 @@ var JudgesApi = (function () {
   'use strict';
 
   var CACHES = ['public-stats:v1', 'club-board:v1'];
-  var REFRESHED_KEY = 'REGISTERED_REFRESH_AT'; // Script Property: when the refresh last ran (ISO time)
+  var REFRESHED_KEY = 'REGISTERED_REFRESH_AT'; // Script Property: when the refresh last ran, any way (ISO time; shown)
+  var TRIGGER_KEY = 'REGISTERED_TRIGGER_AT'; // Script Property: when the trigger's run last ran (its 20-hour limit only)
   var MIN_GAP_MS = 20 * 60 * 60 * 1000; // a trigger call runs at most once in 20 hours
 
   function refuse(message) { return { ok: false, message: message }; }
@@ -131,34 +132,49 @@ var JudgesApi = (function () {
     return { marked: marked, linked: linked, credited: credited, changed: marked.length + linked > 0 };
   }
 
-  /** The whole-list refresh, under the lock, and when it ran. */
-  function refreshAll(actorId) {
-    var now = new Date(authNow_()).toISOString();
-    var r = Db.withLock(function () { return applyRefresh(null, actorId, now); });
-    PropertiesService.getScriptProperties().setProperty(REFRESHED_KEY, now);
+  /**
+   * The whole-list refresh. Everything happens under the lock: check(), when given, runs first and may refuse
+   * (returning a result that is passed back as is); then the refresh, and when it ran.
+   */
+  function refreshAll(actorId, check) {
+    var r = Db.withLock(function () {
+      var no = check ? check() : null;
+      if (no) return { refused: no };
+      var now = new Date(authNow_()).toISOString();
+      var done = applyRefresh(null, actorId, now);
+      PropertiesService.getScriptProperties().setProperty(REFRESHED_KEY, now);
+      return done;
+    });
     if (r.changed) CACHES.forEach(function (k) { CacheService.getScriptCache().remove(k); });
     return r;
   }
 
-  /** "Refresh now" (admins). */
+  /** "Refresh now" (admins). Doesn't touch the trigger's 20-hour limit, so the next morning's run still happens. */
   function judgesRefresh(token) {
     var g = gate(token);
     if (g.error) return g.error;
-    var no = stillAdmin(trimmed(g.s.me.id));
-    if (no) return no;
-    var r = refreshAll(trimmed(g.s.me.id));
+    var meId = trimmed(g.s.me.id);
+    var r = refreshAll(meId, function () { return stillAdmin(meId); }); // checked again under the lock
+    if (r.refused) return r.refused;
     var out = data();
     out.refresh = { marked: r.marked.length, linked: r.linked, credited: r.credited };
     return out;
   }
 
-  /** The time-driven trigger. Needs a trigger's event object; skips if it ran in the last 20 hours. Returns no data. */
+  /**
+   * The time-driven trigger. Needs a trigger's event object; skips if the trigger's run happened in the last 20 hours.
+   * The limit is checked and recorded under the lock, so calls at the same moment can't all get through. No data back.
+   */
   function scheduled(e) {
     if (!e || typeof e !== 'object' || typeof e.triggerUid !== 'string' || !e.triggerUid) return { ok: false };
-    var last = Date.parse(PropertiesService.getScriptProperties().getProperty(REFRESHED_KEY) || '');
-    if (!isNaN(last) && authNow_() - last < MIN_GAP_MS) return { ok: true, skipped: true };
-    refreshAll('');
-    return { ok: true };
+    var r = refreshAll('', function () {
+      var props = PropertiesService.getScriptProperties();
+      var last = Date.parse(props.getProperty(TRIGGER_KEY) || '');
+      if (!isNaN(last) && authNow_() - last < MIN_GAP_MS) return { ok: true, skipped: true };
+      props.setProperty(TRIGGER_KEY, new Date(authNow_()).toISOString());
+      return null;
+    });
+    return r.refused || { ok: true };
   }
 
   /** Today's Snapshots row from the list, so the public page and its chart show the list's totals. */
@@ -203,6 +219,7 @@ var JudgesApi = (function () {
       var v = checked.value;
       var now = new Date(authNow_()).toISOString();
       var id = judge && typeof judge.id === 'string' ? judge.id.trim() : '';
+      var isEdit = !!id; // a blank or spaces-only id is a new judge
       v.updated_at = now;
       if (id) {
         if (!Db.update('RegisteredJudges', 'id', id, v)) return refuse('That judge wasn’t found. Please reload the list.');
@@ -218,11 +235,11 @@ var JudgesApi = (function () {
       Db.update('RegisteredJudges', 'id', id, { referred_by_text: who ? Judges.fullName(who) : '' });
       setReferrer(id, v, checked.referred_by_id, meId, now, roster);
       // A new judge left unassigned is matched to the asks at once, as the daily refresh would.
-      if (!(judge && judge.id) && !checked.referred_by_id) { var only = {}; only[id] = true; applyRefresh(only, meId, now); }
+      if (!isEdit && !checked.referred_by_id) { var only = {}; only[id] = true; applyRefresh(only, meId, now); }
       recordTotals();
       Db.append('AuditLog', {
         at: now, actor_id: meId, action: 'judge_save', table: 'RegisteredJudges', row_id: id,
-        summary: (judge && judge.id ? 'Changed a registered judge' : 'Added a registered judge') + ' (' + v.slots + ' slots, ' + (checked.referred_by_id ? 'referred' : 'unassigned') + ')'
+        summary: (isEdit ? 'Changed a registered judge' : 'Added a registered judge') + ' (' + v.slots + ' slots, ' + (checked.referred_by_id ? 'referred' : 'unassigned') + ')'
       });
       return { ok: true, id: id };
     });
