@@ -54,15 +54,19 @@ test('Board.build: asks per Monday-to-Sunday week in Central time', () => {
   assert.equal(Board.mondayOf('2026-11-30'), '2026-11-30');
 });
 
-test('Board.forViewer: top 10 students and top 5 families, plus your own places below the cut', () => {
+test('Board.forViewer: every student and family, with your own rows flagged in place (Owner, Dec 9 2026)', () => {
   const many = [];
   for (let i = 0; i < 12; i++) many.push(student('s' + i, 'Kid' + String.fromCharCode(65 + i), 'K', 'fam-a'));
   const invites = many.slice(0, 11).map((s, i) => inv('x' + i, s.id, 'st-asked', '2026-11-10'));
   const b = Board.build({ invites, statuses: STATUSES, judgeTypes: TYPES, roster: many, families: FAMS, recruitingStart: '2026-11-01', today: '2026-11-30' });
   const v = plain(Board.forViewer(b, ['s11'], 'fam-a'));
-  assert.equal(v.students.by_asks.top.length, 10);
-  assert.deepEqual(v.students.by_asks.you.map((r) => [r.id, r.place]), [['s11', 12]]);
-  assert.deepEqual(v.families.by_asks.you, []); // already in the top 5
+  assert.equal(v.students.by_asks.top.length, 12);
+  assert.deepEqual(v.students.by_asks.top.filter((r) => r.you).map((r) => [r.id, r.place]), [['s11', 12]]);
+  assert.deepEqual(v.students.by_asks.you, []); // nothing is ever below a cut now
+  assert.equal(v.families.by_asks.top.length, b.families.by_asks.length);
+  assert.deepEqual(v.families.by_asks.top.filter((r) => r.you).map((r) => r.id), ['fam-a']);
+  assert.equal(v.recent.students.by_asks.top.length, 12);
+  assert.equal(b.students.by_asks.some((r) => 'you' in r), false); // the shared (cached) board is never changed
 });
 
 function setupEnv() {
@@ -80,14 +84,16 @@ function setupEnv() {
   return env;
 }
 
-test('clubBoard: members only, cached club-wide, and admins see just the top lists', () => {
+test('clubBoard: members only, cached club-wide, and admins get no rows flagged as theirs', () => {
   const env = setupEnv();
   assert.deepEqual(plain(env.context.clubBoard('bad')), { ok: false, signedIn: false });
   const r = plain(env.context.clubBoard(env.signIn('parent@example.com')));
   assert.equal(r.ok, true);
   assert.equal(r.students.by_asks.top.length, 3);
   assert.ok(env.cache.has('club-board:v1'));
-  assert.deepEqual(plain(env.context.clubBoard(env.signIn('admin@example.com'))).students.by_asks.you, []);
+  const admin = plain(env.context.clubBoard(env.signIn('admin@example.com')));
+  assert.deepEqual(admin.students.by_asks.you, []);
+  assert.equal(admin.students.by_asks.top.some((r) => r.you), false);
 });
 
 // PR #20 review fixes (the funnel test went with the funnel in issue 59): any status still counts as an ask.
@@ -111,16 +117,16 @@ function addRivals(env) {
   }
 }
 
-test('clubBoard: an admin who is also a parent just sees the top, not their family or every student', () => {
+test('clubBoard: an admin who is also a parent sees every family, none flagged as theirs', () => {
   const env = setupEnv();
   env.context.Db.update('Roster', 'id', 'r-admin', { family_id: 'fam-a' });
   addRivals(env);
   const admin = plain(env.context.clubBoard(env.signIn('admin@example.com')));
-  assert.equal(admin.families.by_asks.top.some((r) => r.id === 'fam-a'), false); // the Evans are below the cut
-  assert.deepEqual(admin.families.by_asks.you, []);
-  assert.deepEqual(admin.students.by_asks.you, []);
-  const pat = plain(env.context.clubBoard(env.signIn('parent@example.com'))); // a parent does see their family's place
-  assert.deepEqual(pat.families.by_asks.you.map((r) => r.id), ['fam-a']);
+  assert.equal(admin.families.by_asks.top.some((r) => r.id === 'fam-a'), true); // listed, though 7th
+  assert.equal(admin.families.by_asks.top.some((r) => r.you), false);
+  assert.equal(admin.students.by_asks.top.some((r) => r.you), false);
+  const pat = plain(env.context.clubBoard(env.signIn('parent@example.com'))); // a parent's own family is flagged
+  assert.deepEqual(pat.families.by_asks.top.filter((r) => r.you).map((r) => r.id), ['fam-a']);
 });
 
 test('clubBoard: your place matches when the sheet has a stray space in your id', () => {
@@ -131,8 +137,7 @@ test('clubBoard: your place matches when the sheet has a stray space in your id'
   const row = sheet.rows.find((r) => r[col] === 'r-s3');
   row[col] = ' r-s3 '; // typed into the sheet by hand (Db.update never changes the id column)
   const robin = plain(env.context.clubBoard(env.signIn('robin@example.com')));
-  assert.equal(robin.students.by_asks.top.some((r) => r.id === 'r-s3'), false); // below the cut
-  assert.deepEqual(robin.students.by_asks.you.map((r) => r.id), ['r-s3']);
+  assert.deepEqual(robin.students.by_asks.top.filter((r) => r.you).map((r) => r.id), ['r-s3']);
 });
 
 test('Board.build: rows with a blank or space-only id are skipped, not lumped together', () => {
@@ -187,31 +192,29 @@ test('Board.build: before any import, slots are not ready and everyone has 0', (
   assert.ok(b.students.by_slots.every((r) => r.slots === 0));
 });
 
-test('Board.forViewer: everyone gives the whole student list; families stay at 5', () => {
+test('Board.forViewer: the whole student list for everyone, admin or not', () => {
   const roster = [...ROSTER];
   const invites = [];
   for (let i = 0; i < 14; i++) { roster.push(student('s' + i, 'Kid' + i, 'K', 'fam-a')); invites.push(inv('n' + i, 's' + i, 'st-asked', '2026-11-10')); }
   const b = Board.build({ invites, statuses: STATUSES, judgeTypes: TYPES, roster, families: FAMS, recruitingStart: '2026-11-01', today: '2026-11-30' });
-  const all = plain(Board.forViewer(b, [], '', true));
+  const all = plain(Board.forViewer(b, [], ''));
   assert.equal(all.students.by_slots.top.length, 17);
   assert.equal(all.students.by_asks.top.length, 17);
-  assert.equal(plain(Board.forViewer(b, [], '')).students.by_slots.top.length, 10);
+  assert.equal(plain(Board.forViewer(b, [], '', true)).students.by_slots.top.length, 17);
 });
 
-test('clubBoard: slots come from the import tabs, and only admins get the full list', () => {
+test('clubBoard: slots come from the import tabs, and every member gets the full list', () => {
   const env = setupEnv();
   addRivals(env);
   REG.forEach((r) => env.context.Db.append('RegisteredJudges', r));
   MATCHES.forEach((m) => env.context.Db.append('Matches', m));
-  const pat = plain(env.context.clubBoard(env.signIn('parent@example.com'), { full: true }));
-  assert.equal(pat.students.by_asks.top.length, 10); // a member asking for everyone still gets the top 10
+  const pat = plain(env.context.clubBoard(env.signIn('parent@example.com')));
+  assert.equal(pat.students.by_asks.top.length, 15);
   assert.equal(pat.slots_ready, true);
   assert.equal(pat.total_slots, 12);
-  const admin = plain(env.context.clubBoard(env.signIn('admin@example.com'), { full: true }));
+  const admin = plain(env.context.clubBoard(env.signIn('admin@example.com')));
   assert.equal(admin.students.by_asks.top.length, 15);
   assert.equal(admin.students.by_slots.top[0].name, 'Robin S.');
-  assert.equal(plain(env.context.clubBoard(env.signIn('admin@example.com'))).students.by_asks.top.length, 10);
-  assert.equal(plain(env.context.clubBoard(env.signIn('admin@example.com'), { full: 'yes' })).students.by_asks.top.length, 10);
 });
 
 // PR #29 review fixes.
@@ -293,16 +296,16 @@ test('Board.build: with no valid today, the last-7-days lists are all zero', () 
   assert.ok(b.recent.students.by_asks.every((r) => r.value === 0));
 });
 
-test('Board.forViewer: last 7 days is cut like the season, with your own places below', () => {
+test('Board.forViewer: last 7 days lists everyone too, with your own rows flagged', () => {
   const many = [];
   for (let i = 0; i < 12; i++) many.push(student('s' + i, 'Kid' + String.fromCharCode(65 + i), 'K', 'fam-a'));
   const invites = many.slice(0, 11).map((s, i) => inv('x' + i, s.id, 'st-asked', '2026-11-28'));
   const b = Board.build({ invites, statuses: STATUSES, judgeTypes: TYPES, roster: many, families: FAMS, recruitingStart: '2026-11-01', today: '2026-11-30' });
   const v = plain(Board.forViewer(b, ['s11'], 'fam-a'));
   assert.equal(v.recent.since, '2026-11-24');
-  assert.equal(v.recent.students.by_asks.top.length, 10);
-  assert.deepEqual(v.recent.students.by_asks.you.map((r) => r.id), ['s11']);
-  assert.equal(plain(Board.forViewer(b, [], '', true)).recent.students.by_asks.top.length, 12);
+  assert.equal(v.recent.students.by_asks.top.length, 12);
+  assert.deepEqual(v.recent.students.by_asks.top.filter((r) => r.you).map((r) => r.id), ['s11']);
+  assert.deepEqual(v.recent.families.by_asks.top.filter((r) => r.you).map((r) => r.id), ['fam-a']);
 });
 
 test('clubBoard: a board cached before the last-7-days lists existed, or with said-yes counts, is rebuilt at once', () => {
@@ -378,8 +381,8 @@ test('Board.build: people lists every active student and parent with asks and sl
 test('Board.forViewer: people goes to admins only', () => {
   const b = buildWithParent();
   assert.equal(plain(Board.forViewer(b, ['r-s1'], 'fam-a')).people, undefined);
-  assert.equal(plain(Board.forViewer(b, [], '', true, false)).people, undefined);
-  assert.equal(plain(Board.forViewer(b, [], '', false, true)).people.length, 4);
+  assert.equal(plain(Board.forViewer(b, [], '', false)).people, undefined);
+  assert.equal(plain(Board.forViewer(b, [], '', true)).people.length, 4);
   const v = plain(Board.forViewer(b, ['r-s1'], 'fam-a'));
   assert.equal(v.parent_asks, 2);
   assert.equal(v.asks_days.length, 5);

@@ -156,11 +156,11 @@ club asks per week (Monday to Sunday, Central time) from `recruiting_start` to t
 Interested, Said yes, Registered, Declined). Only active students count, and invites whose judge type doesn't count
 toward the goal are left out, as on the hub. Names are first and last name ("First L." if none is saved), and family names come from the
 Families tab; nothing about the people invited is returned. The club-wide part is cached for 5 minutes. Each viewer gets
-the top 10 students and top 5 families, plus their own students' and family's places below the cut (admins, who can act
-for every student, just see the top).
+every student and every family (Owner, Dec 9 2026), with their own students and family flagged `you` (admins, who can
+act for every student, get none flagged).
 
 The **Club progress** screen (a button on the hub) shows the standings with a "Rank by" choice (asks or said yes), the
-viewer's own places under a "Your place" line, a bar chart of club asks per week with the numbers in a list, and the
+viewer's own rows outlined and marked "(you)", admins' **Everyone's asks and slots** table (closed until tapped open), a bar chart of club asks per week with the numbers in a list, and the
 funnel. The chart is drawn as SVG from text and numbers only (no HTML from data).
 
 ### Admin settings and lists (Phase 2C)
@@ -241,8 +241,8 @@ Until the first import, slots show "–" and the lists rank by asks.
 - Members: tiles (slots filled in all, club asks, slots from judges we asked, days to go), the top 10 students and top 5
   families, ranked by slots or asks.
 - Admins: a control bar (it fades after a few seconds) to show **Progress** (slots filled, progress bar, days left,
-  pace, chart, milestones), the **Leaderboard** (every active student: `clubBoard(token, { full: true })` returns the
-  whole list for admins only; top 3 highlighted; a long list scrolls slowly), or **Take turns** (every 30 seconds).
+  pace, chart, milestones), the **Leaderboard** (every active student: `clubBoard(token)` returns the
+  whole list to every signed-in member; this view is admins only; top 3 highlighted; a long list scrolls slowly), or **Take turns** (every 30 seconds).
 - Students with no asks yet are never named on the screen; they're counted on one line. **Full screen** uses the
   browser's full-screen mode where the page allows it. Close or Back returns to Club progress.
 

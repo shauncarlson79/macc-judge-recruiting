@@ -2,7 +2,7 @@
  * Club progress for signed-in members (src/shared/board.js): student and family standings by asks, by "said yes", and
  * by slots filled (from the NCFCA import's matches), the same by asks and "said yes" for the last 7 days, club asks
  * per week and over time, the club ask goal, and (admins only) every person's asks and slots. Counts and names only; never details of the people invited or signed up. The club-wide part is cached for 5 minutes; each viewer's own places
- * are added per request. With { full: true }, an admin gets every student (the big screen's competition leaderboard).
+ * are flagged per request. Everyone signed in gets every student and every family (Owner, Dec 9 2026).
  *
  * Browser-callable: clubBoard (pinned by test/schema.test.js).
  */
@@ -35,15 +35,14 @@ var BoardApi = (function () {
     return board;
   }
 
-  function clubBoard(token, opts) {
+  function clubBoard(token) {
     var s = Auth.session(token);
     if (!s) return { ok: false, signedIn: false };
-    // "Your place": the students this member may act for, and their family. Admins may act for every student, so
-    // they just see the top of each list.
+    // "(you)": the students this member may act for, and their family. Admins may act for every student, so none
+    // are flagged for them.
     var admin = s.me.role === 'admin';
     var mine = admin ? [] : Access.actorsFor(s.me, s.roster).map(function (a) { return String(a.id || '').trim(); });
-    var everyone = admin && Boolean(opts && opts.full === true); // only admins ever get the whole list
-    var out = Board.forViewer(built(s.roster), mine, admin ? '' : String(s.me.family_id || '').trim(), everyone, admin);
+    var out = Board.forViewer(built(s.roster), mine, admin ? '' : String(s.me.family_id || '').trim(), admin);
     // The club ask goal (as on the hub); the stretch goal is this plus the asks parents logged (Owner, Dec 7 2026).
     try { out.ask_goal = InvitesApi.clubAskGoal(s.roster); } catch (e) { out.ask_goal = null; }
     out.ok = true;
@@ -57,4 +56,4 @@ var BoardApi = (function () {
 })();
 
 // Browser-callable entry point (google.script.run). Keep this list in sync with test/schema.test.js.
-function clubBoard(token, opts) { return publicCall_(function () { return BoardApi.clubBoard(token, opts); }); }
+function clubBoard(token) { return publicCall_(function () { return BoardApi.clubBoard(token); }); }

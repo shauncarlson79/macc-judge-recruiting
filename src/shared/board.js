@@ -213,35 +213,33 @@ var Board = (function () {
   }
 
   /**
-   * Trims a built board for one viewer: top 10 students and top 5 families, plus their own places below the cut (season
-   * and last 7 days alike).
-   * everyone: the whole student list (the admins' competition leaderboard); families stay at the top 5.
+   * Shapes a built board for one viewer: every student and every family, season and last 7 days alike (Owner, Dec 9
+   * 2026; was top 10 students and top 5 families). The viewer's own students and family are flagged `you` in place.
+   * `you` (rows below a cut) stays in the shape, always empty, so older screens still read it. The big screen keeps
+   * its own top 10 / top 5 on the client.
    */
-  function recentFor(recent, n, mine, fam, cut) {
-    var r = recent || {}, st = r.students || {}, fa = r.families || {};
-    return {
-      since: r.since || '',
-      students: { by_asks: cut(st.by_asks, n, mine) },
-      families: { by_asks: cut(fa.by_asks, 5, fam) }
+  function forViewer(board, mine, myFamily, admin) {
+    var fam = myFamily ? [myFamily] : [];
+    var all = function (list, ids) {
+      return { top: (list || []).map(function (r) {
+        var o = {};
+        Object.keys(r).forEach(function (k) { o[k] = r[k]; });
+        if (ids.indexOf(r.id) >= 0) o.you = true;
+        return o;
+      }), you: [] };
     };
-  }
-
-  function forViewer(board, mine, myFamily, everyone, admin) {
-    var cut = function (list, n, ids) {
-      list = list || [];
-      return { top: list.slice(0, n), you: list.slice(n).filter(function (r) { return ids.indexOf(r.id) >= 0; }) };
+    var lists = function (from, ids) {
+      from = from || {};
+      return { by_asks: all(from.by_asks, ids), by_slots: all(from.by_slots, ids) };
     };
-    var fam = myFamily ? [myFamily] : [], n = everyone ? Infinity : 10;
-    var lists = function (from, size, ids) {
-      return { by_asks: cut(from.by_asks, size, ids), by_slots: cut(from.by_slots, size, ids) };
-    };
+    var r = board.recent || {}, rst = r.students || {}, rfa = r.families || {};
     var out = {
       total_asks: board.total_asks, parent_asks: board.parent_asks || 0, asks_days: board.asks_days || [],
       total_slots: board.total_slots || 0, slots_ready: Boolean(board.slots_ready),
       students_waiting: board.students_waiting || 0,
       weeks: board.weeks,
-      students: lists(board.students, n, mine), families: lists(board.families, 5, fam),
-      recent: recentFor(board.recent, n, mine, fam, cut)
+      students: lists(board.students, mine), families: lists(board.families, fam),
+      recent: { since: r.since || '', students: { by_asks: all(rst.by_asks, mine) }, families: { by_asks: all(rfa.by_asks, fam) } }
     };
     if (admin) out.people = board.people || []; // every person's asks and slots: admins only (Owner, Dec 7 2026)
     return out;

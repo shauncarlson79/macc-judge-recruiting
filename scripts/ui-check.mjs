@@ -941,16 +941,17 @@ async function signIn(page, email) {
   check(await page.locator('#board-weeks svg rect').count() > 0 && /Week of/.test(await page.textContent('#board-weeks-table')), 'board: weekly chart or table missing');
   check(!/Grace|Hopper/.test(await page.textContent('#view-board')), 'board: an invitee name was shown');
   await audit(page, 'board');
-  check(await page.locator('#board-students li.sep').count() === 0, 'board: "Your place" shown with everyone in the top 10');
-  // A bigger club: the Evans and their students fall below the cut, under a "Your place" line.
+  check(await page.locator('#board-students li.you').count() > 0, 'board: your students not marked');
+  // A bigger club: every student and family is still listed (Owner, Dec 9 2026), the viewer's own rows marked in place.
   await page.evaluate(() => { window.previewBigClub = true; });
   await page.click('#board-back');
   await page.waitForSelector('#view-welcome:not([hidden])');
   await page.click('#go-board');
-  await page.waitForFunction(() => document.querySelector('#board-families li.sep'));
-  const below = await page.textContent('#board-students');
-  check(/Your place/.test(below) && /\(you\)/.test(below.split('Your place')[1] || ''), `board: your place below the cut not shown ${below}`);
-  check(/Your place.*Evans/.test(await page.textContent('#board-families')), 'board: your family below the cut not shown');
+  await page.waitForFunction(() => /RivalL/.test(document.querySelector('#board-families').textContent));
+  check(await page.locator('#board-families li').count() >= 14 && await page.locator('#board-students li').count() >= 13, 'board: not every student and family listed');
+  check(!/Your place/.test(await page.textContent('#board-students')), 'board: "Your place" line still shown');
+  check(/Evans/.test(await page.textContent('#board-families li.you')), 'board: your family not marked in the list');
+  check(/\(you\)/.test(await page.textContent('#board-students li.you >> nth=0')), 'board: your student not marked (you)');
   check(await page.locator('#board-weeks-table dt').count() > 0 && await page.locator('#board-weeks-table tr').count() === 0, 'board: numbers are not a list');
   await page.evaluate(() => { window.previewBigClub = false; });
   await page.click('#board-back');
@@ -1646,8 +1647,11 @@ for (const theme of ['light', 'dark']) {
   await page.waitForSelector('#view-admin:not([hidden])'); // admins land on the Admin home, no student picked
   await page.click('#admin-board');
   await page.waitForSelector('#view-board:not([hidden])');
-  // Admins only: every active student and parent with asks and slots, sortable, totals matching the club.
-  check(await page.isVisible('#board-people-wrap') && /Parent/.test(await page.textContent('#board-people')) &&
+  // Admins only: every active student and parent with asks and slots, sortable, totals matching the club. Closed until
+  // its heading is tapped (Owner, Dec 9 2026).
+  check(await page.isVisible('#board-people-wrap') && await page.isHidden('#board-people-wrap table'), 'board admin: everyone\u2019s asks and slots should start closed');
+  await page.click('#board-people-more > summary');
+  check(await page.isVisible('#board-people-wrap table') && /Parent/.test(await page.textContent('#board-people')) &&
     (await page.textContent('#board-people-asks')) === (await page.textContent('#board-asks-n')), 'board admin: everyone\u2019s asks and slots missing or off');
   await page.click('#board-people-wrap th[data-sort="name"] button');
   check((await page.getAttribute('#board-people-wrap th[data-sort="name"]', 'aria-sort')) === 'ascending', 'board admin: sort by name did not apply');
