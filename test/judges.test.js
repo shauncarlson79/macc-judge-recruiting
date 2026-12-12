@@ -470,6 +470,30 @@ test('Judges.creditNotes: “other” for another family, “undecided” for no
   assert.deepEqual(plain(Judges.creditNotes(mine, rows, m, ROSTER, 'r-s1')), {}); // no statuses: nothing is Registered
 });
 
+test('Judges.slotCounts: slots for Registered asks on the list (0 kept, matches added up), nothing otherwise', () => {
+  const rows = [{ id: 'rj-1', first_name: 'Maria', last_name: 'Lopez', slots: '3', active: 'TRUE' }, { id: 'rj-2', first_name: 'Ben', last_name: 'Ng', slots: '0', active: 'TRUE' },
+    { id: 'rj-3', first_name: 'Cy', last_name: 'Fam', slots: '2', active: 'FALSE' }, { id: 'rj-4', first_name: 'Di', last_name: 'Two', slots: '1', active: 'TRUE' },
+    { id: 'rj-5', first_name: 'Di', last_name: 'Two', slots: 'x', active: 'TRUE' }, { id: 'rj-6', first_name: 'Di', last_name: 'Two', slots: '2', active: 'TRUE' }];
+  const reg = { status_id: 'st-registered' };
+  const mine = [inv('i-1', 'r-s1', reg), inv('i-2', 'r-s1', { ...reg, first_name: 'Ben', last_name: 'Ng' }),
+    inv('i-3', 'r-s1', { ...reg, first_name: 'Cy', last_name: 'Fam' }), inv('i-4', 'r-s1', { ...reg, first_name: 'No', last_name: 'Judge' }),
+    inv('i-5', 'r-s1', { first_name: 'Ben', last_name: 'Ng' }), inv('i-6', 'r-s1', { ...reg, first_name: 'Di', last_name: 'Two' })];
+  const statuses = [{ id: 'st-asked', stage: 'asked' }, { id: 'st-registered', stage: ' Registered ' }];
+  // i-3: judge removed; i-4: not on the list; i-5: only Asked. None get a slot line (Owner, Dec 11).
+  assert.deepEqual(plain(Judges.slotCounts(mine, rows, statuses)), { 'i-1': 3, 'i-2': 0, 'i-6': 3 });
+  assert.deepEqual(plain(Judges.slotCounts(mine, rows)), {}); // no statuses: nothing is Registered
+});
+
+test('hubData: slot counts reach the recruiter for a judge credited to another family, with no name', () => {
+  const env = setupEnv();
+  const admin = env.signIn('admin@example.com');
+  env.context.judgeSave(admin, { ...ENTRY, referred_by_id: 'r-s3', slots: '0' });
+  const r = plain(env.context.logInvite(env.signIn('parent@example.com'), 'r-s1', askLookups(env), true));
+  assert.equal(r.ok, true, r.message);
+  assert.deepEqual(r.slot_counts, { [r.saved]: 0 });
+  assert.doesNotMatch(JSON.stringify(r), /Robin/);
+});
+
 // Gemini review, PR 75.
 test('dailyRegisteredRefresh: Refresh now never uses up the trigger’s 20-hour limit', () => {
   const env = setupEnv();

@@ -132,6 +132,8 @@ var InvitesApi = (function () {
       hub: Invites.hub(mine, contacts, lk.statuses, goals, todayFor(cfg), lk.judgeTypes, cfg.timezone),
       // Asks that match a registered judge credited to another family ('other') or to no one yet ('undecided').
       credit_notes: Judges.creditNotes(mine, reg.rows, reg.matches, s.roster, actorId, lk.statuses),
+      // Slots each Registered ask's judge signed up for (0 shows red); none until the judge is on the list.
+      slot_counts: Judges.slotCounts(mine, reg.rows, lk.statuses),
       // Registered judges and slots credited to this recruiter (asks are the personal target; slots add to the club's).
       credit: Judges.creditFor(reg.rows, reg.matches, actorId),
       // Club row on the hub: all counted asks (the cached club board), and the slots filled and judges from the

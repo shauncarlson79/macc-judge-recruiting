@@ -283,6 +283,7 @@ const FAKE_SERVER = `
       hub: Invites.hub(mine, contacts, LOOKUPS.statuses, goals, TODAY, LOOKUPS.judgeTypes),
       credit: Judges.creditFor(judgeRows, judgeMatches, actorId),
       credit_notes: Judges.creditNotes(mine, judgeRows, judgeMatches, rosterRows, actorId, LOOKUPS.statuses),
+      slot_counts: Judges.slotCounts(mine, judgeRows, LOOKUPS.statuses),
       club: { slots: stats().slots, need: 356, target: 380, slot_goal: 380, asks: invites.length + 6, ask_goal: 7 * 9, judges: stats().judges }
     };
   }
