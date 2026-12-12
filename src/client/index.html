@@ -233,6 +233,7 @@
     .plist { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
     .prow { width: 100%; min-height: 56px; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 14px; border: 2px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--fg); font: 600 17px var(--body); cursor: pointer; text-align: left; }
     .prow small { color: var(--muted); font-weight: 500; font-size: 14px; text-align: right; min-width: 0; overflow-wrap: anywhere; } /* long emails wrap */
+    .slots-zero { color: var(--error); font-weight: 700; } /* a registered judge with 0 slots: worth a follow-up */
     .empty { color: var(--muted); font-size: 15px; margin: 0; }
     .warn-box { border: 2px solid var(--error); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
     .warn-box p { margin: 0; font-weight: 600; }
@@ -1639,6 +1640,13 @@
       return CREDIT_NOTE[n] ? ' · ' + CREDIT_NOTE[n] : '';
     }
 
+    /** Slots a Registered ask's judge signed up for, from the club's list; null until the judge is on it (Owner, Dec 11). */
+    function slotCount(p) {
+      var c = p.stage === 'registered' && state.hub && state.hub.slot_counts ? state.hub.slot_counts[p.id] : null;
+      return typeof c === 'number' ? c : null;
+    }
+    function slotsLabel(n) { return n + (n === 1 ? ' slot' : ' slots'); }
+
     function fillList(id, people, emptyText) {
       var list = $(id);
       while (list.firstChild) list.removeChild(list.firstChild);
@@ -1649,8 +1657,12 @@
         b.type = 'button';
         b.className = 'prow';
         b.appendChild(text('span', p.first_name + ' ' + p.last_name));
-        b.appendChild(text('small', stageLabel(p) + (p.last_contact ? ' · ' + fmtDate(p.last_contact) : '') +
+        var sm = text('small', stageLabel(p));
+        var slots = slotCount(p);
+        if (slots !== null) { sm.appendChild(document.createTextNode(' · ')); sm.appendChild(text('span', slotsLabel(slots), slots ? '' : 'slots-zero')); }
+        sm.appendChild(document.createTextNode((p.last_contact ? ' · ' + fmtDate(p.last_contact) : '') +
           (p.counts_toward_goal === false ? ' · doesn\u2019t count toward your goal' : '') + creditNote(p)));
+        b.appendChild(sm);
         b.addEventListener('click', function () { cancelCalls(); showPerson(p.id, true); }); // drop a pending "Log an invite" load
         li.appendChild(b);
         list.appendChild(li);
@@ -1823,6 +1835,8 @@
         ['Judge type', labelFor(lk.judgeTypes, p.judge_type_id) || '—'], ['Logged', p.logged ? fmtDate(p.logged) : '—'],
         ['Last contact', p.last_contact ? fmtDate(p.last_contact) : '—']]
         .forEach(function (row) { dl.appendChild(text('dt', row[0])); dl.appendChild(text('dd', row[1])); });
+      var slots = slotCount(p); // only once the judge is on the club's list
+      if (slots !== null) { dl.appendChild(text('dt', 'Slots registered')); dl.appendChild(text('dd', slotsLabel(slots), slots ? '' : 'slots-zero')); }
       // Registered is the club's to set: members don't see it as a choice, and can't change an invite the club confirmed.
       var confirmer = !!state.hub.can_confirm && !viewingAs(); // seen as a student, as their family sees it
       var locked = p.stage === 'registered' && !confirmer;

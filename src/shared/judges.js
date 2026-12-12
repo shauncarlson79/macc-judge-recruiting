@@ -422,10 +422,34 @@ var Judges = (function () {
     return out;
   }
 
+  /**
+   * For a recruiter's hub: slots each Registered invite's judge signed up for, from the admin's Registered judges list.
+   * { inviteId: slots }. Shown whoever the judge is credited to (Owner, Dec 11); several matching judges add up.
+   * A judge matches by samePerson or by an admin's link in Matches (a close match settled in Needs review).
+   * A Registered invite with no matching active judge gets no entry (no slot line until the judge is on the list).
+   */
+  function slotCounts(myInvites, rows, statuses, matches) {
+    var registered = Object.create(null);
+    (statuses || []).forEach(function (st) { if (st && trimmed(st.stage).toLowerCase() === 'registered') registered[trimmed(st.id)] = true; });
+    var judges = activeRows(rows), first = matchOf(matches), out = Object.create(null);
+    var linked = function (r, iid) { var m = first[trimmed(r.id)]; return !!m && trimmed(m.invite_id) === iid; };
+    (myInvites || []).forEach(function (inv) {
+      var iid = trimmed(inv && inv.id);
+      if (!iid || !registered[trimmed(inv.status_id)]) return;
+      var hits = judges.filter(function (r) { return samePerson(r, inv) || linked(r, iid); });
+      if (!hits.length) return;
+      out[iid] = hits.reduce(function (sum, r) {
+        var n = Number(trimmed(r.slots));
+        return sum + (isFinite(n) && n > 0 ? Math.floor(n) : 0);
+      }, 0);
+    });
+    return out;
+  }
+
   return {
     validate: validate, checkReferrer: checkReferrer, referrers: referrers, list: list, totals: totals,
     creditFor: creditFor, findInvite: findInvite, activeRows: activeRows, fullName: fullName, typeIdFor: typeIdFor,
-    samePerson: samePerson, nearPerson: nearPerson, judgesFor: judgesFor, refreshPlan: refreshPlan, creditNotes: creditNotes,
+    samePerson: samePerson, nearPerson: nearPerson, judgesFor: judgesFor, refreshPlan: refreshPlan, creditNotes: creditNotes, slotCounts: slotCounts,
     reviewItems: reviewItems, autoKey: autoKey
   };
 })();
