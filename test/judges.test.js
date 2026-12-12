@@ -482,6 +482,11 @@ test('Judges.slotCounts: slots for Registered asks on the list (0 kept, matches 
   // i-3: judge removed; i-4: not on the list; i-5: only Asked. None get a slot line (Owner, Dec 11).
   assert.deepEqual(plain(Judges.slotCounts(mine, rows, statuses)), { 'i-1': 3, 'i-2': 0, 'i-6': 3 });
   assert.deepEqual(plain(Judges.slotCounts(mine, rows)), {}); // no statuses: nothing is Registered
+  // Gemini review, PR 78: a close match an admin linked in Needs review (Bob vs Robert) counts too.
+  const bob = [inv('i-7', 'r-s1', { ...reg, first_name: 'Bob', last_name: 'Miller' })];
+  const robert = [{ id: 'rj-7', first_name: 'Robert', last_name: 'Miller', slots: '0', active: 'TRUE' }];
+  assert.deepEqual(plain(Judges.slotCounts(bob, robert, statuses)), {});
+  assert.deepEqual(plain(Judges.slotCounts(bob, robert, statuses, [{ registered_judge_id: 'rj-7', invite_id: 'i-7', credited_to_id: 'r-s1' }])), { 'i-7': 0 });
 });
 
 test('hubData: slot counts reach the recruiter for a judge credited to another family, with no name', () => {
