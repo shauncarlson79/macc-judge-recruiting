@@ -8,8 +8,12 @@
     // Apply a saved Light/Dark choice before the page draws, so the colors don't flash. No choice = System.
     try { var t = window.localStorage.getItem('macc.theme'); if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t); } catch (e) { /* storage blocked: System */ }
   </script>
+  <!-- Fonts never hold up the first paint (speed audit Q7): the stylesheet loads alongside the page and the text shows in
+       the fallback font until it arrives. The font files come from fonts.gstatic.com, so connect to both hosts early. -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap" media="print" onload="this.media='all'">
+  <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap"></noscript>
   <style>
     /* Open Doors: NCFCA gold and blue. One question per screen; 17 px text; 48 px buttons. */
     :root {
@@ -1438,15 +1442,26 @@
     }
 
     // After sign-in, load the Guide, organizations, and Club progress in the background (after the hub has started),
-    // so the first tap on any of them opens at once.
+    // so the first tap on any of them opens at once. One call brings all three (memberWarmup); a part that didn't load,
+    // or that a newer load or save replaced meanwhile, is left for that screen to load as usual.
     function prefetch() {
       var me = state.me;
       setTimeout(function () {
-        if (state.me !== me) return;
-        if (!state.guide) quietCall('memberContent', [], function (r) { if (r.guide && !state.guide) { state.guide = r.guide; state.mine = r.mine || {}; renderGuide(r.guide); } });
-        if (!state.orgs) quietCall('orgData', [], function (r) { if (!state.orgs) setOrgs(r); }, 'orgs');
-        if (!state.board) quietCall('clubBoard', [], function (r) { if (!state.board) setBoard(r); }, 'board');
+        if (state.me !== me || (state.guide && state.orgs && state.board)) return;
+        var v = { orgs: ver.orgs, board: ver.board };
+        quietCall('memberWarmup', [], function (r) {
+          var c = r.content;
+          if (c && c.ok && c.guide && !state.guide) { state.guide = c.guide; state.mine = c.mine || {}; renderGuide(c.guide); }
+          if (r.orgs && r.orgs.ok && !state.orgs && ver.orgs === v.orgs) setOrgs(r.orgs);
+          if (r.board && r.board.ok && !state.board && ver.board === v.board) setBoard(r.board);
+        });
       }, 1500);
+    }
+
+    // A hub that came back with the sign-in check or the code (speed audit Q1), so the hub shows without a second call.
+    function takeHub(r) {
+      if (r.hub && r.hub.ok && r.hub.actor) setHub(r.hub);
+      delete r.hub;
     }
 
     function hubIsFresh() { return hubIsCurrent() && Date.now() - hubFreshAt < 30000; }
@@ -4595,6 +4610,7 @@
           return;
         }
         store.set(TOKEN_KEY, r.token);
+        takeHub(r);
         signedIn(r, true);
       });
     });
@@ -4996,10 +5012,12 @@
 
     // On load: if this device is signed in, check the session is still good. Forget it only when the server
     // says it has ended, not after a dropped connection.
+    // The person this device last recruited as comes along, so their hub can come back in the same answer (an admin
+    // gets one only while seeing the app as someone).
     var saved = store.get(TOKEN_KEY);
     if (saved) {
-      call('public', 'whoAmI', [saved], function (r) {
-        if (r.ok) signedIn(r, 'replace');
+      call('public', 'whoAmI', [saved, store.get(ACTOR_KEY) || '', store.get(VIEWAS_KEY) === '1'], function (r) {
+        if (r.ok) { takeHub(r); signedIn(r, 'replace'); }
         else if (r.signedIn === false) forget();
       });
     }

@@ -65,8 +65,8 @@ var Auth = (function () {
     return rec.count <= rule.limit;
   }
 
-  function findActiveByEmail(email) {
-    var rows = Db.readTable('Roster');
+  function findActiveByEmail(email, roster) {
+    var rows = roster || Db.readTable('Roster');
     for (var i = 0; i < rows.length; i++) {
       if (Access.isValidMember(rows[i]) && Access.normalizeEmail(rows[i].email) === email) return rows[i];
     }
@@ -106,20 +106,23 @@ var Auth = (function () {
     var e = Access.normalizeEmail(email);
     var c = String(code == null ? '' : code).replace(/\s+/g, '');
     if (!e || !/^\d{6}$/.test(c)) return { ok: false, message: BAD_CODE };
-    return Db.withLock(function () {
+    // The lock hands back the answer and, apart from it, who signed in and the roster, so roster rows are never on
+    // the answer itself (PR #81 review).
+    var done = Db.withLock(function () {
       var now = authNow_();
       var key = 'code:' + sha256Hex(e);
       var rec = readJson(key);
-      if (!rec || rec.expiresAt <= now) { cache().remove(key); return { ok: false, message: BAD_CODE }; }
+      if (!rec || rec.expiresAt <= now) { cache().remove(key); return { out: { ok: false, message: BAD_CODE } }; }
       if (!Access.safeEqual(rec.hash, sha256Hex(c + ':' + e))) {
         rec.tries++;
         if (rec.tries >= CODE_TRIES) cache().remove(key);
         else cache().put(key, JSON.stringify(rec), Math.max(1, Math.ceil((rec.expiresAt - now) / 1000)));
-        return { ok: false, message: BAD_CODE };
+        return { out: { ok: false, message: BAD_CODE } };
       }
       cache().remove(key);
-      var person = findActiveByEmail(e);
-      if (!person) return { ok: false, message: BAD_CODE };
+      var roster = Db.readTable('Roster'); // read once, before the writes below make Db forget it
+      var person = findActiveByEmail(e, roster);
+      if (!person) return { out: { ok: false, message: BAD_CODE } };
       var token = randomHex(64);
       var days = Db.config().values.session_days;
       Db.append('Sessions', {
@@ -132,10 +135,32 @@ var Auth = (function () {
       Db.append('AuditLog', {
         at: new Date(now).toISOString(), actor_id: person.id, action: 'sign_in', table: 'Sessions', row_id: '', summary: 'Signed in'
       });
-      var info = describe(person);
+      var info = describe(person, roster);
       info.token = token;
-      return info;
+      return { out: info, s: { me: person, roster: roster } };
     });
+    var out = done.out;
+    if (!out.ok) return out;
+    // Someone who recruits only as one person goes straight to their hub, so it comes back with the sign-in
+    // (speed audit Q1). Anyone with a choice picks first, and their hub loads after.
+    var only = out.actors.length === 1 ? out.actors[0] : null;
+    if (only && isRecruitAs(done.s.me, only)) withHub(out, done.s, only.id);
+    return out;
+  }
+
+  /** An admin's own row lands on the Admin home, not a hub; everyone else recruits as the actor. */
+  function isRecruitAs(me, actor) { return !!actor && me.role !== 'admin'; }
+
+  /**
+   * Adds the hub for actorId to a sign-in answer, when the person may act for them (InvitesApi.hubFor checks again).
+   * A hub that fails to build is simply left out: the browser asks for it the usual way.
+   */
+  function withHub(out, s, actorId) {
+    try {
+      var hub = InvitesApi.hubFor(s, actorId);
+      if (hub && hub.ok) out.hub = hub;
+    } catch (e) { /* the browser loads the hub on its own */ }
+    return out;
   }
 
   /** The signed-in roster row for a token, or null. Expired, unknown, or removed people get null. */
@@ -177,9 +202,19 @@ var Auth = (function () {
     };
   }
 
-  function whoAmI(token) {
+  /**
+   * The signed-in person and who they may recruit as. With hubActorId (the person this device last recruited as), the
+   * hub for them comes back too, saving the browser a second call on every app open (speed audit Q1). viewingAs: an
+   * admin's device was seeing the app as that person.
+   */
+  function whoAmI(token, hubActorId, viewingAs) {
     var s = session(token);
-    return s ? describe(s.me, s.roster) : { ok: false, signedIn: false };
+    if (!s) return { ok: false, signedIn: false };
+    var out = describe(s.me, s.roster);
+    // An admin lands on the Admin home (no hub) unless the device was seeing the app as someone.
+    var wantsHub = typeof hubActorId === 'string' && hubActorId && (s.me.role !== 'admin' || viewingAs === true);
+    if (wantsHub) withHub(out, s, hubActorId);
+    return out;
   }
 
   function signOut(token) {
@@ -246,5 +281,5 @@ function publicCall_(fn) {
 // Browser-callable entry points (google.script.run). Keep this list in sync with test/schema.test.js.
 function requestCode(email) { return publicCall_(function () { return Auth.requestCode(email); }); }
 function verifyCode(email, code) { return publicCall_(function () { return Auth.verifyCode(email, code); }); }
-function whoAmI(token) { return publicCall_(function () { return Auth.whoAmI(token); }); }
+function whoAmI(token, hubActorId, viewingAs) { return publicCall_(function () { return Auth.whoAmI(token, hubActorId, viewingAs); }); }
 function signOut(token) { return publicCall_(function () { return Auth.signOut(token); }); }

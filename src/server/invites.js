@@ -155,6 +155,12 @@ var InvitesApi = (function () {
     return g.error || build(g.s, actorId);
   }
 
+  /** The hub for a session already checked (whoAmI, verifyCode), or null when this person may not act for actorId. */
+  function hubFor(s, actorId) {
+    if (typeof actorId !== 'string' || !Access.canActFor(s.me, s.roster, actorId)) return null;
+    return build(s, actorId);
+  }
+
   function logInvite(token, actorId, entry, confirmDuplicate) {
     var g = gate(token, actorId);
     if (g.error) return g.error;
@@ -261,7 +267,7 @@ var InvitesApi = (function () {
     return studentGoals(Db.config().values, roster).asksPerStudent * activeStudents(roster).length;
   }
 
-  return { hubData: hubData, logInvite: logInvite, updateInvite: updateInvite, studentGoals: studentGoals, clubAskGoal: clubAskGoal };
+  return { hubData: hubData, hubFor: hubFor, logInvite: logInvite, updateInvite: updateInvite, studentGoals: studentGoals, clubAskGoal: clubAskGoal };
 })();
 
 // Browser-callable entry points (google.script.run). Keep this list in sync with test/schema.test.js.
