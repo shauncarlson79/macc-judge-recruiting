@@ -125,3 +125,67 @@ test('Db memo: clearConfigCache drops the cached Config tab', () => {
   Db.clearConfigCache();
   assert.equal(Db.readTable('Config').find((r) => r.key === 'slot_target').value, '999');
 });
+
+// Batched writes (speed audit Q4): a run of updates reads the tab once, writes side-by-side columns together, and never
+// touches the cells between them.
+function countReads(env) {
+  const n = { reads: 0, writes: 0 };
+  const sheets = [...env.spreadsheet.sheets.values()];
+  const Range = sheets[0].getRange(1, 1).constructor;
+  const get = Range.prototype.getValues, set = Range.prototype.setValues, one = Range.prototype.setValue;
+  Range.prototype.getValues = function () { n.reads++; return get.apply(this, arguments); };
+  Range.prototype.setValues = function () { n.writes++; return set.apply(this, arguments); };
+  Range.prototype.setValue = function () { n.writes++; return one.apply(this, arguments); };
+  n.stop = () => { Object.assign(Range.prototype, { getValues: get, setValues: set, setValue: one }); };
+  return n;
+}
+
+test('Db.update: many updates to one tab under one lock read it once', () => {
+  const { env, Db } = setup();
+  ['f1', 'f2', 'f3'].forEach((id) => Db.append('Families', { id, name: id, active: 'TRUE' }));
+  Db.forgetAll();
+  const n = countReads(env);
+  try {
+    Db.withLock(() => {
+      ['f1', 'f2', 'f3'].forEach((id) => assert.equal(Db.update('Families', 'id', id, { name: id + '!' }), true));
+      assert.equal(Db.update('Families', 'id', 'nope', { name: 'x' }), false);
+      assert.deepEqual(names(Db.readTable('Families')), ['f1!', 'f2!', 'f3!'], 'read back without another read');
+      Db.append('Families', { id: 'f4', name: 'Four', active: 'TRUE' });
+      assert.equal(Db.update('Families', 'id', 'f4', { name: 'Four!' }), true, 'a row appended under the lock can be updated');
+    });
+  } finally { n.stop(); }
+  assert.equal(n.reads, 1, 'one read of the tab');
+  Db.forgetAll();
+  env.cache.clear();
+  assert.deepEqual(names(Db.readTable('Families')), ['f1!', 'f2!', 'f3!', 'Four!'], 'the sheet has every write');
+});
+
+test('Db.update: side-by-side columns go in one write; cells between changed columns are left alone', () => {
+  const { env, Db } = setup();
+  Db.append('Families', { id: 'f1', name: 'Alpha', active: 'TRUE' });
+  const raw = env.spreadsheet.getSheetByName('Families');
+  const h = raw.rows[0];
+  const idC = h.indexOf('id'), nameC = h.indexOf('name'), activeC = h.indexOf('active');
+  // A value typed by hand in a column the update doesn't name must survive.
+  const others = h.map((x, i) => i).filter((i) => ![idC, nameC, activeC].includes(i));
+  others.forEach((i) => raw.write(2, i + 1, 'kept ' + i));
+  Db.forgetAll();
+  const n = countReads(env);
+  try { assert.equal(Db.update('Families', 'id', 'f1', { name: 'Beta', active: 'FALSE', nope: 'x' }), true); } finally { n.stop(); }
+  assert.equal(raw.cell(2, nameC + 1), 'Beta');
+  assert.equal(raw.cell(2, activeC + 1), 'FALSE');
+  assert.equal(raw.cell(2, idC + 1), 'f1', 'the key column is never written');
+  others.forEach((i) => assert.equal(raw.cell(2, i + 1), 'kept ' + i));
+  assert.equal(n.writes, Math.abs(nameC - activeC) === 1 ? 1 : 2, 'one write per run of side-by-side columns');
+});
+
+test('Db.update: opts.where and opts.all still pick the right rows', () => {
+  const { Db } = setup();
+  Db.append('UserScripts', { roster_id: 'r1', script_id: 's1', html: 'a' });
+  Db.append('UserScripts', { roster_id: 'r1', script_id: 's2', html: 'b' });
+  Db.append('UserScripts', { roster_id: 'r1', script_id: 's1', html: 'c' });
+  assert.equal(Db.update('UserScripts', 'roster_id', 'r1', { html: 'z' }, { all: true, where: { script_id: 's1' } }), true);
+  Db.forgetAll();
+  assert.deepEqual(Array.from(Db.readTable('UserScripts'), (r) => r.html), ['z', 'b', 'z']);
+  assert.equal(Db.update('UserScripts', 'roster_id', 'r1', { html: 'y' }, { where: { script_id: 's9' } }), false);
+});
