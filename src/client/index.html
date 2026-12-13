@@ -326,6 +326,43 @@
       .big-controls { position: static; max-width: none; justify-content: flex-start; box-shadow: none; }
       .big-controls.faded:not(:has(:focus-visible)) { opacity: 1; pointer-events: auto; }
     }
+    /* Registered judges, table view (admins): a computer-width table; the page's column widens while it shows. */
+    body.wide .wrap { max-width: 1400px; }
+    .jt-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+    .jt-tag { flex: none; background: var(--soft); border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; font-size: 13px; font-weight: 600; color: var(--muted); }
+    .jt-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 24px; }
+    .jt-bar .field { flex: 1 1 280px; max-width: 420px; }
+    .jt-scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; }
+    .jt { width: 100%; min-width: 1100px; border-collapse: collapse; font-size: 15px; }
+    .jt th { background: #16324f; color: #fff; text-align: left; font-weight: 700; padding: 0 12px; height: 46px; white-space: nowrap; border-right: 1px solid rgba(255, 255, 255, .15); }
+    .jt th:last-child, .jt td:last-child { border-right: 0; }
+    .jt th button { background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; }
+    .jt th button:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
+    .jt th .sa { opacity: .55; font-size: 12px; }
+    .jt th[aria-sort] .sa { opacity: 1; color: var(--gold); }
+    .jt td { padding: 5px 12px; border-top: 1px solid var(--line); border-right: 1px solid var(--line); vertical-align: middle; white-space: nowrap; }
+    .jt tbody tr:not(.jt-group):not(.jt-del):not(.jt-form):nth-child(even) td { background: var(--soft); } /* stripes never hide a group, form or remove row */
+    .jt .num { text-align: right; }
+    .jt .act { text-align: center; width: 1%; }
+    .jt .un, .jt .dash { color: var(--muted); }
+    .jt .un { font-style: italic; }
+    .jt .zero { color: var(--error); font-weight: 700; }
+    .jt tr.jt-group td { background: var(--surface); font-family: var(--display); font-weight: 700; font-size: 16px; padding: 12px 12px 6px; border-top: 2px solid var(--fg); }
+    .jt tr.jt-group small { font-family: var(--body); font-weight: 600; color: var(--muted); font-size: 13px; margin-left: 8px; }
+    .jt tr.jt-form td { background: var(--soft); padding: 5px 6px; }
+    .jt tr.jt-form input, .jt tr.jt-form select { min-height: 44px; border-radius: 8px; padding: 4px 8px; font-size: 15px; min-width: 0; }
+    .jt tr.jt-del td { background: color-mix(in srgb, var(--error) 14%, var(--surface)); }
+    .jt-icon { width: 44px; height: 44px; border-radius: 10px; border: 0; display: inline-flex; align-items: center; justify-content: center; margin: 0 3px; cursor: pointer; vertical-align: middle; }
+    .jt-icon svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+    .jt-edit { background: var(--blue); color: var(--on-blue); }
+    .jt-remove { background: var(--error); color: var(--bg); }
+    .jt-icon:focus-visible, .jt-small:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+    .jt-small { min-height: 44px; border-radius: 8px; padding: 0 10px; font: 700 14px var(--body); border: 2px solid var(--line); background: var(--surface); color: var(--fg); cursor: pointer; margin: 0 2px; }
+    .jt-small.go { background: var(--blue); border-color: var(--blue); color: var(--on-blue); }
+    .jt-small.stop { background: var(--error); border-color: var(--error); color: var(--bg); }
+    .jt-ask { color: var(--error); font-weight: 700; font-size: 14px; margin-right: 6px; }
+    .jt-foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .jt-foot .btn { width: auto; }
     .print-title { font-weight: 700; margin: 0 0 6px; }
     .print-item { border-top: 1px solid var(--line); padding-top: 12px; }
     .print-links { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; overflow-wrap: anywhere; }
@@ -483,6 +520,7 @@
           <p class="note" id="judges-summary">Enter each judge who signs up on NCFCA. The public slot count is the total of this list.</p>
           <button type="button" class="btn btn-primary" id="judges-add">Add a registered judge</button>
           <button type="button" class="btn btn-secondary" id="go-judges">See all registered judges</button>
+          <button type="button" class="btn btn-secondary" id="go-jtable">Open table view (computer)</button>
         </section>
         <div class="links">
           <button type="button" class="link" id="admin-sign-out">Sign out</button>
@@ -811,6 +849,37 @@
         <button type="button" class="btn btn-secondary" id="jedit-back">Back</button>
       </section>
 
+      <!-- Registered judges, table view (admins): the same list as a wide table, edited in place -->
+      <section class="card" id="view-jtable" aria-labelledby="h-jtable" hidden>
+        <div class="jt-top">
+          <div class="stack" style="gap:4px">
+            <h2 id="h-jtable" tabindex="-1">Registered judges &middot; table view</h2>
+            <p class="note" id="jtable-total"></p>
+          </div>
+          <span class="jt-tag">Made for a computer screen</span>
+        </div>
+        <div class="jt-bar">
+          <fieldset class="chips" id="jtable-sort"><legend>Sort by</legend></fieldset>
+          <fieldset class="chips" id="jtable-group"><legend>Group by</legend></fieldset>
+          <div class="field"><label for="jtable-filter">Filter</label><input id="jtable-filter" type="search" autocomplete="off" placeholder="Name, type, email, phone, or referred by"></div>
+        </div>
+        <p class="msg" id="msg-jtable" role="status" aria-live="polite"></p>
+        <div class="jt-scroll">
+          <table class="jt">
+            <thead><tr>
+              <th id="jt-th-last"><button type="button" id="jt-sort-last">Last name <span class="sa" aria-hidden="true">&#9650;&#9660;</span></button></th>
+              <th id="jt-th-first"><button type="button" id="jt-sort-first">First name <span class="sa" aria-hidden="true">&#9650;&#9660;</span></button></th>
+              <th>Judge type</th><th>Email</th><th>Phone</th><th>Referred by</th><th class="num">Slots</th><th>Signup date</th><th class="act">Actions</th>
+            </tr></thead>
+            <tbody id="jtable-body"></tbody>
+          </table>
+        </div>
+        <div class="jt-foot">
+          <button type="button" class="btn btn-primary" id="jtable-add">+ Add a judge</button>
+          <button type="button" class="btn btn-secondary" id="jtable-back">Back</button>
+        </div>
+      </section>
+
       <section class="card" id="view-roster" aria-labelledby="h-roster" hidden>
         <h2 id="h-roster" tabindex="-1">Club roster</h2>
         <p class="note">Add the people who may sign in. Making someone inactive signs them out; nobody is deleted.</p>
@@ -1003,8 +1072,8 @@
     var THEME_KEY = 'macc.theme'; // 'light' or 'dark'; missing = System. Kept on sign-out: it belongs to the device.
     var draft = null; // the invite being logged; kept while moving between steps
     var lastLog = null; // method, date and credit kept for "Log another" after a save
-    var VIEWS = ['public', 'email', 'code', 'picker', 'admin', 'welcome', 'log1', 'log2', 'log3', 'log4', 'logdone', 'person', 'guide', 'roster', 'rperson', 'orgs', 'orgadd', 'org', 'board', 'settings', 'sedit', 'judges', 'jedit', 'library', 'ledit', 'myscript', 'practice', 'print', 'big', 'help'];
-    var state = { email: '', me: null, actors: [], seq: 0, guide: null, roster: null, rperson: null, orgs: null, org: null, board: null, settings: null, sedit: null, library: null, ledit: null, mine: null, myscript: null, practice: null, print: null, big: null, judges: null, jedit: null, bigJudges: null, help: null, helpFrom: 'public' };
+    var VIEWS = ['public', 'email', 'code', 'picker', 'admin', 'welcome', 'log1', 'log2', 'log3', 'log4', 'logdone', 'person', 'guide', 'roster', 'rperson', 'orgs', 'orgadd', 'org', 'board', 'settings', 'sedit', 'judges', 'jedit', 'jtable', 'library', 'ledit', 'myscript', 'practice', 'print', 'big', 'help'];
+    var state = { email: '', me: null, actors: [], seq: 0, guide: null, roster: null, rperson: null, orgs: null, org: null, board: null, settings: null, sedit: null, library: null, ledit: null, mine: null, myscript: null, practice: null, print: null, big: null, judges: null, jedit: null, jt: { edit: '', adding: false, del: '' }, bigJudges: null, help: null, helpFrom: 'public' };
     var pending = {}; // screen name -> number of the call that disabled its buttons
 
     // Browser storage can be blocked. A copy in memory keeps this tab working; storage only adds "remember me".
@@ -1044,6 +1113,7 @@
       if ((name === 'public' || name === 'board') && lastStats) drawChart(lastStats); // it may have been drawn while hidden
       if (name !== 'practice') stopPracticeTimer(); // the timer only runs while you can see it
       if (name !== 'big') stopBig(); // so do the big screen's refresh, turns, and scrolling
+      document.body.classList.toggle('wide', name === 'jtable'); // the table view uses a computer's width
       if (name !== 'help') document.body.classList.remove('print-quick'); // a quick-start print never outlives the help
       if (!push) return;
       var replace = push === 'replace';
@@ -1093,6 +1163,10 @@
       }
       else if (view === 'judges' || view === 'jedit') { // an edit form reopens as the list (it may be stale)
         if (state.me && state.me.role === 'admin' && state.judges) { renderJudges(); show('judges', false); }
+        else if (state.me) showWelcome(false); else show('public', false);
+      }
+      else if (view === 'jtable') { // a line being added or edited is dropped (it may be stale)
+        if (state.me && state.me.role === 'admin' && state.judges) { state.jt = { edit: '', adding: false, del: '' }; renderJTable(); show('jtable', false); }
         else if (state.me) showWelcome(false); else show('public', false);
       }
       else if (view === 'roster' || view === 'rperson') {
@@ -1171,10 +1245,12 @@
       state.bigJudges = null;
       state.jedit = null;
       bigUnDrawn = null;
-      ['judges-list', 'big-un-list', 'je-ref', 'je-type'].forEach(clearEl);
+      state.jt = { edit: '', adding: false, del: '' };
+      ['judges-list', 'big-un-list', 'je-ref', 'je-type', 'jtable-body'].forEach(clearEl);
+      $('jtable-total').textContent = '';
       $('h-jedit').textContent = 'Add a registered judge';
-      ['msg-judges', 'msg-jedit'].forEach(function (id) { say(id, ''); });
-      ['je-last', 'je-first', 'je-email', 'je-phone', 'je-slots', 'je-date', 'judges-filter'].forEach(function (id) { $(id).value = ''; });
+      ['msg-judges', 'msg-jedit', 'msg-jtable'].forEach(function (id) { say(id, ''); });
+      ['je-last', 'je-first', 'je-email', 'je-phone', 'je-slots', 'je-date', 'judges-filter', 'jtable-filter'].forEach(function (id) { $(id).value = ''; });
       $('judges-summary').textContent = 'Enter each judge who signs up on NCFCA. The public slot count is the total of this list.';
       draft = null;
       lastLog = null;
@@ -2632,6 +2708,248 @@
     $('judges-add2').addEventListener('click', function () { showJudgeEdit('', true); });
     $('judges-back').addEventListener('click', function () { showAdmin(true); });
     $('jedit-back').addEventListener('click', function () { cancelCalls(); if (state.judges) { renderJudges(); show('judges', true); } else showAdmin(true); });
+
+    // ---- Registered judges, table view (admins; same server calls and checks as the list above). Made for a computer:
+    // a line is edited or added right in the table, and every save reloads the list so the judge lands in sorted order. ----
+    var JT_ICONS = { edit: ['M12 20h9', 'M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z'],
+      remove: ['M3 6h18', 'M8 6V4h8v2', 'M19 6l-1 14H6L5 6', 'M10 11v6', 'M14 11v6'] };
+
+    function jtIconButton(kind, label, onClick) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'jt-icon jt-' + kind;
+      b.setAttribute('aria-label', label);
+      b.title = label;
+      var icon = svgEl('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' });
+      JT_ICONS[kind].forEach(function (d) { icon.appendChild(svgEl('path', { d: d })); });
+      b.appendChild(icon);
+      b.addEventListener('click', onClick);
+      return b;
+    }
+
+    function jtButton(label, cls, onClick) {
+      var b = text('button', label, 'jt-small' + (cls ? ' ' + cls : ''));
+      b.type = 'button';
+      b.addEventListener('click', onClick);
+      return b;
+    }
+
+    function jtCell(tr, value, cls) {
+      var td = text('td', value || '', cls);
+      tr.appendChild(td);
+      return td;
+    }
+
+    function jtField(tr, input, name, label) {
+      input.dataset.jt = name;
+      input.setAttribute('aria-label', label);
+      jtCell(tr).appendChild(input);
+      return input;
+    }
+
+    function jtInput(type, value, placeholder, attrs) {
+      var input = document.createElement('input');
+      input.type = type;
+      input.value = value || '';
+      if (placeholder) input.placeholder = placeholder;
+      input.autocomplete = 'off';
+      Object.keys(attrs || {}).forEach(function (k) { input.setAttribute(k, attrs[k]); });
+      return input;
+    }
+
+    function jtSelect(rows, selected) {
+      var sel = document.createElement('select');
+      rows.forEach(function (r) { var op = text('option', r.label); op.value = r.id; sel.appendChild(op); });
+      sel.value = selected;
+      return sel;
+    }
+
+    // A line of fields for judge j ('' adds one). Retired types and inactive referrers stay picked, as on the edit form.
+    function jtFormRow(j) {
+      var d = state.judges, tr = document.createElement('tr');
+      tr.className = 'jt-form';
+      tr.dataset.id = j ? j.id : '';
+      jtField(tr, jtInput('text', j && j.last_name, 'Last name', { maxlength: '60' }), 'last_name', 'Last name');
+      jtField(tr, jtInput('text', j && j.first_name, 'First name', { maxlength: '60' }), 'first_name', 'First name');
+      var lost = j && !j.judge_type_id && j.judge_type ? ' (was “' + j.judge_type + '”)' : '';
+      var types = [{ id: '', label: 'Pick a type' + lost }].concat(d.judge_types);
+      if (j && j.judge_type_id && !d.judge_types.some(function (t) { return t.id === j.judge_type_id; })) types.push({ id: j.judge_type_id, label: j.judge_type + ' (retired)' });
+      jtField(tr, jtSelect(types, j ? j.judge_type_id : ''), 'judge_type_id', 'Judge type');
+      jtField(tr, jtInput('email', j && j.email, 'Email (optional)', { inputmode: 'email', autocapitalize: 'off', spellcheck: 'false' }), 'email', 'Email');
+      jtField(tr, jtInput('text', j && j.phone, 'Phone (optional)', { inputmode: 'tel', maxlength: '30' }), 'phone', 'Phone');
+      var refs = referrerOptions(d);
+      if (j && j.referred_by_id && !d.people.some(function (p) { return p.id === j.referred_by_id; })) refs.push({ id: j.referred_by_id, label: j.referred_by + ' (inactive)' });
+      jtField(tr, jtSelect(refs, j ? j.referred_by_id : ''), 'referred_by_id', 'Referred by');
+      var slots = jtField(tr, jtInput('text', j ? String(j.slots) : '', '0', { inputmode: 'numeric', maxlength: '2' }), 'slots', 'Number of slots');
+      slots.style.width = '64px';
+      slots.style.textAlign = 'right';
+      jtField(tr, jtInput('date', j ? (j.date_registered || '') : (d.today || ''), '', { max: d.today || '' }), 'date_registered', 'Signup date');
+      var act = jtCell(tr, '', 'act');
+      act.appendChild(jtButton('Save', 'go', function () { jtSave(tr); }));
+      act.appendChild(jtButton('Cancel', '', jtCancel));
+      tr.addEventListener('keydown', function (e) {
+        if (e.target.tagName === 'BUTTON' || e.target.tagName === 'SELECT') return; // a dropdown keeps its own Enter and Esc
+        if (e.key === 'Enter') { e.preventDefault(); jtSave(tr); }
+        else if (e.key === 'Escape') { e.preventDefault(); jtCancel(); }
+      });
+      return tr;
+    }
+
+    function jtRow(j) {
+      var tr = document.createElement('tr'), del = state.jt.del === j.id;
+      if (del) tr.className = 'jt-del';
+      jtCell(tr, j.last_name);
+      jtCell(tr, j.first_name);
+      jtCell(tr, j.judge_type);
+      if (j.email) jtCell(tr, j.email); else jtCell(tr, '–', 'dash');
+      if (j.phone) jtCell(tr, j.phone); else jtCell(tr, '–', 'dash');
+      if (j.referred_by) jtCell(tr, j.referred_by); else jtCell(tr, 'Unassigned', 'un');
+      var slots = jtCell(tr, num(j.slots), 'num');
+      if (!j.slots) { slots.className = 'num zero'; slots.title = 'No slots yet'; }
+      jtCell(tr, j.date_registered ? new Date(utc(j.date_registered)).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }) : '');
+      var act = jtCell(tr, '', 'act'), name = j.first_name + ' ' + j.last_name;
+      if (del) {
+        act.appendChild(text('span', 'Remove?', 'jt-ask'));
+        act.appendChild(jtButton('Yes, remove', 'stop', function () { jtRemove(j); }));
+        act.appendChild(jtButton('Keep', '', jtCancel));
+      } else {
+        act.appendChild(jtIconButton('edit', 'Edit ' + name, function () { state.jt = { edit: j.id, adding: false, del: '' }; say('msg-jtable', ''); renderJTable(); jtFocus(); }));
+        act.appendChild(jtIconButton('remove', 'Remove ' + name, function () {
+          state.jt = { edit: '', adding: false, del: j.id };
+          say('msg-jtable', '');
+          renderJTable();
+          var keep = document.querySelector('#jtable-body tr.jt-del button:last-child');
+          if (keep) keep.focus(); // so the question is where the keyboard is
+        }));
+        act.querySelectorAll('.jt-icon').forEach(function (b) { b.dataset.judge = j.id; });
+      }
+      return tr;
+    }
+
+    function jtFocus() {
+      var first = document.querySelector('#jtable-body tr.jt-form input');
+      if (first) first.focus();
+    }
+
+    // Puts the keyboard back where the person was: a row's pencil or trash button, or Add.
+    function jtRefocus(id, kind) {
+      var b = id ? document.querySelector('#jtable-body .jt-' + kind + '[data-judge="' + id + '"]') : null;
+      (b || ($('jtable-add').hidden ? null : $('jtable-add')) || $('h-jtable')).focus();
+    }
+
+    function renderJTable() {
+      // An open line keeps what was typed when the table redraws (sort, group, filter), and the field being typed in.
+      var open = document.querySelector('#jtable-body tr.jt-form'), typed = null, at = '';
+      if (open) {
+        typed = { id: open.dataset.id, values: {} };
+        open.querySelectorAll('[data-jt]').forEach(function (f) { typed.values[f.dataset.jt] = f.value; });
+        if (open.contains(document.activeElement) && document.activeElement.dataset) at = document.activeElement.dataset.jt || '';
+      }
+      var d = state.judges, body = clearEl('jtable-body');
+      judgesSummary(d); // also keeps Admin home's line current
+      $('jtable-total').textContent = $('judges-total').textContent + ' The public slot count is the total of this list.';
+      var byFirst = chipValue('jtsort') === 'first', group = chipValue('jtgroup');
+      $('jt-th-last').removeAttribute('aria-sort');
+      $('jt-th-first').removeAttribute('aria-sort');
+      $(byFirst ? 'jt-th-first' : 'jt-th-last').setAttribute('aria-sort', 'ascending');
+      var q = $('jtable-filter').value.trim().toLowerCase();
+      var shown = d.judges.filter(function (j) {
+        if (j.id === state.jt.edit || !q) return true; // the line being edited never disappears
+        return [j.first_name + ' ' + j.last_name, j.last_name + ', ' + j.first_name, j.judge_type, j.email, j.phone, j.referred_by || 'Unassigned']
+          .join(' \u0001 ').toLowerCase().indexOf(q) >= 0;
+      });
+      var key = function (j) { return (byFirst ? j.first_name + ' ' + j.last_name : j.last_name + ' ' + j.first_name).toLowerCase(); };
+      shown.sort(function (a, b) { return key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0; });
+      var groups = [{ name: '', rows: shown }];
+      if (group === 'type' || group === 'ref') {
+        var by = Object.create(null), order = [];
+        shown.forEach(function (j) {
+          var g = group === 'type' ? (j.judge_type || 'No type') : (j.referred_by || 'Unassigned');
+          if (!by[g]) { by[g] = []; order.push(g); }
+          by[g].push(j);
+        });
+        order.sort(function (a, b) { return a === 'Unassigned' ? -1 : b === 'Unassigned' ? 1 : a.toLowerCase() < b.toLowerCase() ? -1 : 1; });
+        groups = order.map(function (g) { return { name: g, rows: by[g] }; });
+      }
+      if (!shown.length && !state.jt.adding) {
+        var tr = document.createElement('tr');
+        var td = jtCell(tr, d.judges.length ? 'No judges match.' : 'No registered judges yet. Add the first one.', 'empty');
+        td.colSpan = 9;
+        body.appendChild(tr);
+      }
+      groups.forEach(function (g) {
+        if (g.name) {
+          var head = document.createElement('tr'), slots = g.rows.reduce(function (n, j) { return n + j.slots; }, 0);
+          head.className = 'jt-group';
+          var cell = jtCell(head, g.name);
+          cell.colSpan = 9;
+          cell.appendChild(text('small', num(g.rows.length) + (g.rows.length === 1 ? ' judge · ' : ' judges · ') + num(slots) + (slots === 1 ? ' slot' : ' slots')));
+          body.appendChild(head);
+        }
+        g.rows.forEach(function (j) { body.appendChild(j.id === state.jt.edit ? jtFormRow(j) : jtRow(j)); });
+      });
+      if (state.jt.adding) body.appendChild(jtFormRow(null));
+      $('jtable-add').hidden = state.jt.adding;
+      var again = document.querySelector('#jtable-body tr.jt-form');
+      if (typed && again && again.dataset.id === typed.id) {
+        again.querySelectorAll('[data-jt]').forEach(function (f) { if (f.dataset.jt in typed.values) f.value = typed.values[f.dataset.jt]; });
+        var field = at && again.querySelector('[data-jt="' + at + '"]');
+        if (field) field.focus();
+      }
+    }
+
+    function jtCancel() {
+      var was = state.jt;
+      state.jt = { edit: '', adding: false, del: '' };
+      say('msg-jtable', '');
+      renderJTable();
+      jtRefocus(was.edit || was.del, was.edit ? 'edit' : 'remove');
+    }
+
+    // After a save or removal: the fresh list from the server, redrawn in order; the public numbers follow it.
+    function jtDone(r, msg, id) {
+      state.judges = r;
+      state.jt = { edit: '', adding: false, del: '' };
+      loadStats();
+      renderJTable();
+      say('msg-jtable', msg, 'ok');
+      jtRefocus(id, 'edit');
+    }
+
+    function jtSave(tr) {
+      if (pending.jtable) return; // a save is already on its way: a second Enter must not add the judge twice
+      var judge = { id: tr.dataset.id };
+      tr.querySelectorAll('[data-jt]').forEach(function (f) { judge[f.dataset.jt] = f.value.trim(); });
+      say('msg-jtable', '');
+      call('jtable', 'judgeSave', [store.get(TOKEN_KEY), judge], function (r) {
+        if (authFailed(r)) return;
+        if (!r.ok) { say('msg-jtable', r.message || 'That didn’t save. Please try again.', 'error'); jtFocus(); return; }
+        jtDone(r, 'Saved. ' + judge.first_name + ' ' + judge.last_name + ' is on the list.', judge.id || r.saved);
+      });
+    }
+
+    function jtRemove(j) {
+      if (pending.jtable) return;
+      call('jtable', 'judgeRemove', [store.get(TOKEN_KEY), j.id], function (r) {
+        if (authFailed(r)) return;
+        if (!r.ok) { say('msg-jtable', r.message || 'That didn’t save. Please try again.', 'error'); return; }
+        jtDone(r, 'Removed ' + j.first_name + ' ' + j.last_name + '.');
+      });
+    }
+
+    fillChips('jtable-sort', [{ id: 'last', label: 'Last name' }, { id: 'first', label: 'First name' }], 'jtsort');
+    fillChips('jtable-group', [{ id: '', label: 'None' }, { id: 'type', label: 'Judge type' }, { id: 'ref', label: 'Referred by' }], 'jtgroup');
+    setChip('jtsort', 'last');
+    setChip('jtgroup', '');
+    ['jtable-sort', 'jtable-group'].forEach(function (id) { $(id).addEventListener('change', function () { if (state.judges) renderJTable(); }); });
+    $('jtable-filter').addEventListener('input', function () { if (state.judges) renderJTable(); });
+    $('jt-sort-last').addEventListener('click', function () { setChip('jtsort', 'last'); if (state.judges) renderJTable(); });
+    $('jt-sort-first').addEventListener('click', function () { setChip('jtsort', 'first'); if (state.judges) renderJTable(); });
+    $('go-jtable').addEventListener('click', function () {
+      loadJudges('admin', function () { state.jt = { edit: '', adding: false, del: '' }; renderJTable(); say('msg-jtable', ''); show('jtable', true); });
+    });
+    $('jtable-add').addEventListener('click', function () { state.jt = { edit: '', adding: true, del: '' }; say('msg-jtable', ''); renderJTable(); jtFocus(); });
+    $('jtable-back').addEventListener('click', function () { cancelCalls(); showAdmin(true); });
 
     // ---- Roster admin (rosterData, rosterSave; admins only, checked on the server; rules in src/shared/roster.js). ----
     var ROLE_LABEL = { admin: 'Admin', parent: 'Parent', student: 'Student' };
