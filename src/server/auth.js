@@ -106,7 +106,7 @@ var Auth = (function () {
     var e = Access.normalizeEmail(email);
     var c = String(code == null ? '' : code).replace(/\s+/g, '');
     if (!e || !/^\d{6}$/.test(c)) return { ok: false, message: BAD_CODE };
-    return Db.withLock(function () {
+    var out = Db.withLock(function () {
       var now = authNow_();
       var key = 'code:' + sha256Hex(e);
       var rec = readJson(key);
@@ -134,8 +134,34 @@ var Auth = (function () {
       });
       var info = describe(person);
       info.token = token;
+      info.rosterRows = Db.readTable('Roster'); // for the hub below; never sent to the browser
+      info.person = person;
       return info;
     });
+    if (!out.ok) return out;
+    // Someone who recruits only as one person goes straight to their hub, so it comes back with the sign-in
+    // (speed audit Q1). Anyone with a choice picks first, and their hub loads after.
+    var hubFor = out.actors.length === 1 && isRecruitAs(out.person, out.actors[0]) ? out.actors[0].id : '';
+    var me = out.person, roster = out.rosterRows;
+    delete out.person;
+    delete out.rosterRows;
+    if (hubFor) withHub(out, { me: me, roster: roster }, hubFor);
+    return out;
+  }
+
+  /** An admin's own row lands on the Admin home, not a hub; everyone else recruits as the actor. */
+  function isRecruitAs(me, actor) { return !!actor && me.role !== 'admin'; }
+
+  /**
+   * Adds the hub for actorId to a sign-in answer, when the person may act for them (InvitesApi.hubFor checks again).
+   * A hub that fails to build is simply left out: the browser asks for it the usual way.
+   */
+  function withHub(out, s, actorId) {
+    try {
+      var hub = InvitesApi.hubFor(s, actorId);
+      if (hub && hub.ok) out.hub = hub;
+    } catch (e) { /* the browser loads the hub on its own */ }
+    return out;
   }
 
   /** The signed-in roster row for a token, or null. Expired, unknown, or removed people get null. */
@@ -177,9 +203,19 @@ var Auth = (function () {
     };
   }
 
-  function whoAmI(token) {
+  /**
+   * The signed-in person and who they may recruit as. With hubActorId (the person this device last recruited as), the
+   * hub for them comes back too, saving the browser a second call on every app open (speed audit Q1). viewingAs: an
+   * admin's device was seeing the app as that person.
+   */
+  function whoAmI(token, hubActorId, viewingAs) {
     var s = session(token);
-    return s ? describe(s.me, s.roster) : { ok: false, signedIn: false };
+    if (!s) return { ok: false, signedIn: false };
+    var out = describe(s.me, s.roster);
+    // An admin lands on the Admin home (no hub) unless the device was seeing the app as someone.
+    var wantsHub = typeof hubActorId === 'string' && hubActorId && (s.me.role !== 'admin' || viewingAs === true);
+    if (wantsHub) withHub(out, s, hubActorId);
+    return out;
   }
 
   function signOut(token) {
@@ -246,5 +282,5 @@ function publicCall_(fn) {
 // Browser-callable entry points (google.script.run). Keep this list in sync with test/schema.test.js.
 function requestCode(email) { return publicCall_(function () { return Auth.requestCode(email); }); }
 function verifyCode(email, code) { return publicCall_(function () { return Auth.verifyCode(email, code); }); }
-function whoAmI(token) { return publicCall_(function () { return Auth.whoAmI(token); }); }
+function whoAmI(token, hubActorId, viewingAs) { return publicCall_(function () { return Auth.whoAmI(token, hubActorId, viewingAs); }); }
 function signOut(token) { return publicCall_(function () { return Auth.signOut(token); }); }

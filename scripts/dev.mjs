@@ -300,13 +300,26 @@ const FAKE_SERVER = `
     verifyCode: function (email, code) {
       if (code !== '123456') return { ok: false, message: 'That code is wrong or has expired. Check your newest email, or ask for a new code.' };
       signedInAs = /^student@/i.test(email) ? solo : /^admin@/i.test(email) ? adminPeople : family;
-      return { ok: true, token: TOKEN, me: signedInAs[0], actors: signedInAs };
+      var out = { ok: true, token: TOKEN, me: signedInAs[0], actors: signedInAs };
+      // Like the server: someone who recruits only as themselves gets their hub with the sign-in.
+      if (signedInAs.length === 1 && signedInAs[0].role !== 'admin') out.hub = handlers.hubData(TOKEN, signedInAs[0].id);
+      return out;
     },
-    whoAmI: function (token) {
+    whoAmI: function (token, hubActorId, viewingAs) {
       if (token !== TOKEN) return { ok: false, signedIn: false };
       signedInAs = signedInAs || family; // a reload keeps the preview's sign-in usable
       var people = signedInAs;
-      return { ok: true, me: people[0], actors: people };
+      var out = { ok: true, me: people[0], actors: people };
+      // Like the server: the hub for the person this device recruits as (an admin only while seeing the app as them).
+      if (typeof hubActorId === 'string' && hubActorId && (people[0].role !== 'admin' || viewingAs === true) && mayAct(token, hubActorId)) {
+        out.hub = handlers.hubData(token, hubActorId);
+      }
+      return out;
+    },
+    // After sign-in: the Guide, organizations, and Club progress in one call, like the server.
+    memberWarmup: function (token) {
+      if (token !== TOKEN || !signedInAs) return { ok: false, signedIn: false };
+      return { ok: true, content: handlers.memberContent(), orgs: handlers.orgData(), board: handlers.clubBoard() };
     },
     signOut: function () { signedInAs = null; return { ok: true }; },
     // Club progress: the real rules from src/shared/board.js on made-up invites plus any logged in this preview.

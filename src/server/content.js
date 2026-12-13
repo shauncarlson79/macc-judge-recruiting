@@ -9,7 +9,10 @@
  *   html null go back to the club's version. Only ever reads or writes that person's own rows, plus one AuditLog row
  *   that names the action, never the words.
  *
- * Browser-callable: memberContent, myScriptSave (pinned by test/schema.test.js).
+ * - memberWarmup: right after sign-in, the Guide, organizations, and Club progress in one call instead of three (speed
+ *   audit Q6). Each part is exactly what memberContent, orgData, and clubBoard answer, checked the same way.
+ *
+ * Browser-callable: memberContent, myScriptSave, memberWarmup (pinned by test/schema.test.js).
  */
 var ContentApi = (function () {
   'use strict';
@@ -72,9 +75,25 @@ var ContentApi = (function () {
     return memberContent(token);
   }
 
-  return { memberContent: memberContent, myScriptSave: myScriptSave };
+  /** Runs one part of the warm-up; a part that fails is left out and that screen loads it on first visit. */
+  function part(fn) {
+    try { return fn(); } catch (e) { return { ok: false }; }
+  }
+
+  function memberWarmup(token) {
+    if (!Auth.session(token)) return { ok: false, signedIn: false };
+    return {
+      ok: true,
+      content: part(function () { return memberContent(token); }),
+      orgs: part(function () { return OrgsApi.orgData(token); }),
+      board: part(function () { return BoardApi.clubBoard(token); })
+    };
+  }
+
+  return { memberContent: memberContent, myScriptSave: myScriptSave, memberWarmup: memberWarmup };
 })();
 
 // Browser-callable entry points (google.script.run). Keep this list in sync with test/schema.test.js.
 function memberContent(token) { return publicCall_(function () { return ContentApi.memberContent(token); }); }
 function myScriptSave(token, scriptId, html) { return publicCall_(function () { return ContentApi.myScriptSave(token, scriptId, html); }); }
+function memberWarmup(token) { return publicCall_(function () { return ContentApi.memberWarmup(token); }); }
