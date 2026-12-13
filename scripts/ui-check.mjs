@@ -1010,6 +1010,7 @@ async function signIn(page, email) {
   check(/club asks? \u00b7 Goal \d+/.test(await page.textContent('#board-asks')) && /Stretch goal: \d+/.test(await page.textContent('#board-asks-note')), 'board: club asks or stretch goal missing');
   check(await page.locator('#chart .c-asks').count() === 1 && await page.isVisible('#key-asks') && (await page.getAttribute('#chart-th-asks', 'hidden')) === null, 'board: asks line, key, or table column missing');
   check(await page.isHidden('#board-people-wrap'), 'board: a member sees everyone\u2019s asks and slots');
+  check(await page.isHidden('#act-wrap'), 'board: a member sees activity by person');
   const byAsks = await page.textContent('#board-students');
   check(/^1\. Robin Smith/.test(byAsks.trim()) && /3 asks/.test(byAsks), `board: wrong order by asks ${byAsks}`);
   check(/Evans/.test(await page.textContent('#board-families')) && /Smith/.test(await page.textContent('#board-families')), 'board: families missing');
@@ -1729,6 +1730,7 @@ for (const theme of ['light', 'dark']) {
   await page.goto(base);
   await signIn(page, 'admin@example.com');
   await page.waitForSelector('#view-admin:not([hidden])'); // admins land on the Admin home, no student picked
+  await page.evaluate(() => { window.previewActivity = true; }); // recent made-up activity for the chart below
   await page.click('#admin-board');
   await page.waitForSelector('#view-board:not([hidden])');
   // Admins only: every active student and parent with asks and slots, sortable, totals matching the club. Closed until
@@ -1739,6 +1741,18 @@ for (const theme of ['light', 'dark']) {
     (await page.textContent('#board-people-asks')) === (await page.textContent('#board-asks-n')), 'board admin: everyone\u2019s asks and slots missing or off');
   await page.click('#board-people-wrap th[data-sort="name"] button');
   check((await page.getAttribute('#board-people-wrap th[data-sort="name"]', 'aria-sort')) === 'ascending', 'board admin: sort by name did not apply');
+  // Admins only: activity by person (Owner, Dec 12 2026). Today by default; students, then parents, most active first.
+  await page.waitForFunction(() => /Robin Smith/.test(document.getElementById('act-students').textContent), null, { timeout: 5000 }).catch(() => {});
+  check(await page.isVisible('#act-wrap') && (await page.locator('#act-window input:checked').getAttribute('value')) === 'today', 'activity: not shown, or not on Today');
+  check(/^Robin Smith\s*3$/.test((await page.textContent('#act-students li >> nth=0')).trim()), `activity: wrong top student today ${await page.textContent('#act-students')}`);
+  check(/^Pat Evans\s*2/.test((await page.textContent('#act-parents li >> nth=0')).trim()) && /Christopher Anderson/.test(await page.textContent('#act-parents')), 'activity: parents group wrong');
+  check(/Robin Smith: 2 asks, 1 follow-up, 0 org contacts/.test(await page.getAttribute('#act-students .act-bar >> nth=0', 'aria-label')), 'activity: bar label missing its breakdown');
+  check(/No activity today: \d+ people?/.test(await page.textContent('#act-idle-sum')) && /Sky Evans/.test(await page.textContent('#act-idle')), 'activity: no-activity list wrong');
+  await page.click('#act-window label.chip:has-text("Last 30 days")');
+  check(/Sky Evans/.test(await page.textContent('#act-students')) && !/Sky Evans/.test(await page.textContent('#act-idle')), 'activity: Last 30 days did not apply');
+  await page.focus('#act-window input:checked');
+  await page.keyboard.press('ArrowLeft');
+  check((await page.locator('#act-window input:checked').getAttribute('value')) === 'week', 'activity: arrow keys did not change the period');
   await page.click('#go-big');
   await page.waitForSelector('#view-big:not([hidden])');
   check(await page.isVisible('#big-meter'), 'big: no progress bar when the numbers load');

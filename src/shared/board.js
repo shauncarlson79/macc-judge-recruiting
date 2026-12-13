@@ -17,6 +17,11 @@
  * `asks_days` is club asks over time: the running total on each day it changed (asks logged before the recruiting
  * start, or with no readable date, count from the start). `people` lists every active student and parent with their
  * asks and slots; forViewer passes it to admins only.
+ *
+ * `activity` (admins only, Owner Dec 12 2026) is what each active student and parent logged today, in the last 7 days,
+ * and in the last 30 days (today plus the 6 or 29 days before, tournament time zone, by the day each row was saved):
+ * asks (counted as above, by who they're credited to), follow-ups (Contacts rows after the first one saved with each
+ * ask, credited like the ask), and organization contacts (by the person saved on the contact). Counts only.
  */
 var Board = (function () {
   'use strict';
@@ -27,6 +32,7 @@ var Board = (function () {
   function goals() { return typeof Goals !== 'undefined' ? Goals : require('./goals.js'); }
   var MAX_WEEKS = 60;
   var RECENT_DAYS = 7;
+  var ACTIVITY_DAYS = [1, 7, 30]; // Today, Last 7 days, Last 30 days
 
   function trimmed(v) { return String(v == null ? '' : v).trim(); }
 
@@ -91,8 +97,43 @@ var Board = (function () {
   }
 
   /**
+   * Activity by person for the admins' chart: [today, last 7 days, last 30 days] counts of asks, follow-ups, and
+   * organization contacts for every active student and parent, sorted by name. Rows with no readable day are skipped.
+   */
+  function activityOf(opts, invites, people, today) {
+    var since = ACTIVITY_DAYS.map(function (n) { return today ? addDays(today, 1 - n) : ''; });
+    var rows = Object.create(null);
+    Object.keys(people).forEach(function (id) {
+      var p = people[id];
+      rows[id] = { id: id, name: p.name, role: p.role, asks: [0, 0, 0], follow_ups: [0, 0, 0], org_contacts: [0, 0, 0] };
+    });
+    var add = function (who, kind, value) {
+      var r = rows[trimmed(who)], day = dayOf(value, opts.timeZone);
+      if (!r || !day || !today || day > today) return;
+      since.forEach(function (from, i) { if (day >= from) r[kind][i]++; });
+    };
+    invites.forEach(function (inv) { add(inv.credited_to_id, 'asks', inv.created_at); });
+    // Follow-ups: every contact on an ask after the first, which is saved with the ask itself (src/server/invites.js).
+    var creditOf = Object.create(null), seen = Object.create(null);
+    (opts.invites || []).forEach(function (inv) { var id = trimmed(inv && inv.id); if (id && !(id in creditOf)) creditOf[id] = trimmed(inv.credited_to_id); });
+    (opts.contacts || []).forEach(function (c) {
+      var iid = trimmed(c && c.invite_id);
+      if (!iid || !(iid in creditOf)) return;
+      if (!seen[iid]) { seen[iid] = true; return; }
+      add(creditOf[iid], 'follow_ups', c.created_at);
+    });
+    (opts.orgContacts || []).forEach(function (c) { if (c) add(c.entered_by_id, 'org_contacts', c.created_at); });
+    return {
+      today: today, since: since,
+      people: Object.keys(rows).map(function (k) { return rows[k]; })
+        .sort(function (a, b) { return a.name < b.name ? -1 : a.name > b.name ? 1 : 0; })
+    };
+  }
+
+  /**
    * Everything the screen shows, for everyone (the viewer's own places are added by `forViewer`).
-   * opts: { invites, judgeTypes, roster, families, registered, matches, recruitingStart, today, timeZone } (statuses, if
+   * opts: { invites, judgeTypes, roster, families, registered, matches, contacts, orgContacts, recruitingStart, today,
+   * timeZone } (statuses, if
    * passed, are ignored: where an invite stands is self-reported and not shown on club screens)
    */
   function build(opts) {
@@ -109,6 +150,10 @@ var Board = (function () {
       var id = trimmed(r.id);
       if (id && !byId[id]) parents[id] = { id: id, name: acc().displayName(r), family: trimmed(r.family_id), asks: 0, slots: 0, r_asks: 0 };
     });
+    var actPeople = Object.create(null);
+    Object.keys(byId).forEach(function (k) { actPeople[k] = { name: byId[k].name, role: 'student' }; });
+    Object.keys(parents).forEach(function (k) { actPeople[k] = { name: parents[k].name, role: 'parent' }; });
+    var countedInvites = [];
     var perWeek = Object.create(null), perDay = Object.create(null);
     var total = 0, parentAsks = 0;
     var start = /^\d{4}-\d{2}-\d{2}$/.test(trimmed(opts.recruitingStart)) && realDay(trimmed(opts.recruitingStart)) ? trimmed(opts.recruitingStart) : '';
@@ -117,6 +162,7 @@ var Board = (function () {
     counted(opts.invites, opts.judgeTypes).forEach(function (inv) {
       var cid = trimmed(inv.credited_to_id), who = byId[cid] || parents[cid];
       if (!who) return; // credited to someone no longer an active student or parent
+      countedInvites.push(inv);
       total++;
       if (!byId[cid]) parentAsks++;
       who.asks++;
@@ -208,7 +254,8 @@ var Board = (function () {
       weeks: weeks,
       students: { by_asks: rank(people, 'asks', 'slots'), by_slots: rank(people, 'slots', 'asks') },
       families: { by_asks: rank(famList, 'asks', 'slots'), by_slots: rank(famList, 'slots', 'asks') },
-      recent: { since: since, students: recentLists(people), families: recentLists(famList) }
+      recent: { since: since, students: recentLists(people), families: recentLists(famList) },
+      activity: activityOf(opts, countedInvites, actPeople, today)
     };
   }
 
@@ -241,7 +288,10 @@ var Board = (function () {
       students: lists(board.students, mine), families: lists(board.families, fam),
       recent: { since: r.since || '', students: { by_asks: all(rst.by_asks, mine) }, families: { by_asks: all(rfa.by_asks, fam) } }
     };
-    if (admin) out.people = board.people || []; // every person's asks and slots: admins only (Owner, Dec 7 2026)
+    if (admin) {
+      out.people = board.people || []; // every person's asks and slots: admins only (Owner, Dec 7 2026)
+      out.activity = board.activity || null; // activity by person: admins only (Owner, Dec 12 2026)
+    }
     return out;
   }
 

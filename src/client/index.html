@@ -228,6 +228,18 @@
     .tile .sub { font-size: 13px; }
     .label { font-weight: 600; }
     .board small { color: var(--muted); white-space: nowrap; }
+    /* Activity by person (admins only): one stacked bar per person, scaled to the most active person in the period. */
+    .act-key { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0; padding: 0; list-style: none; font-size: 14px; color: var(--muted); }
+    .act-key i, .act-bar i { display: block; }
+    .act-key li { display: flex; align-items: center; gap: 6px; }
+    .act-key i { width: 12px; height: 12px; border-radius: 3px; }
+    .act-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; }
+    .act-head { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 4px; overflow-wrap: anywhere; }
+    .act-head small { color: var(--muted); font-weight: 700; white-space: nowrap; }
+    .act-bar { display: flex; height: 20px; border-radius: 4px; overflow: hidden; background: var(--soft); }
+    .act-a { background: var(--chart-actual); } .act-f { background: var(--chart-pace); } .act-o { background: var(--chart-asks); }
+    .act-idle { margin: 6px 0 0; padding-left: 20px; }
+    #act-numbers-more .ppl td:first-child { overflow-wrap: break-word; } /* names wrap between words, never mid-name */
     #board-weeks svg { width: 100%; height: auto; display: block; }
     #board-weeks rect { fill: var(--blue); }
     #board-weeks text { fill: var(--muted); font: 500 11px var(--body); }
@@ -668,6 +680,25 @@
         <div id="board-chart-slot"></div>
         <p class="note">Asks are each person&rsquo;s goal. Slots filled, from judges who registered on NCFCA, are the club&rsquo;s goal.</p>
         <p class="msg" id="msg-board" role="status" aria-live="polite"></p>
+        <!-- Admins only: what each student and parent logged today, in the last 7 days, or the last 30 days (Owner, Dec 12
+             2026): asks, follow-ups, and organization contacts, by the person each is credited to. -->
+        <section class="stack" id="act-wrap" aria-labelledby="h-act" hidden>
+          <h3 id="h-act">Activity by person</h3>
+          <fieldset class="chips" id="act-window"><legend>Period</legend></fieldset>
+          <p class="label" id="act-sum"></p>
+          <ul class="act-key">
+            <li><i class="act-a" aria-hidden="true"></i><span id="act-key-a">Asks</span></li>
+            <li><i class="act-f" aria-hidden="true"></i><span id="act-key-f">Follow-ups</span></li>
+            <li><i class="act-o" aria-hidden="true"></i><span id="act-key-o">Org contacts</span></li>
+          </ul>
+          <section class="stack" id="act-students-wrap" aria-labelledby="h-act-students"><h4 id="h-act-students">Students</h4><ul class="act-list" id="act-students"></ul></section>
+          <section class="stack" id="act-parents-wrap" aria-labelledby="h-act-parents"><h4 id="h-act-parents">Parents</h4><ul class="act-list" id="act-parents"></ul></section>
+          <details id="act-idle-more"><summary id="act-idle-sum"></summary><ul class="act-idle" id="act-idle"></ul></details>
+          <details id="act-numbers-more"><summary>Show the numbers</summary>
+            <table class="ppl"><thead><tr><th scope="col">Name</th><th scope="col">Asks</th><th scope="col">Follow-ups</th><th scope="col">Orgs</th></tr></thead>
+            <tbody id="act-numbers"></tbody></table></details>
+          <p class="note">Counts what was logged in the hub on each day (tournament time), by the person it&rsquo;s credited to. Follow-ups don&rsquo;t include the first contact saved with each ask.</p>
+        </section>
         <fieldset class="chips" id="board-window"><legend>Show</legend></fieldset>
         <fieldset class="chips" id="board-mode"><legend>Rank by</legend></fieldset>
         <p class="note" id="board-since" hidden></p>
@@ -1284,7 +1315,8 @@
       $('board-asks').hidden = true;
       $('board-people-wrap').hidden = true; // every person's numbers never stay on screen after sign-out
       $('board-people-more').open = false; // and the next admin starts with it closed
-      ['board-students', 'board-families', 'board-weeks', 'board-weeks-table', 'board-people'].forEach(function (id) { var el = $(id); while (el.firstChild) el.removeChild(el.firstChild); });
+      $('act-wrap').hidden = true; $('act-idle-more').open = false; $('act-numbers-more').open = false;
+      ['board-students', 'board-families', 'board-weeks', 'board-weeks-table', 'board-people', 'act-students', 'act-parents', 'act-idle', 'act-numbers'].forEach(function (id) { var el = $(id); while (el.firstChild) el.removeChild(el.firstChild); });
       say('msg-board', '');
       ['orgs-list', 'org-info', 'org-contacts', 'org-reassign', 'oa-student'].forEach(function (id) { var el = $(id); while (el.firstChild) el.removeChild(el.firstChild); });
       ['org-contacts-wrap', 'org-release-confirm', 'org-reassign-confirm', 'oa-student-wrap', 'org-reassign-wrap', 'form-org', 'org-claim', 'orgs-add-note'].forEach(function (id) { $(id).hidden = true; });
@@ -3963,6 +3995,7 @@
       drawWeeks(b.weeks);
       boardAsks();
       renderPeople();
+      renderActivity();
       if (lastStats && !$('view-board').hidden) drawChart(lastStats); // the asks line comes from this board
     }
 
@@ -4034,6 +4067,70 @@
       });
     });
 
+    // Admins only: activity by person for the chosen period (Owner, Dec 12 2026). Students, then parents, each most active
+    // first; anyone with nothing logged in the period is listed by name under "No activity".
+    var ACT_WINDOWS = [{ id: 'today', label: 'Today' }, { id: 'week', label: 'Last 7 days' }, { id: 'month', label: 'Last 30 days' }];
+    function renderActivity() {
+      var a = state.board && state.board.activity;
+      $('act-wrap').hidden = !a || !Array.isArray(a.people);
+      if ($('act-wrap').hidden) return;
+      var w = Math.max(0, ['today', 'week', 'month'].indexOf(chipValue('actwindow')));
+      var rows = a.people.map(function (p) {
+        var n = [p.asks[w] || 0, p.follow_ups[w] || 0, p.org_contacts[w] || 0];
+        return { name: p.name, role: p.role, n: n, total: n[0] + n[1] + n[2] };
+      });
+      var busy = rows.filter(function (r) { return r.total > 0; }).sort(function (x, y) { return (y.total - x.total) || (x.name < y.name ? -1 : x.name > y.name ? 1 : 0); });
+      var idle = rows.filter(function (r) { return !r.total; });
+      var max = Math.max(1, Math.max.apply(null, busy.map(function (r) { return r.total; }).concat([0])));
+      var sums = [0, 1, 2].map(function (i) { return busy.reduce(function (t, r) { return t + r.n[i]; }, 0); });
+      var when = w === 0 ? 'today' : 'in the ' + ACT_WINDOWS[w].label.toLowerCase();
+      var people = function (n) { return num(n) + (n === 1 ? ' person' : ' people'); };
+      $('act-sum').textContent = busy.length ? num(sums[0] + sums[1] + sums[2]) + ' things logged ' + when + ' by ' + people(busy.length) : 'Nothing logged ' + when + ' yet.';
+      $('act-key-a').textContent = 'Asks (' + num(sums[0]) + ')';
+      $('act-key-f').textContent = 'Follow-ups (' + num(sums[1]) + ')';
+      $('act-key-o').textContent = 'Org contacts (' + num(sums[2]) + ')';
+      var words = function (r) {
+        return countOf(r.n[0], 'asks') + ', ' + num(r.n[1]) + (r.n[1] === 1 ? ' follow-up' : ' follow-ups') + ', ' + num(r.n[2]) + (r.n[2] === 1 ? ' org contact' : ' org contacts');
+      };
+      ['student', 'parent'].forEach(function (role) {
+        var list = clearEl('act-' + role + 's'), mine = busy.filter(function (r) { return r.role === role; });
+        $('act-' + role + 's-wrap').hidden = !mine.length;
+        mine.forEach(function (r) {
+          var li = document.createElement('li'), head = document.createElement('div'), bar = document.createElement('div');
+          head.className = 'act-head';
+          head.appendChild(text('span', r.name));
+          head.appendChild(text('small', num(r.total)));
+          bar.className = 'act-bar';
+          bar.setAttribute('role', 'img');
+          bar.setAttribute('aria-label', r.name + ': ' + words(r));
+          ['act-a', 'act-f', 'act-o'].forEach(function (cls, i) {
+            if (!r.n[i]) return;
+            var seg = text('i', '', cls);
+            seg.style.width = (100 * r.n[i] / max) + '%';
+            bar.appendChild(seg);
+          });
+          li.appendChild(head);
+          li.appendChild(bar);
+          list.appendChild(li);
+        });
+      });
+      $('act-idle-more').hidden = !idle.length;
+      $('act-idle-sum').textContent = 'No activity ' + (w === 0 ? 'today' : 'in this period') + ': ' + people(idle.length);
+      var idleList = clearEl('act-idle');
+      idle.forEach(function (r) { idleList.appendChild(text('li', r.name + (r.role === 'parent' ? ' (parent)' : ''))); });
+      $('act-numbers-more').hidden = !busy.length;
+      var body = clearEl('act-numbers');
+      busy.forEach(function (r) {
+        var tr = document.createElement('tr');
+        tr.appendChild(text('td', r.name));
+        r.n.forEach(function (v) { tr.appendChild(text('td', num(v))); });
+        body.appendChild(tr);
+      });
+    }
+    fillChips('act-window', ACT_WINDOWS, 'actwindow');
+    setChip('actwindow', 'today');
+    $('act-window').addEventListener('change', renderActivity);
+
     // Shown at once from the last copy (prefetched after sign-in), then refreshed quietly while it's on screen.
     function showBoard(push) {
       if (state.board) {
@@ -4060,6 +4157,7 @@
       setChip('boardwindow', 'season');
       fillChips('board-mode', [{ id: 'asks', label: 'Asks' }, { id: 'slots', label: 'Slots' }], 'boardmode');
       setChip('boardmode', 'asks');
+      setChip('actwindow', 'today'); // each visit starts on Today
     }
 
     $('board-mode').addEventListener('change', function () { if (state.board) renderBoard(); });
