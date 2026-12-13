@@ -118,6 +118,16 @@ test('todayIn: uses the tournament time zone, not the device', () => {
   assert.equal(Goals.todayIn('America/Chicago', new Date('2026-12-01T06:30:00Z')), '2026-12-01');
 });
 
+test('todayIn: a reused formatter keeps each time zone apart, and a bad zone still throws', () => {
+  const at = new Date('2026-12-01T05:30:00Z');
+  assert.equal(Goals.todayIn('America/Chicago', at), '2026-11-30');
+  assert.equal(Goals.todayIn('UTC', at), '2026-12-01');
+  assert.equal(Goals.todayIn('America/Chicago', at), '2026-11-30'); // the Chicago formatter wasn't replaced
+  assert.equal(Goals.todayIn('', at), '2026-11-30'); // blank means the tournament zone
+  assert.throws(() => Goals.todayIn('Not/AZone', at), RangeError);
+  assert.throws(() => Goals.todayIn('Not/AZone', at), RangeError); // not cached as if it worked
+});
+
 // Review fixes (Gemini review on PR #2)
 test('rounding: exact results are not pushed up by floating-point error', () => {
   const g = Goals.computeGoals({ slotTarget: 230, avgSlotsPerJudge: 2.3, activeStudents: 10 });

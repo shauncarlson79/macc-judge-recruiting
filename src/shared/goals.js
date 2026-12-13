@@ -143,11 +143,18 @@ var Goals = (function () {
   }
 
   /** Today's date in the tournament time zone as 'YYYY-MM-DD'. */
+  // One formatter per time zone: building a new Intl.DateTimeFormat for every invite was most of the cost of a board
+  // or hub rebuild (about 30 times slower than reusing one).
+  var formatters = Object.create(null);
   function todayIn(timeZone, now) {
     var when = Object.prototype.toString.call(now) === '[object Date]' ? now : new Date(); // works across realms
-    var parts = new Intl.DateTimeFormat('en-CA', {
-      timeZone: timeZone || DEFAULT_TZ, year: 'numeric', month: '2-digit', day: '2-digit'
-    }).formatToParts(when);
+    var tz = timeZone || DEFAULT_TZ;
+    var fmt = formatters[tz];
+    if (!fmt) {
+      fmt = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' });
+      formatters[tz] = fmt; // only after it was built: a bad time zone throws every time, as before
+    }
+    var parts = fmt.formatToParts(when);
     var get = function (type) {
       for (var i = 0; i < parts.length; i++) if (parts[i].type === type) return parts[i].value;
       return '';
