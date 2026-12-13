@@ -362,11 +362,18 @@ async function signIn(page, email) {
   await add.locator('button:has-text("Save")').click();
   await page.waitForFunction(() => /Slots/.test(document.getElementById('msg-jtable').textContent));
   check(await page.inputValue('#jtable-body tr.jt-form [data-jt=last_name]') === 'Curie', 'table view: a refused save cleared the line');
+  // Typing in the filter while a line is open keeps what was typed (review, PR 79).
+  await add.locator('[data-jt=email]').fill('marie@example.com');
+  await page.fill('#jtable-filter', 'zzz');
+  await page.fill('#jtable-filter', '');
+  check(await page.inputValue('#jtable-body tr.jt-form [data-jt=email]') === 'marie@example.com', 'table view: filtering wiped a line being typed');
   await add.locator('[data-jt=slots]').fill('7');
+  // Two quick Enters save once.
   await add.locator('[data-jt=slots]').press('Enter');
+  await page.keyboard.press('Enter').catch(() => {});
   await page.waitForFunction(() => /Saved\. Marie Curie/.test(document.getElementById('msg-jtable').textContent));
   check((await lasts())[0] === 'Curie' && await page.locator('#jtable-body tr.jt-form').count() === 0, 'table view: a new judge did not land in sorted order');
-  check(/7 judges, 27 slots/.test(await page.textContent('#jtable-total')), 'table view: totals did not follow the add');
+  check(/7 judges, 27 slots/.test(await page.textContent('#jtable-total')), 'table view: totals did not follow the add (a double Enter may have saved twice)');
   // Edit in the row: Esc drops changes, Save keeps them.
   await page.click('#jtable-body tr:has-text("Turing") .jt-edit');
   const row = page.locator('#jtable-body tr.jt-form');
@@ -381,7 +388,9 @@ async function signIn(page, email) {
   check(/^5$/.test(await page.textContent('#jtable-body tr:has-text("Turing") td.num')), 'table view: an edit did not save');
   // Remove: asks first; Keep leaves it, Yes takes it off.
   await page.click('#jtable-body tr:has-text("Curie") .jt-remove');
+  check(await page.evaluate(() => document.activeElement.textContent) === 'Keep', 'table view: the remove question did not take the keyboard focus');
   await page.click('#jtable-body tr.jt-del button:has-text("Keep")');
+  check(await page.evaluate(() => document.activeElement.classList.contains('jt-remove')), 'table view: Keep did not return focus to the trash button');
   check(await page.locator('#jtable-body tr:has-text("Curie")').count() === 1, 'table view: Keep removed the judge');
   await page.click('#jtable-body tr:has-text("Curie") .jt-remove');
   await page.click('#jtable-body tr.jt-del button:has-text("Yes, remove")');

@@ -341,7 +341,7 @@
     .jt th .sa { opacity: .55; font-size: 12px; }
     .jt th[aria-sort] .sa { opacity: 1; color: var(--gold); }
     .jt td { padding: 5px 12px; border-top: 1px solid var(--line); border-right: 1px solid var(--line); vertical-align: middle; white-space: nowrap; }
-    .jt tbody tr:nth-child(even) td { background: var(--soft); }
+    .jt tbody tr:not(.jt-group):not(.jt-del):not(.jt-form):nth-child(even) td { background: var(--soft); } /* stripes never hide a group, form or remove row */
     .jt .num { text-align: right; }
     .jt .act { text-align: center; width: 1%; }
     .jt .un, .jt .dash { color: var(--muted); }
@@ -2788,7 +2788,8 @@
       act.appendChild(jtButton('Save', 'go', function () { jtSave(tr); }));
       act.appendChild(jtButton('Cancel', '', jtCancel));
       tr.addEventListener('keydown', function (e) {
-        if (e.key === 'Enter' && e.target.tagName !== 'BUTTON') { e.preventDefault(); jtSave(tr); }
+        if (e.target.tagName === 'BUTTON' || e.target.tagName === 'SELECT') return; // a dropdown keeps its own Enter and Esc
+        if (e.key === 'Enter') { e.preventDefault(); jtSave(tr); }
         else if (e.key === 'Escape') { e.preventDefault(); jtCancel(); }
       });
       return tr;
@@ -2813,7 +2814,14 @@
         act.appendChild(jtButton('Keep', '', jtCancel));
       } else {
         act.appendChild(jtIconButton('edit', 'Edit ' + name, function () { state.jt = { edit: j.id, adding: false, del: '' }; say('msg-jtable', ''); renderJTable(); jtFocus(); }));
-        act.appendChild(jtIconButton('remove', 'Remove ' + name, function () { state.jt = { edit: '', adding: false, del: j.id }; say('msg-jtable', ''); renderJTable(); }));
+        act.appendChild(jtIconButton('remove', 'Remove ' + name, function () {
+          state.jt = { edit: '', adding: false, del: j.id };
+          say('msg-jtable', '');
+          renderJTable();
+          var keep = document.querySelector('#jtable-body tr.jt-del button:last-child');
+          if (keep) keep.focus(); // so the question is where the keyboard is
+        }));
+        act.querySelectorAll('.jt-icon').forEach(function (b) { b.dataset.judge = j.id; });
       }
       return tr;
     }
@@ -2823,7 +2831,20 @@
       if (first) first.focus();
     }
 
+    // Puts the keyboard back where the person was: a row's pencil or trash button, or Add.
+    function jtRefocus(id, kind) {
+      var b = id ? document.querySelector('#jtable-body .jt-' + kind + '[data-judge="' + id + '"]') : null;
+      (b || ($('jtable-add').hidden ? null : $('jtable-add')) || $('h-jtable')).focus();
+    }
+
     function renderJTable() {
+      // An open line keeps what was typed when the table redraws (sort, group, filter), and the field being typed in.
+      var open = document.querySelector('#jtable-body tr.jt-form'), typed = null, at = '';
+      if (open) {
+        typed = { id: open.dataset.id, values: {} };
+        open.querySelectorAll('[data-jt]').forEach(function (f) { typed.values[f.dataset.jt] = f.value; });
+        if (open.contains(document.activeElement) && document.activeElement.dataset) at = document.activeElement.dataset.jt || '';
+      }
       var d = state.judges, body = clearEl('jtable-body');
       judgesSummary(d); // also keeps Admin home's line current
       $('jtable-total').textContent = $('judges-total').textContent + ' The public slot count is the total of this list.';
@@ -2869,35 +2890,46 @@
       });
       if (state.jt.adding) body.appendChild(jtFormRow(null));
       $('jtable-add').hidden = state.jt.adding;
+      var again = document.querySelector('#jtable-body tr.jt-form');
+      if (typed && again && again.dataset.id === typed.id) {
+        again.querySelectorAll('[data-jt]').forEach(function (f) { if (f.dataset.jt in typed.values) f.value = typed.values[f.dataset.jt]; });
+        var field = at && again.querySelector('[data-jt="' + at + '"]');
+        if (field) field.focus();
+      }
     }
 
     function jtCancel() {
+      var was = state.jt;
       state.jt = { edit: '', adding: false, del: '' };
       say('msg-jtable', '');
       renderJTable();
+      jtRefocus(was.edit || was.del, was.edit ? 'edit' : 'remove');
     }
 
     // After a save or removal: the fresh list from the server, redrawn in order; the public numbers follow it.
-    function jtDone(r, msg) {
+    function jtDone(r, msg, id) {
       state.judges = r;
       state.jt = { edit: '', adding: false, del: '' };
       loadStats();
       renderJTable();
       say('msg-jtable', msg, 'ok');
+      jtRefocus(id, 'edit');
     }
 
     function jtSave(tr) {
+      if (pending.jtable) return; // a save is already on its way: a second Enter must not add the judge twice
       var judge = { id: tr.dataset.id };
       tr.querySelectorAll('[data-jt]').forEach(function (f) { judge[f.dataset.jt] = f.value.trim(); });
       say('msg-jtable', '');
       call('jtable', 'judgeSave', [store.get(TOKEN_KEY), judge], function (r) {
         if (authFailed(r)) return;
         if (!r.ok) { say('msg-jtable', r.message || 'That didn’t save. Please try again.', 'error'); jtFocus(); return; }
-        jtDone(r, 'Saved. ' + judge.first_name + ' ' + judge.last_name + ' is on the list.');
+        jtDone(r, 'Saved. ' + judge.first_name + ' ' + judge.last_name + ' is on the list.', judge.id || r.saved);
       });
     }
 
     function jtRemove(j) {
+      if (pending.jtable) return;
       call('jtable', 'judgeRemove', [store.get(TOKEN_KEY), j.id], function (r) {
         if (authFailed(r)) return;
         if (!r.ok) { say('msg-jtable', r.message || 'That didn’t save. Please try again.', 'error'); return; }
