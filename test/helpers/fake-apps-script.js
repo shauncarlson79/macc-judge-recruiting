@@ -92,6 +92,8 @@ function createEnv({ trackerId = 'fake-tracker', spreadsheet = new FakeSpreadshe
         get: (k) => (cache.has(k) ? cache.get(k) : null),
         put: (k, v) => { cache.set(k, v); },
         remove: (k) => { cache.delete(k); },
+        getAll: (keys) => Object.fromEntries(keys.filter((k) => cache.has(k)).map((k) => [k, cache.get(k)])),
+        removeAll: (keys) => { keys.forEach((k) => cache.delete(k)); },
       }),
     },
     HtmlService: {},

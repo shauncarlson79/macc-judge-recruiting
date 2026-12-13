@@ -8,6 +8,9 @@
  * - Nothing here logs or returns data to anyone; callers decide what a person may see.
  * - Speed: each request (one Apps Script execution) opens the spreadsheet once and reads each tab once. A tab read is
  *   reused until a write or the script lock begins or ends, so anything checked under the lock is always fresh.
+ * - The small lists only an admin changes (LOOKUP_TABS) are also kept in the script cache for 5 minutes, like Config,
+ *   and all of them come back in one cache call. Reads under the lock always go to the sheet. A write through Db drops
+ *   that tab's cached copy after the write is flushed; a hand edit in the sheet shows up within 5 minutes.
  */
 var Db = (function () {
   'use strict';
@@ -16,15 +19,68 @@ var Db = (function () {
   var lockDepth = 0; // nested withLock calls share one lock
   var CONFIG_CACHE_KEY = 'config:v1';
   var CONFIG_CACHE_SECONDS = 300;
+  var LOOKUP_TABS = ['JudgeTypes', 'Relationships', 'ContactMethods', 'Statuses', 'OrgCategories', 'Families'];
+  var LOOKUP_CACHE_PREFIX = 'tab:v1:';
+  var LOOKUP_CACHE_SECONDS = 300;
 
   // Per-execution memory. Apps Script starts every request with fresh globals, so none of this outlives one request.
-  var memo = { ss: null, sheets: Object.create(null), tables: Object.create(null) };
+  // cached: the lookup tabs found in the script cache (null until first asked); dirty: lookup tabs written under the lock.
+  // grids: each tab's cells as last read or written by this request, so a run of writes to one tab reads it once.
+  var memo = { ss: null, sheets: Object.create(null), tables: Object.create(null), grids: Object.create(null), cached: null, dirty: Object.create(null) };
 
   /** Forgets every tab read (not the open spreadsheet). Called whenever the lock begins or ends. */
-  function forgetTables() { memo.tables = Object.create(null); }
+  // The cached lookups go too: one fetched before the lock may be one another request has since changed and dropped.
+  function forgetTables() { memo.tables = Object.create(null); memo.grids = Object.create(null); memo.cached = null; }
+
+  /** Every cell of a tab (header row first), read once and then kept in step with this request's own writes. */
+  function gridOf(name) {
+    if (!memo.grids[name]) memo.grids[name] = sheet(name).getDataRange().getValues();
+    return memo.grids[name];
+  }
+
+  /** Trimmed header names from a grid; none when the header row is blank (an empty tab reads as one blank cell). */
+  function gridHeaders(grid) {
+    var headers = (grid[0] || []).map(function (h) { return String(h).trim(); });
+    return headers.some(Boolean) ? headers : [];
+  }
+
+  /**
+   * Db's own writes. They keep this request's grids and reads in step themselves, so inside an outer lock they skip
+   * withLock's nested-exit forget (which is for code that writes straight to a sheet, like setup).
+   */
+  function locked(fn) { return lockDepth > 0 ? fn() : withLock(fn); }
 
   /** Forgets everything, as a new request would. Tests call it between browser calls. */
-  function forgetAll() { memo = { ss: null, sheets: Object.create(null), tables: Object.create(null) }; }
+  function forgetAll() { memo = { ss: null, sheets: Object.create(null), tables: Object.create(null), grids: Object.create(null), cached: null, dirty: Object.create(null) }; }
+
+  function isLookup(name) { return LOOKUP_TABS.indexOf(name) >= 0; }
+
+  /** Every lookup tab's cached rows, from one cache call per request. A damaged entry counts as missing. */
+  function cachedLookups() {
+    if (memo.cached) return memo.cached;
+    memo.cached = Object.create(null);
+    var hits = CacheService.getScriptCache().getAll(LOOKUP_TABS.map(function (n) { return LOOKUP_CACHE_PREFIX + n; })) || {};
+    LOOKUP_TABS.forEach(function (n) {
+      var raw = hits[LOOKUP_CACHE_PREFIX + n];
+      if (!raw) return;
+      try {
+        var rows = JSON.parse(raw);
+        if (Array.isArray(rows)) memo.cached[n] = rows;
+      } catch (e) { /* read the sheet instead */ }
+    });
+    return memo.cached;
+  }
+
+  /** A write to a lookup tab: forget its copies now, and drop the shared cache entry once the write is flushed. */
+  function lookupWritten(name) {
+    if (!isLookup(name)) return;
+    if (memo.cached) delete memo.cached[name];
+    if (lockDepth > 0) memo.dirty[name] = true; // outside a lock the caller drops the shared entry itself
+  }
+
+  function dropLookupCache(names) {
+    if (names.length) CacheService.getScriptCache().removeAll(names.map(function (n) { return LOOKUP_CACHE_PREFIX + n; }));
+  }
 
   function open() {
     if (memo.ss) return memo.ss;
@@ -93,7 +149,10 @@ var Db = (function () {
       forgetTables(); // our own writes, including any made straight to a sheet (setup)
       try { SpreadsheetApp.flush(); } finally {
         lockDepth = 0;
-        lock.releaseLock();
+        // After the flush, so no one can cache the old rows again between our write and its save.
+        var dirty = Object.keys(memo.dirty);
+        memo.dirty = Object.create(null);
+        try { dropLookupCache(dirty); } finally { lock.releaseLock(); }
       }
     }
   }
@@ -104,10 +163,11 @@ var Db = (function () {
    */
   function readTable(name) {
     var rows = memo.tables[name];
+    if (!rows && lockDepth === 0 && isLookup(name)) rows = cachedLookups()[name]; // under the lock: always the sheet
     if (!rows) {
-      var values = sheet(name).getDataRange().getValues();
-      var headers = (values[0] || []).map(function (h) { return String(h).trim(); });
-      rows = !headers.some(Boolean) ? [] : values.slice(1)
+      var values = gridOf(name);
+      var headers = gridHeaders(values);
+      rows = !headers.length ? [] : values.slice(1)
         .filter(function (row) { return row.some(function (c) { return fromCell(c) !== ''; }); })
         .map(function (row) {
           var obj = {};
@@ -115,6 +175,9 @@ var Db = (function () {
           return obj;
         });
       memo.tables[name] = rows;
+      if (lockDepth === 0 && isLookup(name)) {
+        try { CacheService.getScriptCache().put(LOOKUP_CACHE_PREFIX + name, JSON.stringify(rows), LOOKUP_CACHE_SECONDS); } catch (e) { /* too big to cache: fine */ }
+      }
     }
     return rows.map(function (r) {
       var copy = {};
@@ -125,15 +188,19 @@ var Db = (function () {
 
   /** Appends one row. Unknown keys are ignored; missing keys become blank. */
   function append(name, obj) {
-    return withLock(function () {
+    return locked(function () {
       var sh = sheet(name);
-      var headers = headersOf(sh);
+      // A tab this request already read is not read again (AuditLog and Sessions, never read whole, use the header row).
+      var grid = memo.grids[name] || null;
+      var headers = grid ? gridHeaders(grid) : headersOf(sh);
       if (headers.length === 0) throw new Error('The "' + name + '" tab has no header row. Run setup() from the Apps Script editor.');
       var row = headers.map(function (h) { return toCell(obj[h]); });
       delete memo.tables[name]; // a write always drops this tab's cached read, also inside an outer lock
-      var range = sh.getRange(sh.getLastRow() + 1, 1, 1, headers.length);
+      lookupWritten(name);
+      var range = sh.getRange((grid ? grid.length : sh.getLastRow()) + 1, 1, 1, headers.length);
       range.setNumberFormat('@');
       range.setValues([row]);
+      if (grid) grid.push(row.slice());
       return true;
     });
   }
@@ -147,30 +214,42 @@ var Db = (function () {
     var all = Boolean(opts && opts.all);
     var target = keyValue === null || keyValue === undefined ? '' : String(keyValue).trim();
     if (target === '') return false; // never match blank rows
-    return withLock(function () {
+    return locked(function () {
       delete memo.tables[name]; // a write always drops this tab's cached read, also inside an outer lock
+      lookupWritten(name);
       var sh = sheet(name);
-      var headers = headersOf(sh);
+      var grid = gridOf(name); // one read for the headers, keys, and where-columns, reused by the next write to this tab
+      var headers = gridHeaders(grid);
       var keyCol = headers.indexOf(keyField);
       if (keyCol < 0) throw new Error('The "' + name + '" tab has no "' + keyField + '" column.');
-      var rows = sh.getLastRow() - 1;
-      if (rows <= 0) return false;
-      var keys = sh.getRange(2, keyCol + 1, rows, 1).getValues();
       var where = (opts && opts.where) || null;
-      var full = where ? sh.getRange(2, 1, rows, headers.length).getValues() : null;
-      var also = function (i) {
+      var also = function (cells) {
         return !where || Object.keys(where).every(function (k) {
           var c = headers.indexOf(k);
-          return c >= 0 && fromCell(full[i][c]).trim() === String(where[k] == null ? '' : where[k]).trim();
+          return c >= 0 && fromCell(cells[c]).trim() === String(where[k] == null ? '' : where[k]).trim();
         });
       };
+      // The columns to change, in sheet order, grouped into runs of side-by-side columns: one write per run, and the
+      // cells between two runs are never touched.
+      var cols = Object.keys(patch).map(function (k) { return k === keyField ? -1 : headers.indexOf(k); })
+        .filter(function (c, i, all) { return c >= 0 && all.indexOf(c) === i; })
+        .sort(function (a, b) { return a - b; });
+      var valueAt = Object.create(null);
+      Object.keys(patch).forEach(function (k) { var c = headers.indexOf(k); if (c >= 0 && k !== keyField) valueAt[c] = toCell(patch[k]); });
+      var runs = [];
+      cols.forEach(function (c) {
+        var last = runs[runs.length - 1];
+        if (last && last.end === c - 1) last.end = c; else runs.push({ start: c, end: c });
+      });
       var matched = false;
-      for (var i = 0; i < keys.length; i++) {
-        if (fromCell(keys[i][0]).trim() === target && also(i)) { // both sides trimmed, like Stats.series
-          var row = i + 2;
-          Object.keys(patch).forEach(function (k) {
-            var c = headers.indexOf(k);
-            if (c >= 0 && k !== keyField) sh.getRange(row, c + 1).setNumberFormat('@').setValue(toCell(patch[k]));
+      for (var i = 1; i < grid.length; i++) {
+        var cells = grid[i];
+        if (fromCell(cells[keyCol]).trim() === target && also(cells)) { // both sides trimmed, like Stats.series
+          runs.forEach(function (r) {
+            var values = [];
+            for (var c = r.start; c <= r.end; c++) values.push(valueAt[c]);
+            sh.getRange(i + 1, r.start + 1, 1, values.length).setNumberFormat('@').setValues([values]);
+            for (var k = r.start; k <= r.end; k++) cells[k] = valueAt[k]; // only once the write went through
           });
           matched = true;
           if (!all) return true;
@@ -190,9 +269,13 @@ var Db = (function () {
     return parsed;
   }
 
+  /** Drops the cached Config and lookup tabs (setup and settings saves call it). */
   function clearConfigCache() {
     CacheService.getScriptCache().remove(CONFIG_CACHE_KEY);
     delete memo.tables.Config; // the next config() reads the tab again
+    delete memo.grids.Config;
+    LOOKUP_TABS.forEach(function (n) { delete memo.tables[n]; delete memo.grids[n]; lookupWritten(n); }); // and again after the lock's flush, under it
+    dropLookupCache(LOOKUP_TABS);
   }
 
   return {

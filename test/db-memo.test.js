@@ -12,7 +12,7 @@ function setup() {
   Db.forgetAll(); // a fresh request
   return { env, Db, raw: env.spreadsheet.getSheetByName('Families') };
 }
-const names = (rows) => rows.map((r) => r.name);
+const names = (rows) => Array.from(rows, (r) => r.name); // a plain array here, whichever realm the rows came from
 
 test('Db memo: one openById and one tab read per request, reused until something writes', () => {
   const { env, Db, raw } = setup();
@@ -23,7 +23,55 @@ test('Db memo: one openById and one tab read per request, reused until something
   assert.deepEqual(names(Db.readTable('Families')), ['Alpha'], 'the second read reused the first');
   Db.readTable('Roster');
   assert.equal(env.opened.length - before, 1, 'the spreadsheet was opened once');
-  Db.forgetAll(); // next request
+  Db.forgetAll(); // next request: Families is a lookup tab, so its 5-minute cached copy is still used
+  assert.deepEqual(names(Db.readTable('Families')), ['Alpha']);
+  env.cache.clear(); // the cached copy expired
+  Db.forgetAll();
+  assert.deepEqual(names(Db.readTable('Families')), ['Changed by hand']);
+});
+
+// Lookup tabs (speed audit Q2): kept in the script cache between requests, never trusted under the lock.
+test('Db lookup cache: later requests skip the sheet, all lookups come from one cache call', () => {
+  const { env, Db, raw } = setup();
+  Db.append('Families', { id: 'f1', name: 'Alpha', active: 'TRUE' });
+  Db.readTable('Families'); Db.readTable('Statuses'); // first request reads the sheet and caches both
+  raw.write(2, 2, 'Changed by hand');
+  Db.forgetAll();
+  const cache = env.context.CacheService.getScriptCache;
+  let calls = 0;
+  env.context.CacheService.getScriptCache = () => { const c = cache(); const g = c.getAll; c.getAll = (k) => { calls++; return g(k); }; return c; };
+  assert.deepEqual(names(Db.readTable('Families')), ['Alpha'], 'from the cache');
+  assert.ok(Db.readTable('Statuses').length > 0, 'from the cache too');
+  assert.equal(calls, 1, 'one getAll for every lookup tab');
+  env.context.CacheService.getScriptCache = cache;
+});
+
+test('Db lookup cache: under the lock the sheet is read, and a write drops the cached copy after the flush', () => {
+  const { env, Db, raw } = setup();
+  Db.append('Families', { id: 'f1', name: 'Alpha', active: 'TRUE' });
+  Db.readTable('Families');
+  raw.write(2, 2, 'Someone else');
+  Db.forgetAll();
+  Db.withLock(() => assert.deepEqual(names(Db.readTable('Families')), ['Someone else'], 'fresh under the lock'));
+  Db.forgetAll();
+  let removedAt = -1;
+  const cache = env.context.CacheService.getScriptCache;
+  env.context.CacheService.getScriptCache = () => { const c = cache(); const r = c.removeAll; c.removeAll = (k) => { removedAt = env.events.length; return r(k); }; return c; };
+  Db.update('Families', 'id', 'f1', { name: 'Beta' });
+  env.context.CacheService.getScriptCache = cache;
+  assert.equal(env.events[removedAt - 1], 'flush', 'dropped right after the flush');
+  assert.ok(env.events.lastIndexOf('release') >= removedAt, 'and before the lock was released');
+  Db.forgetAll();
+  assert.deepEqual(names(Db.readTable('Families')), ['Beta'], 'the next request sees the write');
+});
+
+test('Db lookup cache: clearConfigCache drops every cached lookup tab', () => {
+  const { Db, raw } = setup();
+  Db.append('Families', { id: 'f1', name: 'Alpha', active: 'TRUE' });
+  Db.readTable('Families');
+  raw.write(2, 2, 'Changed by hand');
+  Db.clearConfigCache();
+  Db.forgetAll();
   assert.deepEqual(names(Db.readTable('Families')), ['Changed by hand']);
 });
 
@@ -61,6 +109,7 @@ test('Db memo: withLock forgets reads on entry and exit, nested or not', () => {
     Db.withLock(() => { raw.write(2, 2, 'Nested'); });
     assert.deepEqual(names(Db.readTable('Families')), ['Nested'], 'fresh read after a nested lock');
     raw.write(2, 2, 'Setup-style write');
+    Db.clearConfigCache(); // as setup() does after writing straight to the sheets (Families is a cached lookup tab)
   });
   assert.deepEqual(names(Db.readTable('Families')), ['Setup-style write'], 'fresh read after the lock');
 });
@@ -76,4 +125,105 @@ test('Db memo: clearConfigCache drops the cached Config tab', () => {
   assert.notEqual(Db.readTable('Config').find((r) => r.key === 'slot_target').value, '999');
   Db.clearConfigCache();
   assert.equal(Db.readTable('Config').find((r) => r.key === 'slot_target').value, '999');
+});
+
+// Batched writes (speed audit Q4): a run of updates reads the tab once, writes side-by-side columns together, and never
+// touches the cells between them.
+function countReads(env) {
+  const n = { reads: 0, writes: 0 };
+  const sheets = [...env.spreadsheet.sheets.values()];
+  const Range = sheets[0].getRange(1, 1).constructor;
+  const get = Range.prototype.getValues, set = Range.prototype.setValues, one = Range.prototype.setValue;
+  Range.prototype.getValues = function () { n.reads++; return get.apply(this, arguments); };
+  Range.prototype.setValues = function () { n.writes++; return set.apply(this, arguments); };
+  Range.prototype.setValue = function () { n.writes++; return one.apply(this, arguments); };
+  n.stop = () => { Object.assign(Range.prototype, { getValues: get, setValues: set, setValue: one }); };
+  return n;
+}
+
+test('Db.update: many updates to one tab under one lock read it once', () => {
+  const { env, Db } = setup();
+  ['f1', 'f2', 'f3'].forEach((id) => Db.append('Families', { id, name: id, active: 'TRUE' }));
+  Db.forgetAll();
+  const n = countReads(env);
+  try {
+    Db.withLock(() => {
+      ['f1', 'f2', 'f3'].forEach((id) => assert.equal(Db.update('Families', 'id', id, { name: id + '!' }), true));
+      assert.equal(Db.update('Families', 'id', 'nope', { name: 'x' }), false);
+      assert.deepEqual(names(Db.readTable('Families')), ['f1!', 'f2!', 'f3!'], 'read back without another read');
+      Db.append('Families', { id: 'f4', name: 'Four', active: 'TRUE' });
+      assert.equal(Db.update('Families', 'id', 'f4', { name: 'Four!' }), true, 'a row appended under the lock can be updated');
+    });
+  } finally { n.stop(); }
+  assert.equal(n.reads, 1, 'one read of the tab');
+  Db.forgetAll();
+  env.cache.clear();
+  assert.deepEqual(names(Db.readTable('Families')), ['f1!', 'f2!', 'f3!', 'Four!'], 'the sheet has every write');
+});
+
+test('Db.update: side-by-side columns go in one write; cells between changed columns are left alone', () => {
+  const { env, Db } = setup();
+  Db.append('Families', { id: 'f1', name: 'Alpha', active: 'TRUE' });
+  const raw = env.spreadsheet.getSheetByName('Families');
+  const h = raw.rows[0];
+  const idC = h.indexOf('id'), nameC = h.indexOf('name'), activeC = h.indexOf('active');
+  // A value typed by hand in a column the update doesn't name must survive.
+  const others = h.map((x, i) => i).filter((i) => ![idC, nameC, activeC].includes(i));
+  others.forEach((i) => raw.write(2, i + 1, 'kept ' + i));
+  Db.forgetAll();
+  const n = countReads(env);
+  try { assert.equal(Db.update('Families', 'id', 'f1', { name: 'Beta', active: 'FALSE', nope: 'x' }), true); } finally { n.stop(); }
+  assert.equal(raw.cell(2, nameC + 1), 'Beta');
+  assert.equal(raw.cell(2, activeC + 1), 'FALSE');
+  assert.equal(raw.cell(2, idC + 1), 'f1', 'the key column is never written');
+  others.forEach((i) => assert.equal(raw.cell(2, i + 1), 'kept ' + i));
+  assert.equal(n.writes, Math.abs(nameC - activeC) === 1 ? 1 : 2, 'one write per run of side-by-side columns');
+});
+
+test('Db.update: opts.where and opts.all still pick the right rows', () => {
+  const { Db } = setup();
+  Db.append('UserScripts', { roster_id: 'r1', script_id: 's1', html: 'a' });
+  Db.append('UserScripts', { roster_id: 'r1', script_id: 's2', html: 'b' });
+  Db.append('UserScripts', { roster_id: 'r1', script_id: 's1', html: 'c' });
+  assert.equal(Db.update('UserScripts', 'roster_id', 'r1', { html: 'z' }, { all: true, where: { script_id: 's1' } }), true);
+  Db.forgetAll();
+  assert.deepEqual(Array.from(Db.readTable('UserScripts'), (r) => r.html), ['z', 'b', 'z']);
+  assert.equal(Db.update('UserScripts', 'roster_id', 'r1', { html: 'y' }, { where: { script_id: 's9' } }), false);
+});
+
+// PR #80 Gemini review: same-request reads after clearConfigCache, a lock boundary, or a failed write.
+test('Db lookup cache: a read right after clearConfigCache in the same request goes to the sheet', () => {
+  const { Db, raw } = setup();
+  Db.append('Families', { id: 'f1', name: 'Alpha', active: 'TRUE' });
+  Db.forgetAll();
+  Db.readTable('Families');
+  raw.write(2, 2, 'Changed by hand');
+  Db.clearConfigCache();
+  assert.deepEqual(names(Db.readTable('Families')), ['Changed by hand']);
+});
+
+test('Db lookup cache: after a lock, lookups fetched before it are asked for again', () => {
+  const { env, Db, raw } = setup();
+  Db.append('Families', { id: 'f1', name: 'Alpha', active: 'TRUE' });
+  Db.forgetAll();
+  Db.readTable('Families'); // cached for later requests
+  Db.forgetAll();
+  Db.readTable('Statuses'); // this request now holds every cached lookup, Families = Alpha
+  raw.write(2, 2, 'Beta'); // another request saved and dropped the cached copy meanwhile
+  env.cache.delete('tab:v1:Families');
+  Db.withLock(() => {});
+  assert.deepEqual(names(Db.readTable('Families')), ['Beta']);
+});
+
+test('Db.update: a write that fails leaves the in-memory copy as the sheet is', () => {
+  const { env, Db } = setup();
+  Db.append('Families', { id: 'f1', name: 'Alpha', active: 'TRUE' });
+  const Range = env.spreadsheet.getSheetByName('Families').getRange(1, 1).constructor;
+  Db.withLock(() => {
+    Db.readTable('Families');
+    const set = Range.prototype.setValues;
+    Range.prototype.setValues = () => { throw new Error('Sheets error'); };
+    try { assert.throws(() => Db.update('Families', 'id', 'f1', { name: 'Beta' }), /Sheets error/); } finally { Range.prototype.setValues = set; }
+    assert.deepEqual(names(Db.readTable('Families')), ['Alpha']);
+  });
 });
