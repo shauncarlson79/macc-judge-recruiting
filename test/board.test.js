@@ -415,3 +415,72 @@ test('Board.build: a parent with no family still gets their judges\' slots on th
   assert.equal(b.people.reduce((n, p) => n + p.slots, 0), b.total_slots);
   assert.deepEqual(b.families.by_slots.map((r) => r.value), [0, 0]); // no family to credit
 });
+
+// Activity by person (admins only, Owner Dec 12 2026): [today, last 7 days, last 30 days].
+const actBuild = (extra = {}) => Board.build({
+  invites: [
+    inv('a1', 'r-s1', 'st-asked', '2026-11-30T15:00:00Z'), // today (Central)
+    inv('a2', 'r-s1', 'st-asked', '2026-11-24'), // 6 days ago: in the last 7
+    inv('a3', 'r-s1', 'st-asked', '2026-11-23'), // 7 days ago: last 30 only
+    inv('a4', 'r-s3', 'st-asked', '2026-10-31'), // 30 days ago: none
+    inv('a5', 'r-pa', 'st-asked', '2026-12-01T05:00:00Z'), // Nov 30 at 11 PM Central: today
+    inv('a6', 'r-s2', 'st-asked', '2026-11-30', 'jt-parent'), // doesn't count toward the goal
+    inv('a7', 'r-s4', 'st-asked', '2026-11-30'), // inactive student
+  ],
+  contacts: [
+    { invite_id: 'a1', created_at: '2026-11-30T15:00:00Z' }, // saved with the ask: not a follow-up
+    { invite_id: 'a1', created_at: '2026-11-30T20:00:00Z' },
+    { invite_id: 'a4', created_at: '2026-10-31' }, // saved with the ask
+    { invite_id: 'a4', created_at: '2026-11-28' }, // Robin's follow-up, 2 days ago
+    { invite_id: 'a4', created_at: '2026-12-02' }, // after today: skipped
+    { invite_id: 'nope', created_at: '2026-11-30' }, // no such ask
+  ],
+  orgContacts: [
+    { entered_by_id: 'r-pa', created_at: '2026-11-30T16:00:00Z' },
+    { entered_by_id: 'r-s3', created_at: '2026-11-10' },
+    { entered_by_id: 'r-admin', created_at: '2026-11-30' }, // admins aren't in the chart
+    { entered_by_id: 'r-s4', created_at: '2026-11-30' }, // inactive
+  ],
+  judgeTypes: TYPES, roster: ROSTER, families: FAMS, recruitingStart: '2026-10-01', today: '2026-11-30', timeZone: 'America/Chicago', ...extra,
+});
+
+test('Board.build: activity counts asks, follow-ups, and org contacts for today, 7 days, and 30 days', () => {
+  const a = plain(actBuild()).activity;
+  assert.equal(a.today, '2026-11-30');
+  assert.deepEqual(a.since, ['2026-11-30', '2026-11-24', '2026-11-01']);
+  const by = Object.fromEntries(a.people.map((p) => [p.name, [p.role, p.asks, p.follow_ups, p.org_contacts]]));
+  assert.deepEqual(by, {
+    'Pat E.': ['parent', [1, 1, 1], [0, 0, 0], [1, 1, 1]],
+    'Robin S.': ['student', [0, 0, 0], [0, 1, 1], [0, 0, 1]],
+    'Sam E.': ['student', [1, 2, 3], [1, 1, 1], [0, 0, 0]],
+    'Sky E.': ['student', [0, 0, 0], [0, 0, 0], [0, 0, 0]],
+  });
+  assert.deepEqual(a.people.map((p) => p.name), ['Pat E.', 'Robin S.', 'Sam E.', 'Sky E.']); // by name
+  assert.doesNotMatch(JSON.stringify(a), /a1|invite|credited|email/); // counts and roster names only
+});
+
+test('Board.build: with no valid today, activity is all zero', () => {
+  const a = plain(actBuild({ today: '' })).activity;
+  assert.ok(a.people.every((p) => [...p.asks, ...p.follow_ups, ...p.org_contacts].every((n) => n === 0)));
+});
+
+test('Board.forViewer: activity goes to admins only', () => {
+  const b = actBuild();
+  assert.equal(Board.forViewer(b, ['r-s1'], 'fam-a', false).activity, undefined);
+  assert.equal(plain(Board.forViewer(b, [], '', true)).activity.people.length, 4);
+});
+
+test('clubBoard: activity from the Contacts and OrgContacts tabs, for admins only; an older cached board is rebuilt', () => {
+  const env = setupEnv();
+  env.context.CacheService.getScriptCache().put('club-board:v1', JSON.stringify({ total_asks: 0, weeks: [], slots_ready: false, recent: {}, asks_days: [],
+    students: { by_asks: [], by_slots: [] }, families: { by_asks: [], by_slots: [] } }), 300);
+  env.context.Db.append('Invites', inv('c1', 'r-s3', 'st-asked', '2026-11-30T15:00:00Z'));
+  env.context.Db.append('Contacts', { id: 'ct1', invite_id: 'c1', created_at: '2026-11-30T15:00:00Z' });
+  env.context.Db.append('Contacts', { id: 'ct2', invite_id: 'c1', created_at: '2026-11-30T17:00:00Z' });
+  env.context.Db.append('OrgContacts', { id: 'oc1', entered_by_id: 'r-s3', created_at: '2026-11-29T17:00:00Z' });
+  const member = plain(env.context.clubBoard(env.signIn('parent@example.com')));
+  assert.equal(member.activity, undefined);
+  const admin = plain(env.context.clubBoard(env.signIn('admin@example.com')));
+  const robin = admin.activity.people.find((p) => p.name === 'Robin S.');
+  assert.deepEqual([robin.asks, robin.follow_ups, robin.org_contacts], [[1, 1, 1], [1, 1, 1], [0, 1, 1]]);
+});

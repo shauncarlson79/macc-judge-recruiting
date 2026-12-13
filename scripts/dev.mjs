@@ -4,7 +4,8 @@
 // The preview adds a fake google.script.run with made-up people so the sign-in screens can be tried:
 // any email works, the code is always 123456, student@example.com has only one person to act for, and
 // admin@example.com is an admin who can enter registered judges. Public numbers use made-up daily counts and the
-// real math (src/shared/goals.js and stats.js); add ?empty to the address to see the page before any count.
+// real math (src/shared/goals.js and stats.js); add ?empty to the address to see the page before any count,
+// or ?activity to add recent made-up activity for the admins' "Activity by person" chart on Club progress.
 // This fake exists only in the preview; it is never part of the Apps Script project.
 import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
@@ -24,6 +25,7 @@ const FAKE_SERVER = `
 <script>
 (function () {
   var TOKEN = 'a'.repeat(64);
+  var ACTIVITY_IN_URL = /[?&]activity(?:[=&]|$)/.test(location.search); // read at load: the app tidies the address later
   var family = [
     { id: 'p1', first_name: 'Pat', last_initial: 'E', last_name: 'Evans', role: 'parent' },
     { id: 's1', first_name: 'Sam', last_initial: 'E', last_name: 'Evans', role: 'student' },
@@ -330,6 +332,18 @@ const FAKE_SERVER = `
         ['p1', 'st-asked', '2026-11-20']].map(function (x, i) {
         return { id: 'b' + i, credited_to_id: x[0], status_id: x[1], created_at: x[2], judge_type_id: '' };
       });
+      // Recent made-up activity for the admins' "Activity by person" chart: asks, follow-ups (contacts after the first
+      // on an ask), and organization contacts, dated from today so Today, Last 7 days, and Last 30 days all have rows.
+      // Only with ?activity in the address (or window.previewActivity from ui-check), so other checks keep their counts.
+      var withActivity = window.previewActivity || ACTIVITY_IN_URL;
+      var ago = function (n) { var d = new Date(TODAY + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() - n); return d.toISOString().slice(0, 10); };
+      (withActivity ? [['s9', 0], ['s9', 0], ['p1', 0], ['s1', 3], ['s1', 3], ['s9', 5], ['s2', 20]] : []).forEach(function (x, i) {
+        seed.push({ id: 'act' + i, credited_to_id: x[0], status_id: 'st-asked', created_at: ago(x[1]), judge_type_id: '' });
+      });
+      var actContacts = (withActivity ? [['act0', 0], ['act0', 0], ['act3', 3], ['act3', 1], ['act2', 2], ['act2', 0], ['act6', 20], ['act6', 12]] : [])
+        .map(function (x) { return { invite_id: x[0], created_at: ago(x[1]) }; });
+      var actOrgContacts = (withActivity ? [{ entered_by_id: 'p7', created_at: ago(0) }, { entered_by_id: 's9', created_at: ago(4) }] : [])
+        .concat(orgContacts);
       // ui-check sets window.previewBigClub to add 12 made-up rival families (one student, 5 asks each), so the viewer's
       // own places fall below the big screen's top 10 students and top 5 families.
       var roster = rosterRows, fams = rosterFamilies;
@@ -345,7 +359,7 @@ const FAKE_SERVER = `
       var registered = window.previewNoImport ? [] : judgeRows;
       var matches = judgeMatches;
       var board = Board.build({ invites: invites.concat(seed), statuses: LOOKUPS.statuses, judgeTypes: LOOKUPS.judgeTypes, roster: roster,
-        families: fams, registered: registered, matches: matches, recruitingStart: CONFIG.recruiting_start, today: TODAY, timeZone: 'America/Chicago' });
+        families: fams, registered: registered, matches: matches, contacts: actContacts, orgContacts: actOrgContacts, recruitingStart: CONFIG.recruiting_start, today: TODAY, timeZone: 'America/Chicago' });
       var me = signedInAs[0];
       var mine = me.role === 'admin' ? [] : signedInAs.map(function (p) { return p.id; });
       var fam = (rosterRows.filter(function (r) { return r.id === me.id; })[0] || {}).family_id || '';
