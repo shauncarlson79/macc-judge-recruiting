@@ -95,3 +95,44 @@ test('memberWarmup: the Guide, organizations, and Club progress in one call, eac
   assert.deepEqual(plain(env.context.memberWarmup('')), { ok: false, signedIn: false });
   assert.deepEqual(plain(env.context.memberWarmup('ab'.repeat(32))), { ok: false, signedIn: false });
 });
+
+// PR #81 Gemini review.
+test('memberWarmup: one part that fails is left out, with no detail, and the others still come back', () => {
+  const env = setupEnv();
+  const parent = env.verify('parent@example.com').token;
+  const real = env.context.OrgsApi.orgData;
+  env.context.OrgsApi.orgData = () => { throw new Error('secret detail'); };
+  try {
+    const w = plain(env.context.memberWarmup(parent));
+    assert.equal(w.ok, true);
+    assert.deepEqual(w.orgs, { ok: false });
+    assert.equal(w.content.ok, true);
+    assert.equal(w.board.ok, true);
+    assert.doesNotMatch(JSON.stringify(w), /secret detail/);
+  } finally { env.context.OrgsApi.orgData = real; }
+});
+
+test('memberWarmup: a sign-in that ends partway answers as signed out', () => {
+  const env = setupEnv();
+  const parent = env.verify('parent@example.com').token;
+  const real = env.context.BoardApi.clubBoard;
+  env.context.BoardApi.clubBoard = () => ({ ok: false, signedIn: false });
+  try {
+    assert.deepEqual(plain(env.context.memberWarmup(parent)), { ok: false, signedIn: false });
+  } finally { env.context.BoardApi.clubBoard = real; }
+});
+
+test('verifyCode: the Roster tab is read once, and no roster rows ride on the answer', () => {
+  const env = setupEnv();
+  env.context.requestCode('robin@example.com');
+  const code = env.mail[env.mail.length - 1].body.match(/code is (\d{6})/)[1];
+  const sheet = env.spreadsheet.getSheetByName('Roster');
+  const real = sheet.getDataRange.bind(sheet);
+  let reads = 0;
+  sheet.getDataRange = () => { reads++; return real(); };
+  const r = plain(env.context.verifyCode('robin@example.com', code));
+  sheet.getDataRange = real;
+  assert.equal(r.ok, true);
+  assert.equal(reads, 1);
+  assert.doesNotMatch(JSON.stringify(r), /parent@example\.com|admin@example\.com/);
+});

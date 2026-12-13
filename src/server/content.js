@@ -80,14 +80,18 @@ var ContentApi = (function () {
     try { return fn(); } catch (e) { return { ok: false }; }
   }
 
+  // Each part checks the session again (Roster and Sessions reads are reused within the request, so this costs no
+  // extra sheet reads). A sign-in that ended partway is answered as signed out, like any other call (PR #81 review).
   function memberWarmup(token) {
     if (!Auth.session(token)) return { ok: false, signedIn: false };
-    return {
+    var out = {
       ok: true,
       content: part(function () { return memberContent(token); }),
       orgs: part(function () { return OrgsApi.orgData(token); }),
       board: part(function () { return BoardApi.clubBoard(token); })
     };
+    var ended = [out.content, out.orgs, out.board].some(function (p) { return p && p.signedIn === false; });
+    return ended ? { ok: false, signedIn: false } : out;
   }
 
   return { memberContent: memberContent, myScriptSave: myScriptSave, memberWarmup: memberWarmup };
