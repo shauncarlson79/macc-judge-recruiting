@@ -109,6 +109,7 @@ test('Db memo: withLock forgets reads on entry and exit, nested or not', () => {
     Db.withLock(() => { raw.write(2, 2, 'Nested'); });
     assert.deepEqual(names(Db.readTable('Families')), ['Nested'], 'fresh read after a nested lock');
     raw.write(2, 2, 'Setup-style write');
+    Db.clearConfigCache(); // as setup() does after writing straight to the sheets (Families is a cached lookup tab)
   });
   assert.deepEqual(names(Db.readTable('Families')), ['Setup-style write'], 'fresh read after the lock');
 });
@@ -188,4 +189,41 @@ test('Db.update: opts.where and opts.all still pick the right rows', () => {
   Db.forgetAll();
   assert.deepEqual(Array.from(Db.readTable('UserScripts'), (r) => r.html), ['z', 'b', 'z']);
   assert.equal(Db.update('UserScripts', 'roster_id', 'r1', { html: 'y' }, { where: { script_id: 's9' } }), false);
+});
+
+// PR #80 Gemini review: same-request reads after clearConfigCache, a lock boundary, or a failed write.
+test('Db lookup cache: a read right after clearConfigCache in the same request goes to the sheet', () => {
+  const { Db, raw } = setup();
+  Db.append('Families', { id: 'f1', name: 'Alpha', active: 'TRUE' });
+  Db.forgetAll();
+  Db.readTable('Families');
+  raw.write(2, 2, 'Changed by hand');
+  Db.clearConfigCache();
+  assert.deepEqual(names(Db.readTable('Families')), ['Changed by hand']);
+});
+
+test('Db lookup cache: after a lock, lookups fetched before it are asked for again', () => {
+  const { env, Db, raw } = setup();
+  Db.append('Families', { id: 'f1', name: 'Alpha', active: 'TRUE' });
+  Db.forgetAll();
+  Db.readTable('Families'); // cached for later requests
+  Db.forgetAll();
+  Db.readTable('Statuses'); // this request now holds every cached lookup, Families = Alpha
+  raw.write(2, 2, 'Beta'); // another request saved and dropped the cached copy meanwhile
+  env.cache.delete('tab:v1:Families');
+  Db.withLock(() => {});
+  assert.deepEqual(names(Db.readTable('Families')), ['Beta']);
+});
+
+test('Db.update: a write that fails leaves the in-memory copy as the sheet is', () => {
+  const { env, Db } = setup();
+  Db.append('Families', { id: 'f1', name: 'Alpha', active: 'TRUE' });
+  const Range = env.spreadsheet.getSheetByName('Families').getRange(1, 1).constructor;
+  Db.withLock(() => {
+    Db.readTable('Families');
+    const set = Range.prototype.setValues;
+    Range.prototype.setValues = () => { throw new Error('Sheets error'); };
+    try { assert.throws(() => Db.update('Families', 'id', 'f1', { name: 'Beta' }), /Sheets error/); } finally { Range.prototype.setValues = set; }
+    assert.deepEqual(names(Db.readTable('Families')), ['Alpha']);
+  });
 });

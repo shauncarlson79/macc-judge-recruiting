@@ -29,7 +29,8 @@ var Db = (function () {
   var memo = { ss: null, sheets: Object.create(null), tables: Object.create(null), grids: Object.create(null), cached: null, dirty: Object.create(null) };
 
   /** Forgets every tab read (not the open spreadsheet). Called whenever the lock begins or ends. */
-  function forgetTables() { memo.tables = Object.create(null); memo.grids = Object.create(null); }
+  // The cached lookups go too: one fetched before the lock may be one another request has since changed and dropped.
+  function forgetTables() { memo.tables = Object.create(null); memo.grids = Object.create(null); memo.cached = null; }
 
   /** Every cell of a tab (header row first), read once and then kept in step with this request's own writes. */
   function gridOf(name) {
@@ -74,7 +75,7 @@ var Db = (function () {
   function lookupWritten(name) {
     if (!isLookup(name)) return;
     if (memo.cached) delete memo.cached[name];
-    memo.dirty[name] = true;
+    if (lockDepth > 0) memo.dirty[name] = true; // outside a lock the caller drops the shared entry itself
   }
 
   function dropLookupCache(names) {
@@ -246,8 +247,9 @@ var Db = (function () {
         if (fromCell(cells[keyCol]).trim() === target && also(cells)) { // both sides trimmed, like Stats.series
           runs.forEach(function (r) {
             var values = [];
-            for (var c = r.start; c <= r.end; c++) { cells[c] = valueAt[c]; values.push(valueAt[c]); }
+            for (var c = r.start; c <= r.end; c++) values.push(valueAt[c]);
             sh.getRange(i + 1, r.start + 1, 1, values.length).setNumberFormat('@').setValues([values]);
+            for (var k = r.start; k <= r.end; k++) cells[k] = valueAt[k]; // only once the write went through
           });
           matched = true;
           if (!all) return true;
@@ -272,7 +274,7 @@ var Db = (function () {
     CacheService.getScriptCache().remove(CONFIG_CACHE_KEY);
     delete memo.tables.Config; // the next config() reads the tab again
     delete memo.grids.Config;
-    LOOKUP_TABS.forEach(lookupWritten); // dropped again after the lock's flush, when called under it
+    LOOKUP_TABS.forEach(function (n) { delete memo.tables[n]; delete memo.grids[n]; lookupWritten(n); }); // and again after the lock's flush, under it
     dropLookupCache(LOOKUP_TABS);
   }
 
