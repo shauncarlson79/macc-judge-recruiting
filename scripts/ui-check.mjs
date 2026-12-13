@@ -323,6 +323,81 @@ async function signIn(page, email) {
   await page.close();
 }
 {
+  // Registered judges, table view (computer width): sort, group, filter, add a line, edit in the row, remove.
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(base);
+  await signIn(page, 'admin@example.com');
+  await page.waitForSelector('#view-admin:not([hidden])');
+  await page.click('#go-jtable');
+  await page.waitForSelector('#view-jtable:not([hidden])');
+  const wide = await page.evaluate(() => document.querySelector('main .wrap').getBoundingClientRect().width);
+  check(wide > 1000, `table view: the page did not widen (${wide})`);
+  const lasts = async () => page.locator('#jtable-body tr:not(.jt-group) td:first-child').allTextContents();
+  check((await lasts())[0] === 'Dijkstra', 'table view: not sorted by last name');
+  check(/6 judges, 20 slots/.test(await page.textContent('#jtable-total')), 'table view: totals wrong');
+  await page.click('#jt-sort-first');
+  check((await page.locator('#jtable-body tr td:nth-child(2)').first().textContent()) === 'Ada', 'table view: not sorted by first name');
+  check(await page.getAttribute('#jt-th-first', 'aria-sort') === 'ascending', 'table view: first name header not marked sorted');
+  await page.click('#jtable-group label.chip:has-text("Referred by")');
+  check(/^Unassigned/.test(await page.locator('#jtable-body tr.jt-group').first().textContent()), 'table view: Unassigned group not first');
+  await page.click('#jtable-group label.chip:has-text("Judge type")');
+  check(await page.locator('#jtable-body tr.jt-group').count() >= 2, 'table view: no judge type groups');
+  await page.click('#jtable-group label.chip:has-text("None")');
+  await page.click('#jt-sort-last');
+  await page.fill('#jtable-filter', '0111');
+  check((await lasts()).join() === 'Turing', 'table view: phone filter failed');
+  await page.fill('#jtable-filter', '');
+  check(/^0$/.test(await page.textContent('#jtable-body tr:has-text("Liskov") td.zero')), 'table view: a 0-slot judge is not shown in red');
+  await audit(page, 'judges table view');
+  // Add a line: a bad save keeps the typed line; a good one reloads the list and the judge lands in order.
+  await page.click('#jtable-add');
+  const add = page.locator('#jtable-body tr.jt-form');
+  check(await add.count() === 1 && await page.isHidden('#jtable-add'), 'table view: Add did not open one new line');
+  await add.locator('[data-jt=last_name]').fill('Curie');
+  await add.locator('[data-jt=first_name]').fill('Marie');
+  await add.locator('[data-jt=judge_type_id]').selectOption('jt-community');
+  await add.locator('[data-jt=slots]').fill('lots');
+  await add.locator('button:has-text("Save")').click();
+  await page.waitForFunction(() => /Slots/.test(document.getElementById('msg-jtable').textContent));
+  check(await page.inputValue('#jtable-body tr.jt-form [data-jt=last_name]') === 'Curie', 'table view: a refused save cleared the line');
+  await add.locator('[data-jt=slots]').fill('7');
+  await add.locator('[data-jt=slots]').press('Enter');
+  await page.waitForFunction(() => /Saved\. Marie Curie/.test(document.getElementById('msg-jtable').textContent));
+  check((await lasts())[0] === 'Curie' && await page.locator('#jtable-body tr.jt-form').count() === 0, 'table view: a new judge did not land in sorted order');
+  check(/7 judges, 27 slots/.test(await page.textContent('#jtable-total')), 'table view: totals did not follow the add');
+  // Edit in the row: Esc drops changes, Save keeps them.
+  await page.click('#jtable-body tr:has-text("Turing") .jt-edit');
+  const row = page.locator('#jtable-body tr.jt-form');
+  check(await row.locator('[data-jt=last_name]').inputValue() === 'Turing', 'table view: edit did not open the row as fields');
+  await row.locator('[data-jt=slots]').fill('9');
+  await row.locator('[data-jt=slots]').press('Escape');
+  check(/^4$/.test(await page.textContent('#jtable-body tr:has-text("Turing") td.num')), 'table view: Esc did not drop the change');
+  await page.click('#jtable-body tr:has-text("Turing") .jt-edit');
+  await row.locator('[data-jt=slots]').fill('5');
+  await row.locator('button:has-text("Save")').click();
+  await page.waitForFunction(() => /Saved\. Alan Turing/.test(document.getElementById('msg-jtable').textContent));
+  check(/^5$/.test(await page.textContent('#jtable-body tr:has-text("Turing") td.num')), 'table view: an edit did not save');
+  // Remove: asks first; Keep leaves it, Yes takes it off.
+  await page.click('#jtable-body tr:has-text("Curie") .jt-remove');
+  await page.click('#jtable-body tr.jt-del button:has-text("Keep")');
+  check(await page.locator('#jtable-body tr:has-text("Curie")').count() === 1, 'table view: Keep removed the judge');
+  await page.click('#jtable-body tr:has-text("Curie") .jt-remove');
+  await page.click('#jtable-body tr.jt-del button:has-text("Yes, remove")');
+  await page.waitForFunction(() => /Removed Marie Curie/.test(document.getElementById('msg-jtable').textContent));
+  check(await page.locator('#jtable-body tr:has-text("Curie")').count() === 0, 'table view: the judge was not removed');
+  await page.click('#jtable-back');
+  await page.waitForSelector('#view-admin:not([hidden])');
+  const narrow = await page.evaluate(() => document.querySelector('main .wrap').getBoundingClientRect().width);
+  check(narrow <= 640, `table view: the page stayed wide after Back (${narrow})`);
+  await page.click('#admin-sign-out');
+  await page.waitForSelector('#view-public:not([hidden])');
+  check(await page.locator('#jtable-body tr').count() === 0, 'sign-out left the judges table in the page');
+  check(errors.length === 0, `table view: page errors: ${errors.join('; ')}`);
+  await page.close();
+}
+{
   // Log an invite (PR 1d-2): every step, validation, Back keeps answers, save, duplicate warning.
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   const errors = [];
