@@ -17,11 +17,12 @@ var BoardApi = (function () {
   function built(roster) {
     var hit = cache().get(CACHE_KEY);
     if (hit) {
-      // A copy saved before slots or the last-7-days lists existed, or one that still holds "said yes" counts (before
+      // A copy saved before slots, the last-7-days lists, or the 7-day gains existed, or one that still holds "said yes" counts (before
       // issue 59), is rebuilt at once, so no screen sees the old shape.
       try {
         var saved = JSON.parse(hit), has = function (k) { return Object.prototype.hasOwnProperty.call(saved, k); };
-        if (saved && has('slots_ready') && has('recent') && has('asks_days') && has('activity') && !has('funnel')) return saved;
+        // `week` came with the big screen's 7-day arrows and ties (review on #83).
+        if (saved && has('slots_ready') && has('recent') && has('asks_days') && has('activity') && has('week') && !has('funnel')) return saved;
       } catch (e) { /* rebuild below */ }
     }
     var cfg = Db.config().values;

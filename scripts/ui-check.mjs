@@ -1604,8 +1604,13 @@ for (const theme of ['light', 'dark']) {
   check(/Ranked by slots filled/.test(await page.textContent('#big-stamp')), 'big: not ranked by slots');
   check(await page.locator('#big-club .lb li.empty').count() === 0, 'big: an empty "No one yet" table shows next to real rows');
   const first = await page.locator('#big-club-students .lb li >> nth=0').textContent();
-  check(/^1RobinSmith39$/.test(first.replace(/\s+/g, '')), `big: wrong top student by slots ${first}`);
-  check(await page.locator('#big-club .lb li').evaluateAll((li) => li.every((x) => x.children.length !== 4 || x.children[2].textContent !== '0')), 'big: a student with no asks was named');
+  // Each number carries its column name for screen readers (review on #83).
+  check(/^1RobinSmith3asks9slots$/.test(first.replace(/\s+/g, '')), `big: wrong top student by slots ${first}`);
+  check(await page.locator('#big-club .lb li:not(.empty) .v:not(.s)').evaluateAll((v) => v.length > 0 && v.every((x) => {
+    const c = x.cloneNode(true);
+    c.querySelectorAll('.sr, .up').forEach((n) => n.remove());
+    return c.textContent.trim() !== '0';
+  })), 'big: a student with no asks was named');
   await page.click('#big-rank label:has-text("Asks")');
   check(/Ranked by asks/.test(await page.textContent('#big-stamp')), 'big: Asks did not re-rank');
   await audit(page, `big member ${theme}`);
@@ -1638,7 +1643,7 @@ for (const theme of ['light', 'dark']) {
   await page.click('#go-big');
   await page.waitForSelector('#view-big:not([hidden])');
   check(/first NCFCA sign-up import/.test(await page.textContent('#big-stamp')) && await page.isHidden('#big-rank'), 'big: no-import note or hidden switch missing');
-  check(await page.locator('#big-club .lb .s').evaluateAll((s) => s.length > 0 && s.every((x) => x.textContent === '–')), 'big: slots shown before any import');
+  check(await page.locator('#big-club .lb li .s').evaluateAll((s) => s.length > 0 && s.every((x) => x.firstChild && x.firstChild.textContent === '–' && /slots/.test(x.textContent))), 'big: slots shown before any import');
   check(/–\s*slots from judges we asked/.test(await page.textContent('#big-club-tiles')), 'big: slots tile not "–" before any import');
   await page.close();
 }

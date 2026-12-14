@@ -524,3 +524,13 @@ test('Board.build: 7-day gains: asks by the day logged; slots by the later of Da
   assert.deepEqual(b.week, { asks: 2, slots: 11, active_students: 2 });
   assert.deepEqual(plain(Board.forViewer(b, [], '')).week, b.week);
 });
+
+test('clubBoard: a board cached before the 7-day gains and ties (no week) is rebuilt at once (review on #83)', () => {
+  const env = setupEnv();
+  env.context.CacheService.getScriptCache().put('club-board:v1', JSON.stringify({ total_asks: 0, weeks: [], slots_ready: false, recent: {},
+    asks_days: [], activity: null, students: { by_asks: [], by_slots: [] }, families: { by_asks: [], by_slots: [] } }), 300);
+  const r = plain(env.context.clubBoard(env.signIn('parent@example.com')));
+  assert.equal(r.students.by_asks.top.length, 3); // rebuilt from the sheet, not the old empty copy
+  assert.ok(r.week && typeof r.week.asks === 'number');
+  assert.ok(r.students.by_asks.top.every((x) => typeof x.tied === 'number'));
+});

@@ -373,8 +373,9 @@
     .big-mini { height: .35em; border-radius: 999px; background: var(--line); margin-top: .35em; overflow: hidden; }
     .big-mini i { display: block; height: 100%; background: var(--chart-actual); }
     .big-stat.k-asks .big-mini i { background: var(--chart-asks); }
-    .big-ms { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .7em; flex: 1; min-height: 0; }
-    .big-ms li { flex: 1 1 0; background: var(--surface); border-radius: .55em; border-left: .3em solid var(--chart-pace); padding: .6em .9em; display: flex; flex-direction: column; justify-content: center; gap: .2em; min-height: 0; }
+    /* Cards grow to fill the panel but never shrink below their words; many milestones scroll (review on #83). */
+    .big-ms { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .7em; flex: 1; min-height: 0; overflow-y: auto; }
+    .big-ms li { flex: 1 0 auto; background: var(--surface); border-radius: .55em; border-left: .3em solid var(--chart-pace); padding: .6em .9em; display: flex; flex-direction: column; justify-content: center; gap: .2em; min-height: 0; }
     .big-ms .ms-t { display: flex; justify-content: space-between; gap: .6em; font-weight: 700; }
     .big-ms .ms-t span:last-child { color: var(--muted); font-weight: 600; white-space: nowrap; }
     .big-ms .ms-n { display: flex; align-items: baseline; gap: .35em; flex-wrap: wrap; }
@@ -4279,7 +4280,7 @@
     }
 
     // A number with a small green arrow in front when it grew in the last 7 days (screen readers hear "up N this week").
-    function bigValue(value, gain, cls) {
+    function bigValue(value, gain, cls, unit) {
       var el = document.createElement('span');
       el.className = cls;
       if (gain > 0) {
@@ -4288,7 +4289,8 @@
         el.appendChild(up);
       }
       el.appendChild(document.createTextNode(value));
-      if (gain > 0) el.appendChild(text('span', ', up ' + num(gain) + ' this week', 'sr'));
+      // The column name for screen readers (the header row is hidden from them; review on #83).
+      el.appendChild(text('span', ' ' + unit + (gain > 0 ? ', up ' + num(gain) + ' this week' : ''), 'sr'));
       return el;
     }
 
@@ -4311,7 +4313,7 @@
       var by = bigRank(), max = rows.reduce(function (m, r) { return Math.max(m, r[by] || 0); }, 0);
       var head = document.createElement('div');
       head.className = 'lb-head';
-      head.setAttribute('aria-hidden', 'true'); // each row reads as one line; the table words are in its label
+      head.setAttribute('aria-hidden', 'true'); // each row reads as one line; its numbers carry their column names
       head.appendChild(text('span', '#', 'p'));
       head.appendChild(text('span', nameLabel, 'n'));
       head.appendChild(text('span', '', 'bar'));
@@ -4333,8 +4335,8 @@
         var n = text('span', r.name, 'n');
         if (r.tied > 1) n.appendChild(tiedNote(r.tied));
         li.appendChild(n);
-        li.appendChild(bigValue(num(r.asks || 0), r.r_asks, 'v'));
-        li.appendChild(bigValue(slotText(b, r.slots), b.slots_ready ? r.r_slots : 0, 'v s'));
+        li.appendChild(bigValue(num(r.asks || 0), r.r_asks, 'v', 'asks'));
+        li.appendChild(bigValue(slotText(b, r.slots), b.slots_ready ? r.r_slots : 0, 'v s', 'slots'));
         var bar = document.createElement('span');
         bar.className = 'bar';
         bar.setAttribute('aria-hidden', 'true');
@@ -4573,7 +4575,7 @@
       $('big-eyebrow').textContent = eyebrow[mode];
       var bits = [];
       if (mode !== 'progress' && mode !== 'unassigned') bits.push(b.slots_ready ? 'Ranked by ' + (bigRank() === 'slots' ? 'slots filled, then asks' : 'asks, then slots') : 'Ranked by asks · slots show after the first NCFCA sign-up import');
-      if (mode === 'board') bits.push('\u25b2 = new in the last 7 days');
+      if (mode === 'board' || mode === 'club') bits.push('\u25b2 = new in the last 7 days');
       bits.push('Updated ' + new Date(big.at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }));
       $('big-stamp').textContent = bits.join(' · ');
       $('big-rank').hidden = mode === 'progress' || mode === 'unassigned' || !b.slots_ready;
