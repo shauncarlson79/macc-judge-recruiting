@@ -247,6 +247,14 @@
     .next-card { background: var(--soft); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 8px; }
     .next-card .eyebrow { color: var(--muted); }
     .next-card p { margin: 0; }
+    .next-acts { display: flex; flex-direction: column; gap: 8px; }
+    /* Wide screens: the step's text on the left, its buttons on the right ("Log an invite" above the step's own). */
+    @media (min-width: 600px) {
+      #hub .next-card { display: grid; grid-template-columns: 1fr 220px; column-gap: 16px; align-items: start; }
+      #hub .next-card .eyebrow, #next-text { grid-column: 1; }
+      .next-acts { grid-column: 2; grid-row: 1 / span 2; }
+      #next-link { grid-column: 1 / -1; }
+    }
     .plist { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
     .prow { width: 100%; min-height: 56px; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 14px; border: 2px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--fg); font: 600 17px var(--body); cursor: pointer; text-align: left; }
     .prow small { color: var(--muted); font-weight: 500; font-size: 14px; text-align: right; min-width: 0; overflow-wrap: anywhere; } /* long emails wrap */
@@ -631,7 +639,10 @@
           <div class="next-card">
             <span class="eyebrow">Your next step</span>
             <p id="next-text"></p>
-            <button type="button" class="btn btn-primary" id="next-btn"></button>
+            <div class="next-acts">
+              <button type="button" class="btn btn-gold" id="next-log" hidden>Log an invite</button>
+              <button type="button" class="btn btn-primary" id="next-btn"></button>
+            </div>
             <p class="note" id="next-link" hidden></p>
           </div>
           <div class="stack" id="no-slots" role="status" hidden></div>
@@ -1980,6 +1991,8 @@
       if (h.next.kind !== 'send_link' || $('next-link').dataset.actor !== r.actor.id) $('next-link').hidden = true;
       $('next-btn').dataset.kind = h.next.kind;
       $('next-btn').className = 'btn ' + (copy[1] === 'Log an invite' ? 'btn-gold' : 'btn-primary');
+      // A second "Log an invite" sits above the step's own button, unless that button already logs an invite.
+      $('next-log').hidden = copy[1] === 'Log an invite';
       // Two rows: asks are the personal goal and registered slots are the club's. "Said yes" is only for the recruiter.
       var c = r.club || {};
       tile('h-asks', h.counts.asks, 'asks', g.asksPerStudent);
@@ -2109,6 +2122,7 @@
 
 
     $('go-log').addEventListener('click', function () { startLog('welcome'); });
+    $('next-log').addEventListener('click', function () { startLog('welcome'); });
 
     // ---- Members' Guide (memberContent). Formatting from the sheet is rebuilt tag by tag, never inserted as HTML. ----
     var RICH_TAGS = ['P', 'BR', 'B', 'STRONG', 'I', 'EM', 'U', 'UL', 'OL', 'LI', 'H4', 'A'];
