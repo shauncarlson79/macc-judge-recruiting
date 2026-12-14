@@ -75,24 +75,30 @@ var Board = (function () {
     return (invites || []).filter(function (r) { return r && trimmed(r.id) && !off[trimmed(r.judge_type_id)]; });
   }
 
-  /** Ranks rows by key (highest first; ties share a place, ordered by the other number, slots, asks, then name). */
+  /**
+   * Ranks rows by key, then by the other number (highest first). Only rows equal on both share a place (Owner, Dec 13
+   * 2026; was key only, so everyone with 0 slots shared one place). `tied` is how many share that place (0 = none).
+   * `r_asks` / `r_slots` are what each row gained in the last 7 days (the big screen's green arrows).
+   */
   function rank(rows, key, other) {
     var sorted = rows.slice().sort(function (a, b) {
-      // Within a tie, the other number decides the order (not the place), so people with no activity never push
-      // active ones out of a top-N cut.
       return (b[key] - a[key]) || (b[other] - a[other]) || ((b.slots || 0) - (a.slots || 0)) || ((b.asks || 0) - (a.asks || 0)) ||
         (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
     });
-    var place = 0, last = null;
-    return sorted.map(function (r, i) {
-      if (r[key] !== last) { place = i + 1; last = r[key]; }
-      return { id: r.id, name: r.name, value: r[key], other: r[other], asks: r.asks, slots: r.slots, place: place };
+    var place = 0, lastKey = null, lastOther = null, count = Object.create(null);
+    var out = sorted.map(function (r, i) {
+      if (r[key] !== lastKey || r[other] !== lastOther) { place = i + 1; lastKey = r[key]; lastOther = r[other]; }
+      count[place] = (count[place] || 0) + 1;
+      return { id: r.id, name: r.name, value: r[key], other: r[other], asks: r.asks, slots: r.slots, place: place,
+        r_asks: r.r_asks || 0, r_slots: r.r_slots || 0 };
     });
+    out.forEach(function (r) { r.tied = count[r.place] > 1 ? count[r.place] : 0; });
+    return out;
   }
 
   /** Last-7-days standings: the same ranking, on the recent counts only (slots stay season-only). */
   function recentLists(rows) {
-    var recent = rows.map(function (r) { return { id: r.id, name: r.name, asks: r.r_asks, slots: 0 }; });
+    var recent = rows.map(function (r) { return { id: r.id, name: r.name, asks: r.r_asks, slots: 0 }; }); // no r_* here
     return { by_asks: rank(recent, 'asks', 'slots') };
   }
 
@@ -142,13 +148,13 @@ var Board = (function () {
     var byId = Object.create(null);
     students.forEach(function (r) {
       var id = trimmed(r.id);
-      if (id) byId[id] = { id: id, name: acc().displayName(r), family: trimmed(r.family_id), asks: 0, slots: 0, r_asks: 0 };
+      if (id) byId[id] = { id: id, name: acc().displayName(r), family: trimmed(r.family_id), asks: 0, slots: 0, r_asks: 0, r_slots: 0 };
     });
     // Active parents: their own asks and the slots of judges they referred (Admin-only "Everyone's asks and slots").
     var parents = Object.create(null);
     (opts.roster || []).filter(isParent).forEach(function (r) {
       var id = trimmed(r.id);
-      if (id && !byId[id]) parents[id] = { id: id, name: acc().displayName(r), family: trimmed(r.family_id), asks: 0, slots: 0, r_asks: 0 };
+      if (id && !byId[id]) parents[id] = { id: id, name: acc().displayName(r), family: trimmed(r.family_id), asks: 0, slots: 0, r_asks: 0, r_slots: 0 };
     });
     var actPeople = Object.create(null);
     Object.keys(byId).forEach(function (k) { actPeople[k] = { name: byId[k].name, role: 'student' }; });
@@ -176,13 +182,20 @@ var Board = (function () {
     });
     // Slots: each signed-up judge's slots count once, by the first match for them: an active student's row, or for a
     // parent, their family's total only. A judge removed from the list (active FALSE) counts for no one.
-    var slotsOf = Object.create(null), registered = false, totalSlots = 0, done = Object.create(null);
+    var slotsOf = Object.create(null), seenOn = Object.create(null), registered = false, totalSlots = 0, recentSlots = 0, done = Object.create(null);
     (opts.registered || []).forEach(function (r) {
       var id = trimmed(r && r.id), n = Number(trimmed(r && r.slots));
       if (!id || trimmed(r.active).toUpperCase() === 'FALSE') return;
       registered = true;
-      if (isFinite(n) && n > 0) slotsOf[id] = Math.floor(n);
+      if (isFinite(n) && n > 0) { slotsOf[id] = Math.floor(n); seenOn[id] = dayOf(r.first_seen_date, opts.timeZone); }
     });
+    // A judge's slots are new for the credited person when the later of "Date registered" and the day the credit was
+    // decided falls in the last 7 days. A day that can't be read never counts as new.
+    var isRecent = function (rid, m) {
+      var reg = seenOn[rid], dec = dayOf(m && m.decided_at, opts.timeZone);
+      var day = reg && dec ? (reg > dec ? reg : dec) : (reg || dec);
+      return Boolean(day && since && day >= since && day <= today);
+    };
     var parentFam = Object.create(null), famExtra = Object.create(null);
     (opts.roster || []).forEach(function (r) {
       if (r && r.role === 'parent' && acc().isValidMember(r) && trimmed(r.id) && trimmed(r.family_id)) parentFam[trimmed(r.id)] = trimmed(r.family_id);
@@ -191,13 +204,20 @@ var Board = (function () {
       var rid = trimmed(m && m.registered_judge_id), cid = trimmed(m && m.credited_to_id);
       if (!rid || !cid || done[rid] || !slotsOf[rid] || !(byId[cid] || parents[cid] || parentFam[cid])) return;
       done[rid] = true;
-      if (byId[cid]) byId[cid].slots += slotsOf[rid];
+      var fresh = isRecent(rid, m) ? slotsOf[rid] : 0;
+      if (byId[cid]) { byId[cid].slots += slotsOf[rid]; byId[cid].r_slots += fresh; }
       else {
         // A parent's own row always gets the slots (review on #71); their family only when one is set.
-        if (parents[cid]) parents[cid].slots += slotsOf[rid];
-        if (parentFam[cid]) famExtra[parentFam[cid]] = (famExtra[parentFam[cid]] || 0) + slotsOf[rid];
+        if (parents[cid]) { parents[cid].slots += slotsOf[rid]; parents[cid].r_slots += fresh; }
+        if (parentFam[cid]) {
+          var pf = parentFam[cid];
+          famExtra[pf] = famExtra[pf] || { slots: 0, r_slots: 0 };
+          famExtra[pf].slots += slotsOf[rid];
+          famExtra[pf].r_slots += fresh;
+        }
       }
       totalSlots += slotsOf[rid];
+      recentSlots += fresh;
     });
     var people = Object.keys(byId).map(function (k) { return byId[k]; });
     var famName = Object.create(null);
@@ -208,21 +228,23 @@ var Board = (function () {
     var fams = Object.create(null);
     people.forEach(function (p) {
       if (!famName[p.family]) return;
-      var f = fams[p.family] = fams[p.family] || { id: p.family, name: famName[p.family], asks: 0, slots: 0, r_asks: 0 };
+      var f = fams[p.family] = fams[p.family] || { id: p.family, name: famName[p.family], asks: 0, slots: 0, r_asks: 0, r_slots: 0 };
       f.asks += p.asks;
       f.slots += p.slots;
       f.r_asks += p.r_asks;
+      f.r_slots += p.r_slots;
     });
     Object.keys(famExtra).forEach(function (id) {
       if (!famName[id]) return;
-      var f = fams[id] = fams[id] || { id: id, name: famName[id], asks: 0, slots: 0, r_asks: 0 };
-      f.slots += famExtra[id];
+      var f = fams[id] = fams[id] || { id: id, name: famName[id], asks: 0, slots: 0, r_asks: 0, r_slots: 0 };
+      f.slots += famExtra[id].slots;
+      f.r_slots += famExtra[id].r_slots;
     });
     // A parent's own asks add to their family, the same way the judges they refer add to its slots.
     Object.keys(parents).forEach(function (k) {
       var p = parents[k];
       if (!famName[p.family] || (!p.asks && !p.r_asks)) return;
-      var f = fams[p.family] = fams[p.family] || { id: p.family, name: famName[p.family], asks: 0, slots: 0, r_asks: 0 };
+      var f = fams[p.family] = fams[p.family] || { id: p.family, name: famName[p.family], asks: 0, slots: 0, r_asks: 0, r_slots: 0 };
       f.asks += p.asks;
       f.r_asks += p.r_asks;
     });
@@ -251,6 +273,12 @@ var Board = (function () {
       slots_ready: registered,
       // Active students with no asks and no slots yet: shown on the big screen as one number, never by name.
       students_waiting: people.filter(function (p) { return !p.asks && !p.slots; }).length,
+      // The last 7 days, club-wide (big screen "this week" strip): asks logged, slots newly credited, students with an ask.
+      week: {
+        asks: people.concat(Object.keys(parents).map(function (k) { return parents[k]; })).reduce(function (n, p) { return n + p.r_asks; }, 0),
+        slots: recentSlots,
+        active_students: people.filter(function (p) { return p.r_asks > 0 || p.r_slots > 0; }).length
+      },
       weeks: weeks,
       students: { by_asks: rank(people, 'asks', 'slots'), by_slots: rank(people, 'slots', 'asks') },
       families: { by_asks: rank(famList, 'asks', 'slots'), by_slots: rank(famList, 'slots', 'asks') },
@@ -284,6 +312,7 @@ var Board = (function () {
       total_asks: board.total_asks, parent_asks: board.parent_asks || 0, asks_days: board.asks_days || [],
       total_slots: board.total_slots || 0, slots_ready: Boolean(board.slots_ready),
       students_waiting: board.students_waiting || 0,
+      week: board.week || { asks: 0, slots: 0, active_students: 0 },
       weeks: board.weeks,
       students: lists(board.students, mine), families: lists(board.families, fam),
       recent: { since: r.since || '', students: { by_asks: all(rst.by_asks, mine) }, families: { by_asks: all(rfa.by_asks, fam) } }

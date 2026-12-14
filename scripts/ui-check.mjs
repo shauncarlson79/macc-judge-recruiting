@@ -1643,7 +1643,8 @@ for (const theme of ['light', 'dark']) {
   await page.close();
 }
 {
-  // Admin view: Progress, the full competition leaderboard (more than 10, top 3 gold), Unassigned judges, Auto-advance every 30 seconds, a
+  // Admin view: Progress (stat blocks, milestone cards), the competition leaderboard (top 10, Show more, top 3 gold, ties
+  // joined, header lined up with the numbers), Unassigned judges, Play/Pause every 30 seconds, a
   // refresh every 5 minutes, the controls fade, and sign-out wipes it. Timers run on Playwright's clock.
   const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
   const errors = [];
@@ -1666,13 +1667,29 @@ for (const theme of ['light', 'dark']) {
   check(await page.isVisible('#view-big') && /Judge slots filled/.test(await page.textContent('#h-big')), 'big admin: did not open on Progress');
   check(/of 356 slots by \d+ judges?\s·\s\d+%/.test(await page.textContent('#big-slots-of')) && await page.locator('#big-chart svg').count() === 1, 'big admin: progress numbers or chart missing');
   check(await page.locator('#big-ms li').count() >= 1, 'big admin: milestones missing');
+  check(/more slots? needed/.test(await page.textContent('#big-ms')) && /a day/.test(await page.textContent('#big-ms')), 'big admin: milestone cards do not say how many more slots are needed');
+  check(await page.locator('#big-progress-tiles .big-stat').count() === 5, 'big admin: progress should show 5 separate stat blocks');
+  check(await page.isVisible('#big-play') && /Play/.test(await page.textContent('#big-play')) && await page.locator('#big-show label:has-text("Auto-advance")').count() === 0, 'big admin: Play button missing or Auto-advance chip still there');
+  check(await page.evaluate(() => { const b = document.getElementById('view-big'); return b.scrollHeight <= b.clientHeight + 1; }), 'big admin: Progress does not fit a 1920x1080 TV');
   check(await page.locator('#big-chart .c-dot').count() === 1, 'big admin: no dot at the latest count');
   await page.screenshot({ path: join(out, 'big-admin-progress.png') });
   await page.click('#big-show label:has-text("Leaderboard")');
   const rows = await page.locator('#big-lb .lb li').count();
-  check(rows > 10, `big admin: leaderboard is not the full list (${rows})`);
-  check(await page.locator('#big-lb .lb li.gold').evaluateAll((g) => g.length === 2 && g.every((x) => Number(x.children[0].textContent) <= 3 && x.children[3].textContent !== '0')), 'big admin: top places not highlighted (or a tie at 0 was)');
+  check(rows === 10 && await page.isVisible('#big-lb-more'), `big admin: leaderboard should open on the top 10 with Show more (${rows})`);
+  // Header columns line up with the numbers under them (they once drifted: the header used smaller ems).
+  const lined = await page.evaluate(() => {
+    const list = document.querySelector('#big-lb .lb-bars'), h = list.querySelector('.lb-head .s').getBoundingClientRect(), r = list.querySelector('.lb li .s').getBoundingClientRect();
+    return Math.abs(h.right - r.right) <= 2;
+  });
+  check(lined, 'big admin: the Slots header does not line up with the slots column');
+  // previewBigClub: 12 rivals with 5 asks and 0 slots tie at one place; they are joined and say so.
+  check(await page.locator('#big-lb .lb li.tie').evaluateAll((t) => t.length >= 2 && t.every((x) => /tied ×\d+/.test(x.textContent))) && await page.locator('#big-lb li.tie.t1').count() === 1, 'big admin: tied rows not marked or joined');
+  check(/new asks? this week/.test(await page.textContent('#big-week')), 'big admin: this week strip missing');
   await page.screenshot({ path: join(out, 'big-admin-board.png') });
+  await page.click('#big-lb-more');
+  const more = await page.locator('#big-lb .lb li').count();
+  check(more > 10 && await page.locator('#big-lb .lb').count() === 2, `big admin: Show more did not add rows in two columns (${more})`);
+  check(await page.locator('#big-lb .lb li.gold').evaluateAll((g) => g.length === 2 && g.every((x) => Number(x.children[0].textContent) <= 3 && x.children[3].textContent !== '0')), 'big admin: top places not highlighted (or a tie at 0 was)');
   // Unassigned judges: a line saves on its own, and Save all saves every line with a pick; no email or phone shown.
   await page.click('#big-show label:has-text("Unassigned judges")');
   await tick(100);
@@ -1687,8 +1704,8 @@ for (const theme of ['light', 'dark']) {
   await page.click('#big-un-all');
   await tick(100);
   check(/Every registered judge is assigned/.test(await page.textContent('#big-un-note')), 'big admin: Save all did not save');
-  await page.click('#big-show label:has-text("Auto-advance")');
-  check(/Judge slots filled/.test(await page.textContent('#h-big')), 'big admin: Auto-advance did not start on Progress');
+  await page.click('#big-play');
+  check(/Judge slots filled/.test(await page.textContent('#h-big')) && /Pause/.test(await page.textContent('#big-play')), 'big admin: Play did not start on Progress');
   await tick(30000);
   check(/Leaderboard/.test(await page.textContent('#h-big')), 'big admin: did not switch after 30 seconds');
   await tick(30000);
@@ -1698,11 +1715,11 @@ for (const theme of ['light', 'dark']) {
   check(await page.evaluate(() => getComputedStyle(document.getElementById('big-controls')).opacity) === '0', 'big admin: controls stay visible after a click on them');
   await page.mouse.move(400, 400);
   check(!(await page.evaluate(() => document.getElementById('big-controls').classList.contains('faded'))), 'big admin: controls did not come back');
-  // Leaving Auto-advance for Unassigned judges stops the 30-second switching at once, even while the list is slow to load.
+  // Picking Unassigned judges pauses the 30-second switching at once, even while the list is slow to load.
   await page.evaluate(() => { window.previewDelay = 40000; });
   await page.click('#big-show label:has-text("Unassigned judges")');
   await tick(31000);
-  check(/Unassigned judges/.test(await page.textContent('#h-big')), 'big admin: Auto-advance kept running on Unassigned judges');
+  check(/Unassigned judges/.test(await page.textContent('#h-big')) && /Play/.test(await page.textContent('#big-play')), 'big admin: switching kept running on Unassigned judges');
   await page.evaluate(() => { window.previewDelay = 0; });
   await tick(10000); // the slow list arrives
   const before = await page.textContent('#big-stamp');
