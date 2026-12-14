@@ -672,3 +672,15 @@ test('judgeSave: a slots edit never clears Keep as is, and a kept Unassigned sta
   const r = plain(env.context.judgeSave(admin, { ...ENTRY, id: c, first_name: 'Cara', last_name: 'Cole', email: '', referred_by_id: 'r-s1', slots: '2' }));
   assert.deepEqual(r.review, []);
 });
+
+test('judgeSave: an edit that keeps the referrer keeps when the credit was decided; a new referrer gets a new time (Dec 13 2026)', () => {
+  const env = setupEnv();
+  const admin = env.signIn('admin@example.com');
+  const id = env.context.judgeSave(admin, { ...ENTRY, referred_by_id: 'r-pa' }).saved;
+  env.context.Db.update('Matches', 'registered_judge_id', id, { decided_at: '2026-11-02T12:00:00.000Z' }, { all: true });
+  assert.equal(plain(env.context.judgeSave(admin, { ...ENTRY, id, referred_by_id: 'r-pa', slots: '5' })).ok, true);
+  assert.equal(plain(env.context.Db.readTable('Matches'))[0].decided_at, '2026-11-02T12:00:00.000Z');
+  const other = ROSTER.filter((p) => p.role === 'student')[0].id;
+  assert.equal(plain(env.context.judgeSave(admin, { ...ENTRY, id, referred_by_id: other })).ok, true);
+  assert.notEqual(plain(env.context.Db.readTable('Matches'))[0].decided_at, '2026-11-02T12:00:00.000Z');
+});

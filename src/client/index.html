@@ -22,6 +22,7 @@
       --error: #a12b2b; --ok: #1d6b45;
       --chart-actual: #1f6fb2; --chart-pace: #b3790a; /* checked with the dataviz palette validator */
       --chart-asks: #9c3f8f; /* signed-in asks line: 5.9:1 on white */
+      --up: #1d7a4a; /* big screen "new this week" arrows */
       --display: "Fraunces", Georgia, "Times New Roman", serif;
       --body: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     }
@@ -32,7 +33,7 @@
         --bg: #0f1a27; --surface: #152234; --fg: #eaf1f8; --muted: #a9b7c8; --line: #253549;
         --gold: #e9c46a; --on-gold: #16324f; --blue: #6fb1ee; --on-blue: #0f1a27; --soft: #1a2a3e;
         --error: #ff9b9b; --ok: #7fd3a6;
-        --chart-actual: #4b95dc; --chart-pace: #c08c22; --chart-asks: #d47fc6;
+        --chart-actual: #4b95dc; --chart-pace: #c08c22; --chart-asks: #d47fc6; --up: #5fd08f;
         color-scheme: dark;
     }
     @media (prefers-color-scheme: dark) {
@@ -40,7 +41,7 @@
         --bg: #0f1a27; --surface: #152234; --fg: #eaf1f8; --muted: #a9b7c8; --line: #253549;
         --gold: #e9c46a; --on-gold: #16324f; --blue: #6fb1ee; --on-blue: #0f1a27; --soft: #1a2a3e;
         --error: #ff9b9b; --ok: #7fd3a6;
-        --chart-actual: #4b95dc; --chart-pace: #c08c22; --chart-asks: #d47fc6;
+        --chart-actual: #4b95dc; --chart-pace: #c08c22; --chart-asks: #d47fc6; --up: #5fd08f;
         color-scheme: dark;
       }
     }
@@ -290,17 +291,46 @@
     .big-panel { background: var(--soft); border-radius: .6em; padding: .8em 1em; display: flex; flex-direction: column; gap: .5em; min-width: 0; min-height: 0; }
     .big-panel h3 { margin: 0; font-size: 1em; }
     .lb { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .3em; }
-    .lb li, .lb-head { display: grid; grid-template-columns: 2.1em minmax(0, 1fr) 3.2em 3.4em; gap: .5em; align-items: center; }
+    /* Header and rows share one font size, so their em-sized columns line up; only the header's words are smaller. */
+    .lb li, .lb-head { display: grid; grid-template-columns: 2.4em minmax(0, 1fr) 4.6em 4.6em; gap: .5em; align-items: center; }
+    .lb-bars li, .lb-bars .lb-head { grid-template-columns: 2.6em minmax(0, 1.3fr) minmax(0, 2fr) 5.4em 5.4em; column-gap: 1em; }
+    .lb li > *, .lb-head > * { order: 1; }
+    .lb .bar { order: 2; display: none; height: .55em; border-radius: 999px; background: var(--line); overflow: hidden; }
+    .lb .bar i { display: block; height: 100%; border-radius: 999px; background: var(--blue); }
+    .lb-bars .bar, .lb-bars .lb-head .bar { display: block; }
+    .lb li.gold .bar { background: rgba(22, 50, 79, .18); }
+    .lb li.gold .bar i { background: var(--on-gold); }
+    #big-lb.one { grid-template-columns: 1fr; }
+    .lb .v, .lb-head .v { order: 3; }
+    .lb .s, .lb-head .s { order: 4; }
     .lb li { background: var(--surface); border-radius: .5em; padding: .3em .7em; }
     .lb .p { font-weight: 700; }
     .lb li.empty { display: block; font-size: .9em; }
     .lb .n { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .lb .v { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .lb .v { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    /* Green arrow: gained in the last 7 days. Darker green on the gold rows (contrast). */
+    .lb .up { color: var(--up); font-size: .6em; font-weight: 700; margin-right: .3em; vertical-align: .15em; }
+    .lb li.gold .up { color: #145c37; }
+    .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .lb .tied { font-style: italic; font-weight: 500; font-size: .62em; color: var(--muted); margin-left: .6em; white-space: nowrap; }
+    .lb .tied svg { width: 1em; height: 1em; vertical-align: -.12em; margin-right: .25em; fill: none; stroke: currentColor; stroke-width: 2; }
+    .lb li.gold .tied { color: var(--on-gold); }
+    /* Tied people sit in one joined block: a faint tint, dashed lines between them, and a bar down the left. */
+    .lb li.tie { position: relative; margin-bottom: -.3em; border-radius: 0; }
+    .lb li.tie:not(.gold) { background: color-mix(in srgb, var(--blue) 8%, var(--surface)); }
+    .lb li.tie.t1 { border-top-left-radius: .5em; border-top-right-radius: .5em; }
+    .lb li.tie.tN { margin-bottom: 0; border-bottom-left-radius: .5em; border-bottom-right-radius: .5em; }
+    .lb li.tie:not(.tN) { border-bottom: 1px dashed color-mix(in srgb, var(--blue) 35%, transparent); }
+    .lb li.tie::before { content: ''; position: absolute; left: .25em; top: 0; bottom: 0; width: .18em; background: color-mix(in srgb, var(--blue) 55%, transparent); }
+    .lb li.tie.t1::before { top: .4em; } .lb li.tie.tN::before { bottom: .4em; }
     .lb .s { color: var(--blue); }
     .lb li.gold { background: var(--gold); color: var(--on-gold); }
     .lb li.gold .s { color: var(--on-gold); }
-    .lb-head { padding: 0 .7em; font-size: .62em; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
-    .lb-head span:nth-child(n+3) { text-align: right; }
+    .lb-head { padding: 0 .7em .3em; margin-bottom: .1em; border-bottom: 2px solid var(--line); }
+    .lb-head span { font-size: .62em; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+    .lb-head .v { text-align: right; }
+    .lb-head .bar { order: 2; display: none; }
+    .lb-head .on { color: var(--fg); }
     .big-more { margin: .2em .7em 0; color: var(--muted); font-weight: 600; }
     .big-hero { margin: 0; display: flex; align-items: baseline; gap: .4em; flex-wrap: wrap; }
     .big-hero b { font-size: 4.4em; line-height: 1; font-variant-numeric: tabular-nums; }
@@ -323,13 +353,53 @@
     .big-un-row small { color: var(--muted); font-size: .65em; }
     .big-un-row select { font-size: .6em; min-height: 48px; }
     @media (max-width: 700px) { .big-un-row { grid-template-columns: 1fr; } }
-    .big-ms { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .3em; font-size: .85em; }
-    .big-ms li { display: flex; justify-content: space-between; gap: .8em; }
-    .big-ms li.met { color: var(--muted); text-decoration: line-through; }
     .big-scroll { overflow-y: auto; min-height: 0; align-items: start; }
+    /* Progress: separate stat blocks, then the chart and one card per milestone, filling the screen's height. */
+    #big-progress { flex: 1; min-height: 0; }
+    #big-progress .big-cols { flex: 1; grid-template-rows: minmax(0, 1fr); }
+    .big-chart { flex: 1; min-height: 0; }
+    #big-progress .big-chart svg { height: 100%; }
+    #big-progress .big-panel { overflow: hidden; }
+    .big-meter u { position: absolute; top: 2.2em; transform: translateX(-50%); white-space: nowrap; font-size: .55em; font-weight: 600; color: var(--muted); text-decoration: none; }
+    .big-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5em, 1fr)); gap: .8em; margin-top: .9em; }
+    .big-stat { background: var(--soft); border-radius: .6em; padding: .55em .9em; display: flex; flex-direction: column; gap: .15em; border-top: .22em solid transparent; }
+    .big-stat b { font-size: 2.1em; line-height: 1.05; font-variant-numeric: tabular-nums; }
+    .big-stat span { font-size: .8em; font-weight: 600; color: var(--muted); }
+    .big-stat small { font-size: .65em; color: var(--muted); }
+    .big-stat.k-slots { border-top-color: var(--chart-actual); }
+    .big-stat.k-pace { border-top-color: var(--chart-pace); }
+    .big-stat.k-asks { border-top-color: var(--chart-asks); }
+    .big-stat.k-asks b { color: var(--chart-asks); }
+    .big-mini { height: .35em; border-radius: 999px; background: var(--line); margin-top: .35em; overflow: hidden; }
+    .big-mini i { display: block; height: 100%; background: var(--chart-actual); }
+    .big-stat.k-asks .big-mini i { background: var(--chart-asks); }
+    /* Cards grow to fill the panel but never shrink below their words; many milestones scroll (review on #83). */
+    .big-ms { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .7em; flex: 1; min-height: 0; overflow-y: auto; }
+    .big-ms li { flex: 1 0 auto; background: var(--surface); border-radius: .55em; border-left: .3em solid var(--chart-pace); padding: .6em .9em; display: flex; flex-direction: column; justify-content: center; gap: .2em; min-height: 0; }
+    .big-ms .ms-t { display: flex; justify-content: space-between; gap: .6em; font-weight: 700; }
+    .big-ms .ms-t span:last-child { color: var(--muted); font-weight: 600; white-space: nowrap; }
+    .big-ms .ms-n { display: flex; align-items: baseline; gap: .35em; flex-wrap: wrap; }
+    .big-ms .ms-n b { font-size: 1.9em; line-height: 1; font-variant-numeric: tabular-nums; }
+    .big-ms .ms-n span { color: var(--muted); font-weight: 600; font-size: .85em; }
+    .big-ms small { color: var(--muted); font-size: .68em; }
+    .big-ms li.met { border-left-color: var(--ok); }
+    .big-ms li.met .ms-n b { color: var(--ok); }
+    .big-ms li.missed { opacity: .7; }
+    .big-ms li.empty { border-left-color: var(--line); }
+    /* Leaderboard: this week's strip, then one block with Show more. */
+    .big-week { display: grid; grid-template-columns: repeat(3, 1fr); gap: .8em; }
+    .big-week div { background: var(--soft); border-radius: .6em; padding: .5em .9em; display: flex; align-items: baseline; gap: .4em; flex-wrap: wrap; }
+    .big-week b { font-size: 1.6em; font-variant-numeric: tabular-nums; color: var(--up); }
+    .big-week span { font-size: .8em; font-weight: 600; color: var(--muted); }
+    .big-lb-foot { display: flex; justify-content: space-between; align-items: center; gap: 1em; flex-wrap: wrap; padding-top: .3em; }
+    .big-lb-foot p { margin: 0; font-size: .8em; font-weight: 600; color: var(--muted); }
+    .big-lb-foot .btn { width: auto; min-height: 48px; padding: 0 1.2em; font-size: .7em; }
+    .big-controls .btn-play { border: 2px solid var(--blue); color: var(--blue); background: var(--surface); gap: 8px; }
+    .big-controls .btn-play svg { width: 13px; height: 13px; fill: currentColor; }
     #msg-big:empty { display: none; }
-    #big-board { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-    #big-board .big-two { flex: 1; min-height: 0; }
+    #big-board { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: .8em; }
+    #big-board .big-lb-panel { flex: 1; min-height: 0; }
+    #big-lb { flex: 1; min-height: 0; overflow-y: auto; align-items: start; }
     .big-bar { position: fixed; left: 0; right: 0; bottom: 0; height: .35em; background: var(--gold); }
     .big-controls { position: fixed; top: 10px; right: 10px; z-index: 21; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; max-width: calc(100% - 20px); padding: 6px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 4px 18px rgba(0, 0, 0, .15); font-size: 15px; transition: opacity .6s; }
     .big-controls .btn { width: auto; min-height: 44px; font-size: 15px; }
@@ -339,6 +409,14 @@
     @media (max-width: 800px) {
       .big { padding: 16px 16px 28px; }
       .big-cols, .big-two { grid-template-columns: 1fr; }
+      #big-progress .big-cols { grid-template-rows: none; }
+      .big-ms li { flex: none; }
+      .big-week { grid-template-columns: 1fr; }
+      .lb-bars li, .lb-bars .lb-head { grid-template-columns: 2.4em minmax(0, 1fr) 4.6em 4.6em; column-gap: .5em; }
+      .lb-bars .bar, .lb-bars .lb-head .bar { display: none; }
+      #big-board, #big-board .big-lb-panel, #big-lb { flex: none; overflow: visible; }
+      .lb .n { white-space: normal; }
+      .lb .tied { display: block; margin-left: 0; }
       .big-controls { position: static; max-width: none; justify-content: flex-start; box-shadow: none; }
       .big-controls.faded:not(:has(:focus-visible)) { opacity: 1; pointer-events: auto; }
     }
@@ -735,6 +813,7 @@
         <div class="big-controls" id="big-controls">
           <fieldset class="chips" id="big-show" hidden><legend>Show</legend></fieldset>
           <fieldset class="chips" id="big-rank"><legend>Rank by</legend></fieldset>
+          <button type="button" class="btn btn-play" id="big-play" aria-pressed="false" hidden></button>
           <button type="button" class="btn btn-secondary" id="big-full">Full screen</button>
           <button type="button" class="btn btn-secondary" id="big-close">Close</button>
         </div>
@@ -749,6 +828,7 @@
         <div class="stack" id="big-progress" hidden>
           <p class="big-hero"><b id="big-slots"></b><span id="big-slots-of"></span></p>
           <div class="big-meter" id="big-meter" aria-hidden="true"><i id="big-meter-fill"></i><em id="big-meter-need"></em></div>
+          <div class="big-stats" id="big-progress-tiles"></div>
           <div class="big-cols">
             <div class="big-panel"><h3 id="big-chart-h">Slots filled over time</h3>
               <ul class="legend big-legend" id="big-legend" hidden>
@@ -758,11 +838,15 @@
                 <li><span class="key key-pace"></span>Pace</li>
               </ul>
               <div class="big-chart" id="big-chart"></div></div>
-            <div class="big-panel"><div class="big-tiles" id="big-progress-tiles"></div><h3>Milestones</h3><ul class="big-ms" id="big-ms"></ul></div>
+            <div class="big-panel"><h3>Milestones</h3><ul class="big-ms" id="big-ms"></ul></div>
           </div>
         </div>
         <div id="big-board" hidden>
-          <div class="big-two big-scroll" id="big-lb"></div>
+          <div class="big-week" id="big-week" hidden></div>
+          <div class="big-panel big-lb-panel">
+            <div class="big-two" id="big-lb"></div>
+            <div class="big-lb-foot"><p id="big-lb-count"></p><button type="button" class="btn btn-secondary" id="big-lb-more" hidden>Show 10 more</button></div>
+          </div>
         </div>
         <!-- Admins: assign who referred each registered judge. Names, type, and slots only; never email or phone. -->
         <div class="stack" id="big-un" hidden>
@@ -1147,7 +1231,7 @@
       placeChart(name);
       if ((name === 'public' || name === 'board') && lastStats) drawChart(lastStats); // it may have been drawn while hidden
       if (name !== 'practice') stopPracticeTimer(); // the timer only runs while you can see it
-      if (name !== 'big') stopBig(); // so do the big screen's refresh, turns, and scrolling
+      if (name !== 'big') stopBig(); // so do the big screen's refresh and turns
       document.body.classList.toggle('wide', name === 'jtable'); // the table view uses a computer's width
       if (name !== 'help') document.body.classList.remove('print-quick'); // a quick-start print never outlives the help
       if (!push) return;
@@ -1307,8 +1391,8 @@
       state.org = null;
       state.board = null;
       state.big = null;
-      ['big-club-tiles', 'big-club-students', 'big-club-families', 'big-progress-tiles', 'big-chart', 'big-ms', 'big-lb'].forEach(function (id) { var el = $(id); while (el.firstChild) el.removeChild(el.firstChild); });
-      ['big-stamp', 'big-eyebrow', 'big-slots', 'big-slots-of'].forEach(function (id) { $(id).textContent = ''; });
+      ['big-club-tiles', 'big-club-students', 'big-club-families', 'big-progress-tiles', 'big-chart', 'big-ms', 'big-lb', 'big-week'].forEach(function (id) { var el = $(id); while (el.firstChild) el.removeChild(el.firstChild); });
+      ['big-stamp', 'big-eyebrow', 'big-slots', 'big-slots-of', 'big-lb-count'].forEach(function (id) { $(id).textContent = ''; });
       $('big-meter-fill').style.width = '0';
       $('big-meter-need').style.left = '0';
       say('msg-big', '');
@@ -4168,7 +4252,7 @@
     // ---- Big screen (clubBoard and publicStats; names and counts only). Members: the club leaderboard. Admins: overall
     // progress and the full competition leaderboard, or both taking turns. Slots show "–" until the first NCFCA import.
     var BIG_REFRESH = 5 * 60000, BIG_TURN = 30000, BIG_IDLE = 4000;
-    var bigTimers = { refresh: null, turn: null, idle: null, scroll: null };
+    var bigTimers = { refresh: null, turn: null, idle: null };
     var bigSeq = 0;
 
     function stopBig() {
@@ -4195,23 +4279,71 @@
       box.appendChild(t);
     }
 
-    // One leaderboard column: asks and slots side by side (two separate measures). Students with no asks yet are never
-    // named on the screen; they're counted on one line instead.
-    function bigList(rows, b, nameLabel, goldTo) {
+    // A number with a small green arrow in front when it grew in the last 7 days (screen readers hear "up N this week").
+    function bigValue(value, gain, cls, unit) {
+      var el = document.createElement('span');
+      el.className = cls;
+      if (gain > 0) {
+        var up = text('span', '\u25b2' + num(gain), 'up');
+        up.setAttribute('aria-hidden', 'true');
+        el.appendChild(up);
+      }
+      el.appendChild(document.createTextNode(value));
+      // The column name for screen readers (the header row is hidden from them; review on #83).
+      el.appendChild(text('span', ' ' + unit + (gain > 0 ? ', up ' + num(gain) + ' this week' : ''), 'sr'));
+      return el;
+    }
+
+    // "tied ×N" after a name, with a small link mark: N people share this place (same slots and asks).
+    function tiedNote(n) {
+      var t = document.createElement('span');
+      t.className = 'tied';
+      var mark = svg('svg', { viewBox: '0 0 16 16', 'aria-hidden': 'true' }, t);
+      svg('path', { d: 'M6 10l4-4M5 7.5L3.5 9a2.1 2.1 0 003 3L8 10.5M8 5.5L9.5 4a2.1 2.1 0 013 3L11 8.5' }, mark);
+      t.appendChild(document.createTextNode('tied \u00d7' + n));
+      return t;
+    }
+
+    // One leaderboard column: asks and slots side by side (two separate measures), sorted column marked. Students with
+    // no asks yet are never named on the screen; they're counted on one line instead. Tied people (same slots and asks)
+    // are joined into one block. bars: a bar of each row's ranked number, for a single wide column.
+    function bigList(rows, b, nameLabel, goldTo, bars) {
       var wrap = document.createElement('div');
+      if (bars) wrap.className = 'lb-bars';
+      var by = bigRank(), max = rows.reduce(function (m, r) { return Math.max(m, r[by] || 0); }, 0);
       var head = document.createElement('div');
       head.className = 'lb-head';
-      ['#', nameLabel, 'Asks', 'Slots'].forEach(function (s) { head.appendChild(text('span', s)); });
+      head.setAttribute('aria-hidden', 'true'); // each row reads as one line; its numbers carry their column names
+      head.appendChild(text('span', '#', 'p'));
+      head.appendChild(text('span', nameLabel, 'n'));
+      head.appendChild(text('span', '', 'bar'));
+      head.appendChild(text('span', 'Asks', 'v' + (by === 'asks' ? ' on' : '')));
+      head.appendChild(text('span', 'Slots', 'v s' + (by === 'slots' && b.slots_ready ? ' on' : '')));
       wrap.appendChild(head);
       var ol = document.createElement('ol');
       ol.className = 'lb';
-      rows.forEach(function (r) {
-        var li = document.createElement('li');
-        if (r.place <= goldTo && r.value > 0) li.className = 'gold'; // a tie at 0 isn't a top place
+      rows.forEach(function (r, i) {
+        var li = document.createElement('li'), cls = [];
+        if (r.place <= goldTo && r.value > 0) cls.push('gold'); // a tie at 0 isn't a top place
+        if (r.tied > 1) {
+          cls.push('tie');
+          if (!i || rows[i - 1].place !== r.place) cls.push('t1');
+          if (i === rows.length - 1 || rows[i + 1].place !== r.place) cls.push('tN');
+        }
+        li.className = cls.join(' ');
         li.appendChild(text('span', String(r.place), 'p'));
-        li.appendChild(text('span', r.name, 'n'));
-        li.appendChild(text('span', num(r.asks || 0), 'v'));
-        li.appendChild(text('span', slotText(b, r.slots), 'v s'));
+        var n = text('span', r.name, 'n');
+        if (r.tied > 1) n.appendChild(tiedNote(r.tied));
+        li.appendChild(n);
+        li.appendChild(bigValue(num(r.asks || 0), r.r_asks, 'v', 'asks'));
+        li.appendChild(bigValue(slotText(b, r.slots), b.slots_ready ? r.r_slots : 0, 'v s', 'slots'));
+        var bar = document.createElement('span');
+        bar.className = 'bar';
+        bar.setAttribute('aria-hidden', 'true');
+        var fill = document.createElement('i');
+        fill.style.width = (max > 0 ? 100 * (r[by] || 0) / max : 0) + '%';
+        bar.appendChild(fill);
+        li.appendChild(bar);
         ol.appendChild(li);
       });
       if (!rows.length) ol.appendChild(text('li', 'No one yet.', 'empty'));
@@ -4229,11 +4361,10 @@
     }
 
     // One column, or two side by side once there's more than one person to show; the "getting started" line goes last.
-    function bigColumns(box, rows, b, label, goldTo, waiting, panels) {
+    function bigColumns(box, rows, b, label, goldTo, waiting) {
       var half = rows.length > 1 ? Math.ceil(rows.length / 2) : rows.length;
       var cols = [bigList(rows.slice(0, half), b, label, goldTo)];
       if (rows.length > 1) cols.push(bigList(rows.slice(half), b, label, goldTo));
-      if (panels) cols.forEach(function (c) { c.className = 'big-panel'; });
       moreLine(cols[cols.length - 1], waiting);
       cols.forEach(function (c) { box.appendChild(c); });
     }
@@ -4272,15 +4403,39 @@
       $('big-slots-of').textContent = 'of ' + num(s.need) + ' slots' + byJudges(s.judges) + '\u00a0·\u00a0' + Math.floor(100 * s.slots / s.need) + '%';
       $('big-meter-fill').style.width = (100 * s.slots / max) + '%';
       $('big-meter-need').style.left = 'calc(' + (100 * s.need / max) + '% - 1px)';
-      var d = bigDays(s);
-      bigTile(tiles, d[0], d[1]);
-      if (!s.updated || s.pace === null) bigTile(tiles, '–', 'pace starts with the first count');
-      else { var diff = s.slots - s.pace; bigTile(tiles, (diff >= 0 ? '+' : '−') + num(Math.abs(diff)), diff >= 0 ? 'ahead of pace' : 'behind pace'); }
-      // Club asks (students and parents) on the slots scale, with the club ask goal (no stretch goal here).
+      // Milestone targets marked on the bar.
+      Array.prototype.slice.call($('big-meter').querySelectorAll('.ms-mark')).forEach(function (el) { el.parentNode.removeChild(el); });
+      s.milestones.forEach(function (m) {
+        if (m.slots > max) return;
+        var tick = document.createElement('em'), at = 'calc(' + (100 * m.slots / max) + '% - 1px)';
+        tick.className = 'ms-mark';
+        tick.style.left = at;
+        $('big-meter').appendChild(tick);
+        var lab = text('u', num(m.slots) + ' by ' + fmtDate(m.date), 'ms-mark');
+        lab.style.left = (100 * m.slots / max) + '%';
+        $('big-meter').appendChild(lab);
+      });
       var bb = state.big.board, c = s.chart, total = dayIndex(c.start, c.end);
       var askGoal = bb && typeof bb.ask_goal === 'number' && bb.ask_goal > 0 ? bb.ask_goal : null;
       var asks = bb && typeof bb.total_asks === 'number' ? bb.total_asks : null;
-      if (asks !== null) bigTile(tiles, num(asks), askGoal ? 'club asks \u00b7 goal ' + num(askGoal) : 'club asks');
+      // Five separate blocks: days to go, slots still needed, pace, club asks, judges.
+      var d = bigDays(s), left = Math.max(0, s.need - s.slots);
+      bigStat(tiles, d[0], d[1], s.phase === 'before' && s.chart ? 'Tournament ' + fmtDate(c.end) : '');
+      bigStat(tiles, num(left), left === 1 ? 'slot still needed' : 'slots still needed',
+        left > 0 && s.phase === 'before' && s.daysLeft > 0 ? 'about ' + num(Math.ceil(left / s.daysLeft)) + ' a day' : (left ? '' : 'Need met'), 'k-slots');
+      if (!s.updated || s.pace === null) bigStat(tiles, '–', 'pace starts with the first count', '', 'k-pace');
+      else {
+        var diff = s.slots - Math.round(s.pace);
+        bigStat(tiles, (diff >= 0 ? '+' : '−') + num(Math.abs(diff)), diff >= 0 ? 'ahead of pace' : 'behind pace', 'Pace today: ' + num(Math.round(s.pace)) + ' slots', 'k-pace');
+      }
+      if (asks !== null) {
+        var at = bigStat(tiles, num(asks), askGoal ? 'club asks \u00b7 goal ' + num(askGoal) : 'club asks',
+          askGoal ? Math.floor(100 * asks / askGoal) + '%' + (asks < askGoal ? ' \u00b7 ' + num(askGoal - asks) + ' to go' : ' \u00b7 goal met') : '', 'k-asks');
+        if (askGoal) at.insertBefore(miniBar(asks / askGoal), at.lastChild);
+      }
+      var wk = bb && bb.week && typeof bb.week.slots === 'number' ? bb.week : null;
+      bigStat(tiles, typeof s.judges === 'number' ? num(s.judges) : '–', s.judges === 1 ? 'judge registered' : 'judges registered',
+        wk && wk.slots > 0 ? '+' + num(wk.slots) + ' slots this week' : '');
       var ap = null;
       if (asks !== null && total > 0) {
         var lastDay = s.today < c.end ? s.today : c.end;
@@ -4297,7 +4452,8 @@
       $('big-legend').hidden = !ap;
       $('big-chart-h').textContent = ap ? 'Slots filled and club asks over time' : 'Slots filled over time';
       if (total > 0) {
-        var W = 600, H = 240, R = ap ? 54 : 0, peak = Math.max(s.target, s.need, s.slots, c.points.reduce(function (m, p) { return Math.max(m, p.slots); }, 0),
+        var box = $('big-chart'), W = 600, H = box.clientWidth > 0 && box.clientHeight > 0 ? Math.max(120, Math.min(420, Math.round(W * box.clientHeight / box.clientWidth))) : 240,
+          R = ap ? 54 : 0, peak = Math.max(s.target, s.need, s.slots, c.points.reduce(function (m, p) { return Math.max(m, p.slots); }, 0),
           ap ? Math.max(askGoal || 0, asks) : 0) * 1.05;
         var x = function (dt) { return (W - R) * dayIndex(c.start, dt) / total; };
         var y = function (v) { return H - H * v / peak; };
@@ -4327,38 +4483,84 @@
           svgText(root, x(aEnd.date) + (aFlip ? -10 : 10), aY, num(aEnd.asks) + ' asks', aFlip ? 'end' : 'start', 'c-asks-t');
         }
       }
+      // One card per milestone: how many more slots it needs, and about how many a day that is.
       s.milestones.forEach(function (m) {
-        var li = document.createElement('li');
-        if (m.status === 'met') li.className = 'met';
-        li.appendChild(text('span', m.label || num(m.slots) + ' slots'));
-        li.appendChild(text('span', fmtDate(m.date)));
+        var li = document.createElement('li'), more = Math.max(0, m.slots - s.slots), days = dayIndex(s.today, m.date);
+        li.className = m.status;
+        var t = document.createElement('div');
+        t.className = 'ms-t';
+        t.appendChild(text('span', m.label || num(m.slots) + ' slots'));
+        t.appendChild(text('span', fmtDate(m.date)));
+        li.appendChild(t);
+        var n = document.createElement('div');
+        n.className = 'ms-n';
+        if (m.status === 'met') { n.appendChild(text('b', '\u2713')); n.appendChild(text('span', 'Met: ' + num(m.slots) + ' slots')); }
+        else if (m.status === 'missed') { n.appendChild(text('b', num(more))); n.appendChild(text('span', 'short when it passed')); }
+        else { n.appendChild(text('b', num(more))); n.appendChild(text('span', more === 1 ? 'more slot needed' : 'more slots needed')); }
+        li.appendChild(n);
+        li.appendChild(miniBar(m.slots > 0 ? s.slots / m.slots : 1));
+        var note = 'Goal ' + num(m.slots);
+        if (m.status === 'upcoming' && days > 0) note += ' \u00b7 ' + num(days) + (days === 1 ? ' day left' : ' days left') + ' \u00b7 about ' + num(Math.ceil(more / days)) + ' a day';
+        li.appendChild(text('small', note));
         ms.appendChild(li);
       });
-      if (!s.milestones.length) ms.appendChild(text('li', 'No milestones yet.'));
+      if (!s.milestones.length) ms.appendChild(text('li', 'No milestones yet.', 'empty'));
     }
 
+    function bigStat(box, value, label, note, cls) {
+      var t = document.createElement('div');
+      t.className = 'big-stat' + (cls ? ' ' + cls : '');
+      t.appendChild(text('b', value));
+      t.appendChild(text('span', label));
+      t.appendChild(text('small', note || ''));
+      box.appendChild(t);
+      return t;
+    }
+
+    function miniBar(frac) {
+      var bar = document.createElement('div');
+      bar.className = 'big-mini';
+      bar.setAttribute('aria-hidden', 'true');
+      var i = document.createElement('i');
+      i.style.width = Math.max(0, Math.min(1, frac)) * 100 + '%';
+      bar.appendChild(i);
+      return bar;
+    }
+
+    // The competition leaderboard: the top 10 in one wide block, 10 more per Show more (two columns past 10), and
+    // this week's numbers above it. Ties are joined; green arrows mark the last 7 days.
+    var BIG_STEP = 10;
     function drawBigBoard() {
       var b = state.big.board, by = 'by_' + bigRank();
       var st = splitAsked((b.students[by] || {}).top || [], b);
+      var shown = Math.min(st.asked.length, state.big.shown || BIG_STEP), rows = st.asked.slice(0, shown);
       var box = clearEl('big-lb');
-      bigColumns(box, st.asked, b, 'Student', 3, st.waiting, true);
+      box.classList.toggle('one', rows.length <= BIG_STEP);
+      if (rows.length <= BIG_STEP) box.appendChild(bigList(rows, b, 'Student', 3, true));
+      else {
+        var half = Math.ceil(rows.length / 2);
+        box.appendChild(bigList(rows.slice(0, half), b, 'Student', 3));
+        box.appendChild(bigList(rows.slice(half), b, 'Student', 3));
+      }
       box.scrollTop = 0;
-    }
-
-    // A long leaderboard scrolls slowly on its own, pausing at each end (not when the viewer prefers less motion).
-    function startBigScroll() {
-      clearInterval(bigTimers.scroll);
-      bigTimers.scroll = null;
-      var box = $('big-lb');
-      var still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      if (still || state.big.mode !== 'board' || box.scrollHeight <= box.clientHeight + 2) return;
-      var wait = 60; // ticks at each end (about 3 seconds)
-      bigTimers.scroll = setInterval(function () {
-        if (wait > 0) { wait--; return; }
-        if (box.scrollTop + box.clientHeight >= box.scrollHeight - 1) { box.scrollTop = 0; wait = 60; return; }
-        box.scrollTop += 1;
-        if (box.scrollTop + box.clientHeight >= box.scrollHeight - 1) wait = 60;
-      }, 50);
+      var total = st.asked.length + st.waiting, rest = st.asked.length - shown;
+      $('big-lb-count').textContent = (shown < st.asked.length ? 'Showing top ' + num(shown) + ' of ' + num(total) : 'Showing ' + num(shown) + ' of ' + num(total)) +
+        (st.waiting > 0 ? ' \u00b7 ' + num(st.waiting) + ' more getting started' : '');
+      $('big-lb-more').hidden = rest <= 0;
+      $('big-lb-more').textContent = 'Show ' + num(Math.min(BIG_STEP, rest)) + ' more';
+      var wk = b.week, week = clearEl('big-week');
+      week.hidden = !wk || typeof wk.asks !== 'number';
+      if (!week.hidden) {
+        [[wk.asks, '\u25b2 ', wk.asks === 1 ? 'new ask this week' : 'new asks this week'],
+          [b.slots_ready ? wk.slots : null, '\u25b2 ', wk.slots === 1 ? 'new judge slot this week' : 'new judge slots this week'],
+          [wk.active_students, '', wk.active_students === 1 ? 'student active this week' : 'students active this week']].forEach(function (x) {
+          if (x[0] === null) return;
+          var d = document.createElement('div');
+          d.appendChild(text('b', (x[0] > 0 ? x[1] : '') + num(x[0])));
+          d.appendChild(text('span', x[2]));
+          week.appendChild(d);
+        });
+      }
     }
 
     function renderBig() {
@@ -4372,12 +4574,13 @@
       $('h-big').textContent = title[mode];
       $('big-eyebrow').textContent = eyebrow[mode];
       var bits = [];
-      if (mode !== 'progress' && mode !== 'unassigned') bits.push(b.slots_ready ? 'Ranked by ' + (bigRank() === 'slots' ? 'slots filled' : 'asks') : 'Ranked by asks · slots show after the first NCFCA sign-up import');
+      if (mode !== 'progress' && mode !== 'unassigned') bits.push(b.slots_ready ? 'Ranked by ' + (bigRank() === 'slots' ? 'slots filled, then asks' : 'asks, then slots') : 'Ranked by asks · slots show after the first NCFCA sign-up import');
+      if (mode === 'board' || mode === 'club') bits.push('\u25b2 = new in the last 7 days');
       bits.push('Updated ' + new Date(big.at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }));
       $('big-stamp').textContent = bits.join(' · ');
       $('big-rank').hidden = mode === 'progress' || mode === 'unassigned' || !b.slots_ready;
       if (mode === 'club') drawBigClub(); else if (mode === 'progress') drawBigProgress(); else if (mode === 'unassigned') drawBigUnassigned(); else drawBigBoard();
-      startBigScroll();
+      drawBigPlay();
     }
 
     // Fetches the board and the public numbers together; the screen draws once both have answered.
@@ -4393,7 +4596,7 @@
         }
         var stats = got.stats || (state.big && state.big.stats) || null;
         state.big = { board: got.board, stats: stats, mode: state.big ? state.big.mode : (bigAdmin() ? 'progress' : 'club'),
-          turns: state.big ? state.big.turns : false, at: Date.now() };
+          turns: state.big ? state.big.turns : false, shown: state.big ? state.big.shown : BIG_STEP, at: Date.now() };
         // The board refreshed but the progress numbers didn't: say so, so a fresh time never sits on stale numbers.
         if (!first && !got.stats) say('msg-big', 'Couldn\u2019t refresh the progress numbers. Showing the last ones.', 'error');
         else if (!keepMsg) say('msg-big', '');
@@ -4415,7 +4618,11 @@
       clearInterval(bigTimers.turn);
       bigTimers.turn = null;
       if (state.big.turns) {
-        bigTimers.turn = setInterval(function () { state.big.mode = state.big.mode === 'progress' ? 'board' : 'progress'; renderBig(); }, BIG_TURN);
+        bigTimers.turn = setInterval(function () {
+          state.big.mode = state.big.mode === 'progress' ? 'board' : 'progress';
+          setChip('bigshow', state.big.mode); // the Show chips follow along
+          renderBig();
+        }, BIG_TURN);
       }
     }
 
@@ -4433,7 +4640,8 @@
       say('msg-board', '');
       var admin = bigAdmin();
       $('big-show').hidden = !admin;
-      if (admin) fillChips('big-show', [{ id: 'progress', label: 'Progress' }, { id: 'board', label: 'Leaderboard' }, { id: 'turns', label: 'Auto-advance' }, { id: 'unassigned', label: 'Unassigned judges' }], 'bigshow');
+      if (admin) fillChips('big-show', [{ id: 'progress', label: 'Progress' }, { id: 'board', label: 'Leaderboard' }, { id: 'unassigned', label: 'Unassigned judges' }], 'bigshow');
+      $('big-play').hidden = !admin;
       fillChips('big-rank', [{ id: 'slots', label: 'Slots' }, { id: 'asks', label: 'Asks' }], 'bigrank');
       setChip('bigrank', 'slots');
       if (admin) setChip('bigshow', 'progress');
@@ -4445,11 +4653,35 @@
     $('big-show').addEventListener('change', function () {
       if (!state.big) return;
       var v = chipValue('bigshow');
-      state.big.turns = v === 'turns';
-      state.big.mode = v === 'turns' ? 'progress' : v;
+      state.big.turns = false; // picking a view by hand pauses, so it can't switch away from the judges list
+      state.big.mode = v;
       renderBig();
-      startBigTimers(); // also stops Auto-advance, so it can't switch away from the judges list
+      startBigTimers();
       if (v === 'unassigned') loadBigJudges();
+    });
+
+    // Play / Pause (admins): switches between Progress and the Leaderboard every 30 seconds, starting on Progress.
+    function drawBigPlay() {
+      var btn = $('big-play'), on = Boolean(state.big && state.big.turns);
+      while (btn.firstChild) btn.removeChild(btn.firstChild);
+      var icon = svg('svg', { viewBox: '0 0 14 14', 'aria-hidden': 'true' }, btn);
+      if (on) { svg('rect', { x: 2, y: 1, width: 3.5, height: 12 }, icon); svg('rect', { x: 8.5, y: 1, width: 3.5, height: 12 }, icon); }
+      else svg('path', { d: 'M2 1l11 6-11 6z' }, icon);
+      btn.appendChild(document.createTextNode(on ? 'Pause' : 'Play'));
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      btn.setAttribute('aria-label', on ? 'Pause switching between Progress and Leaderboard' : 'Play: switch between Progress and Leaderboard every 30 seconds');
+    }
+    $('big-play').addEventListener('click', function () {
+      if (!state.big) return;
+      state.big.turns = !state.big.turns;
+      if (state.big.turns && state.big.mode !== 'progress' && state.big.mode !== 'board') { state.big.mode = 'progress'; setChip('bigshow', 'progress'); }
+      renderBig();
+      startBigTimers();
+    });
+    $('big-lb-more').addEventListener('click', function () {
+      if (!state.big) return;
+      state.big.shown = (state.big.shown || BIG_STEP) + BIG_STEP;
+      drawBigBoard();
     });
 
     // ---- Big screen, admins: Unassigned judges. Each line saves on its own; Save all saves every line with a pick.

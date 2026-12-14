@@ -139,6 +139,13 @@ var JudgesApi = (function () {
     // Same referrer and no exact match: keep the ask already linked (a close match an admin accepted in Needs review).
     var keepLink = !found && referrerId && referrerId === oldRef && old ? trimmed(old.invite_id) : '';
     var row = { invite_id: found ? trimmed(found.id) : keepLink, credited_to_id: referrerId, method: 'manual', decided_by_id: me, decided_at: now };
+    // An edit that keeps the same referrer keeps when the credit was decided, so the big screen's "new in the last 7
+    // days" arrows only count credit that actually changed (Owner, Dec 13 2026).
+    if (old && referrerId && referrerId === oldRef && trimmed(old.decided_at)) {
+      row.decided_at = trimmed(old.decided_at);
+      row.decided_by_id = trimmed(old.decided_by_id);
+      row.method = trimmed(old.method) || 'manual';
+    }
     if (!Db.update('Matches', 'registered_judge_id', judgeId, row, { all: true })) {
       row.registered_judge_id = judgeId;
       Db.append('Matches', row);

@@ -226,7 +226,9 @@ test('Board.build: within a tie, the other number orders the rows, so inactive p
   const b = plain(Board.build({ invites, statuses: STATUSES, judgeTypes: TYPES, roster, families: FAMS, recruitingStart: '2026-11-01', today: '2026-11-30' }));
   const order = b.students.by_slots.map((r) => r.name);
   assert.deepEqual(order.slice(0, 2), ['Mo Y.', 'Ny Y.']); // the askers come first among everyone tied at 0 slots
-  assert.ok(b.students.by_slots.every((r) => r.place === 1)); // still one shared place
+  // Slots, then asks (Owner, Dec 13 2026): the two askers share 1st, the four with nothing share 3rd.
+  assert.deepEqual(b.students.by_slots.slice(0, 2).map((r) => [r.place, r.tied]), [[1, 2], [1, 2]]);
+  assert.ok(b.students.by_slots.slice(2).every((r) => r.place === 3 && r.tied === b.students.by_slots.length - 2));
   assert.equal(b.students_waiting, 7); // 3 starting students + 4 new, all with no asks and no slots
 });
 
@@ -234,7 +236,7 @@ test('Board.build: a student with matched slots but no logged asks is active, no
   const b = plain(Board.build({ invites: [], statuses: STATUSES, judgeTypes: TYPES, roster: ROSTER, families: FAMS,
     registered: [{ id: 'rj1', slots: '4' }], matches: [{ registered_judge_id: 'rj1', credited_to_id: 'r-s2' }],
     recruitingStart: '2026-11-01', today: '2026-11-30' }));
-  assert.deepEqual(b.students.by_slots[0], { id: 'r-s2', name: 'Sky E.', value: 4, other: 0, asks: 0, slots: 4, place: 1 });
+  assert.deepEqual(b.students.by_slots[0], { id: 'r-s2', name: 'Sky E.', value: 4, other: 0, asks: 0, slots: 4, place: 1, r_asks: 0, r_slots: 0, tied: 0 });
   assert.equal(b.students_waiting, 2);
   assert.equal(plain(Board.forViewer(b, [], '')).students_waiting, 2);
 });
@@ -483,4 +485,52 @@ test('clubBoard: activity from the Contacts and OrgContacts tabs, for admins onl
   const admin = plain(env.context.clubBoard(env.signIn('admin@example.com')));
   const robin = admin.activity.people.find((p) => p.name === 'Robin S.');
   assert.deepEqual([robin.asks, robin.follow_ups, robin.org_contacts], [[1, 1, 1], [1, 1, 1], [0, 1, 1]]);
+});
+
+test('Board.build: places use the other number as a tie-break; only rows equal on both share a place (Owner, Dec 13 2026)', () => {
+  const roster = [...ROSTER];
+  const invites = [];
+  // Ann: 3 asks, Ben: 2, Cal: 2, Dot: 1; nobody has slots yet.
+  [['Ann', 3], ['Ben', 2], ['Cal', 2], ['Dot', 1]].forEach(([n, k], i) => {
+    roster.push(student('t' + i, n, 'T', 'fam-a'));
+    for (let j = 0; j < k; j++) invites.push(inv('t' + i + '-' + j, 't' + i, 'st-asked', '2026-11-10'));
+  });
+  const b = plain(Board.build({ invites, statuses: STATUSES, judgeTypes: TYPES, roster, families: FAMS, recruitingStart: '2026-11-01', today: '2026-11-30' }));
+  const top = b.students.by_slots.slice(0, 4).map((r) => [r.name, r.place, r.tied]);
+  assert.deepEqual(top, [['Ann T.', 1, 0], ['Ben T.', 2, 2], ['Cal T.', 2, 2], ['Dot T.', 4, 0]]);
+});
+
+test('Board.build: 7-day gains: asks by the day logged; slots by the later of Date registered and the credit decision', () => {
+  const invites = [inv('w1', 'r-s1', 'st-asked', '2026-11-28'), inv('w2', 'r-s1', 'st-asked', '2026-11-01'), inv('w3', 'r-pa', 'st-asked', '2026-11-29')];
+  const registered = [
+    { id: 'rj1', slots: '4', first_seen_date: '2026-11-27' }, // new this week
+    { id: 'rj2', slots: '2', first_seen_date: '2026-11-02' }, // old judge, credited this week
+    { id: 'rj3', slots: '3', first_seen_date: '2026-11-02' }, // old judge, old credit
+    { id: 'rj4', slots: '5', first_seen_date: '2026-11-28' }, // new, credited to a parent
+  ];
+  const matches = [
+    { registered_judge_id: 'rj1', credited_to_id: 'r-s1', decided_at: '2026-11-27T18:00:00Z' },
+    { registered_judge_id: 'rj2', credited_to_id: 'r-s3', decided_at: '2026-11-29T18:00:00Z' },
+    { registered_judge_id: 'rj3', credited_to_id: 'r-s3', decided_at: '2026-11-03T18:00:00Z' },
+    { registered_judge_id: 'rj4', credited_to_id: 'r-pa', decided_at: '2026-11-28T18:00:00Z' },
+  ];
+  const b = plain(Board.build({ invites, statuses: STATUSES, judgeTypes: TYPES, roster: ROSTER, families: FAMS, registered, matches,
+    recruitingStart: '2026-11-01', today: '2026-11-30', timeZone: 'America/Chicago' }));
+  const by = Object.fromEntries(b.students.by_slots.map((r) => [r.id, r]));
+  assert.deepEqual([by['r-s1'].r_asks, by['r-s1'].r_slots], [1, 4]);
+  assert.deepEqual([by['r-s3'].slots, by['r-s3'].r_slots], [5, 2]);
+  const fam = Object.fromEntries(b.families.by_slots.map((r) => [r.name, r]));
+  assert.deepEqual([fam.Evans.r_asks, fam.Evans.r_slots], [2, 9]); // Sam's 1 + the parent's 1; Sam's 4 + the parent's 5
+  assert.deepEqual(b.week, { asks: 2, slots: 11, active_students: 2 });
+  assert.deepEqual(plain(Board.forViewer(b, [], '')).week, b.week);
+});
+
+test('clubBoard: a board cached before the 7-day gains and ties (no week) is rebuilt at once (review on #83)', () => {
+  const env = setupEnv();
+  env.context.CacheService.getScriptCache().put('club-board:v1', JSON.stringify({ total_asks: 0, weeks: [], slots_ready: false, recent: {},
+    asks_days: [], activity: null, students: { by_asks: [], by_slots: [] }, families: { by_asks: [], by_slots: [] } }), 300);
+  const r = plain(env.context.clubBoard(env.signIn('parent@example.com')));
+  assert.equal(r.students.by_asks.top.length, 3); // rebuilt from the sheet, not the old empty copy
+  assert.ok(r.week && typeof r.week.asks === 'number');
+  assert.ok(r.students.by_asks.top.every((x) => typeof x.tied === 'number'));
 });
