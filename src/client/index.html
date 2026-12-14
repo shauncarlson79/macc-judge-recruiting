@@ -250,7 +250,7 @@
     .next-acts { display: flex; flex-direction: column; gap: 8px; }
     /* Wide screens: the step's text on the left, its buttons on the right ("Log an invite" above the step's own). */
     @media (min-width: 600px) {
-      #hub .next-card { display: grid; grid-template-columns: 1fr 220px; column-gap: 16px; align-items: start; }
+      #hub .next-card { display: grid; grid-template-columns: 1fr 220px; grid-template-rows: auto 1fr; column-gap: 16px; align-items: start; }
       #hub .next-card .eyebrow, #next-text { grid-column: 1; }
       .next-acts { grid-column: 2; grid-row: 1 / span 2; }
       #next-link { grid-column: 1 / -1; }

@@ -519,7 +519,7 @@ async function signIn(page, email) {
   check(await page.isVisible('#view-log1'), 'hub: "Log an invite" waited on the server');
   await page.waitForSelector('#view-log1:not([hidden])');
   await page.evaluate(() => { window.previewDelay = 0; });
-  await page.goBack();
+  await page.click('#form-log1 [data-log-back="0"]');
   // Sign-out wipes the hub and person screens, and Back afterwards can't reopen them (or crash).
   await page.waitForSelector('#view-welcome:not([hidden])');
   await page.click('#sign-out');
@@ -1840,7 +1840,7 @@ for (const theme of ['light', 'dark']) {
   check(await page.locator('#view-welcome .prow').count() > 0 && await page.locator('#view-welcome .prow:enabled').count() === 0, 'hub: a refresh re-enabled rows during "Log an invite"');
   await page.waitForSelector('#view-log1:not([hidden])');
   await delay(0);
-  await page.goBack();
+  await page.click('#form-log1 [data-log-back="0"]');
   await page.waitForSelector('#view-welcome:not([hidden])');
   await page.waitForTimeout(2500); // the background load after sign-in has run
   // Club progress opens at once from the saved copy, and each visit starts on Season, by asks.
