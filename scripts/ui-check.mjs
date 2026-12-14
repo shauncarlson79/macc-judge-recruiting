@@ -466,6 +466,7 @@ async function signIn(page, email) {
   check(await page.textContent('#h-asks') === '2', 'hub: wrong ask count');
   check(await page.locator('#list-wait .prow').count() === 2, 'hub: waiting list should have 2 people');
   check(/Log an invite/.test(await page.textContent('#next-btn')), 'hub: wrong next step for fresh asks');
+  check(await page.isHidden('#next-log'), 'hub: a second Log an invite showed beside the next step\'s own');
   await audit(page, 'hub');
   await page.click('#list-wait .prow:has-text("Maria Lopez")');
   await page.waitForSelector('#view-person:not([hidden])');
@@ -493,6 +494,14 @@ async function signIn(page, email) {
   check(await page.textContent('#h-yes') === '1', 'hub: said-yes count did not go up');
   check(await page.textContent('#h-asks') === '2', 'hub: a follow-up added an ask');
   check(/sign-up link/.test(await page.textContent('#next-text')), 'hub: next step should be the sign-up link');
+  // "Log an invite" sits above the sign-up link button and opens the wizard.
+  check(!(await page.isHidden('#next-log')), 'hub: no Log an invite above the sign-up link');
+  const [logBox, linkBox] = [await page.locator('#next-log').boundingBox(), await page.locator('#next-btn').boundingBox()];
+  check(logBox && linkBox && logBox.y < linkBox.y, 'hub: Log an invite is not above the sign-up link');
+  await page.click('#next-log');
+  await page.waitForSelector('#view-log1:not([hidden])');
+  await page.goBack();
+  await page.waitForSelector('#view-welcome:not([hidden])');
   await page.goBack();
   await page.waitForSelector('#view-person:not([hidden])');
   check(/Maria Lopez/.test(await page.textContent('#h-person')), 'person: Back did not reopen Maria');
