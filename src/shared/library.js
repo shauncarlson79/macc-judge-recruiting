@@ -77,6 +77,11 @@ var Library = (function () {
     return '';
   }
 
+  /** An https link, or {signup_link}: the Guide fills that in from Settings (Content.fill). */
+  function linkOk(href) {
+    return href === '{signup_link}' || (/^https:\/\/[^\s"'<>]+$/i.test(href) && href.length <= MAX.url);
+  }
+
   /** The allowed form of one tag, or '' to drop it. */
   function keep(tag) {
     var name = RENAME[tag.name] || tag.name;
@@ -85,7 +90,7 @@ var Library = (function () {
     if (name !== 'a') return '';
     if (tag.close) return '</a>';
     var href = hrefOf(tag.attrs);
-    return /^https:\/\/[^\s"'<>]+$/i.test(href) && href.length <= MAX.url ? '<a href="' + href + '">' : '<a>';
+    return linkOk(href) ? '<a href="' + href + '">' : '<a>';
   }
 
   function isLetter(c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'); }
@@ -265,7 +270,7 @@ var Library = (function () {
     var title = trimmed(r.title), url = trimmed(r.url), category = trimmed(r.category).toLowerCase();
     var audience = trimmed(r.audience).toLowerCase();
     if (!title || title.length > MAX.title || /[<>]/.test(title)) return refuse('Please enter a title (up to ' + MAX.title + ' characters, no < or >).');
-    if (!/^https:\/\/[^\s"'<>]+$/i.test(url) || url.length > MAX.url) return refuse('Please enter a secure link (one that starts with https).');
+    if (!linkOk(url)) return refuse('Please enter a secure link (one that starts with https).');
     if (content().CATEGORIES.indexOf(category) < 0) return refuse('Please pick a category.');
     if (AUDIENCES.indexOf(audience) < 0) return refuse('Please pick who can see it.');
     var value = { title: title, url: url, category: category, audience: audience, active: flag(r.active, row) };

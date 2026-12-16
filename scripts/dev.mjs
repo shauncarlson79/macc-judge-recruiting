@@ -244,7 +244,7 @@ const FAKE_SERVER = `
   var lib = { ScriptLibrary: [], Resources: [] };
   var myCopies = {};
   function guideNow() {
-    if (lib.ScriptLibrary.length || lib.Resources.length) return Content.guide(lib.ScriptLibrary, lib.Resources);
+    if (lib.ScriptLibrary.length || lib.Resources.length) return Content.guide(lib.ScriptLibrary, lib.Resources, CONFIG);
     return handlers.sampleGuide().guide;
   }
   function libRows(table) { return lib[table].length ? lib[table] : (table === 'ScriptLibrary' ? GuideLibrary.scripts : GuideLibrary.resources); }
@@ -526,7 +526,7 @@ const FAKE_SERVER = `
         // A <form> whose inputs override its properties (must not freeze the page) and indented, multi-line HTML.
         '<input name="nextSibling" form="f"><form id="f"><p>FORM-TEXT</p></form>' +
         '<ul>\\n  <li>Alpha</li>\\n  <li>Beta</li>\\n</ul><b>Note:</b><p>Call\\n    them.</p>' +
-        '<ul><li><p>Loose one</p></li><li><p>Loose two</p></li></ul><ul><li></li><li>After empty</li></ul><ul><li></li></ul><p>Then text</p><ul><li>Note \u2022 <p>Own line</p></li></ul>', sort: '3', active: 'TRUE' }]), []) };
+        '<ul><li><p>Loose one</p></li><li><p>Loose two</p></li></ul><ul><li></li><li>After empty</li></ul><ul><li></li></ul><p>Then text</p><ul><li>Note \u2022 <p>Own line</p></li></ul>', sort: '3', active: 'TRUE' }]), [], CONFIG) };
     },
     // ui-check sets window.previewStatsFail to see how the big screen handles progress numbers that don't load.
     publicStats: function () { return window.previewStatsFail ? { ok: false } : stats(); },

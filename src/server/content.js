@@ -19,7 +19,8 @@ var ContentApi = (function () {
 
   function trimmed(v) { return String(v == null ? '' : v).trim(); }
 
-  function guide() { return Content.guide(Db.readTable('ScriptLibrary'), Db.readTable('Resources')); }
+  // {placeholders} in the scripts and links are filled from the club's settings (src/shared/content.js).
+  function guide() { return Content.guide(Db.readTable('ScriptLibrary'), Db.readTable('Resources'), Db.config().values); }
 
   /** The person's saved versions, by script id, for scripts still in the Guide. A blank html means "none". */
   function mine(meId, scripts) {
