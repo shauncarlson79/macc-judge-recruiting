@@ -70,3 +70,12 @@ test('help words: every part says who sees it, and the quick start is there to p
   for (const p of ['signin', 'parent', 'admin', 'faq']) assert.ok(parts.includes(p), `missing part ${p}`);
   assert.match(html, /id="help-quick"/);
 });
+
+test('help words: Settings spots name only settings the app fills, and no club contact is typed in', () => {
+  const html = read('help.html').replace(/<!--[\s\S]*?-->/g, '');
+  const KNOWN = ['club_short_name', 'club_full_name', 'lead_name', 'lead_phone', 'lead_email'];
+  const keys = [...html.matchAll(/data-cfg(?:-if)?="([\w-]+)"/g)].map((m) => m[1]);
+  assert.ok(keys.includes('lead_email') && keys.includes('lead_phone'));
+  for (const k of keys) assert.ok(KNOWN.includes(k), `help.html uses data-cfg "${k}", which the app doesn't fill`);
+  assert.doesNotMatch(html, /@[a-z0-9-]+\.[a-z]|\d{3}-\d{3}-\d{4}|MACC|Moorhead|Shaun/i, 'club names and contact details come from Settings');
+});

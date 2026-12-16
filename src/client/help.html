@@ -6,8 +6,10 @@
   data-help says who sees a part: "signin" shows to everyone, even before signing in; "start", "recruit" and "faq"
   show to anyone signed in; "parent" shows to parents and admins; "admin" shows to admins only.
   The section with id="help-quick" is what "Print a quick start" prints.
+  data-cfg="key" spots are filled from Settings (the club's names and the recruitment lead's contact details); the words
+  inside are only what shows if Settings can't be read. A data-cfg-if="key" part shows only while that setting has a value.
 -->
-<p class="note" data-help="start">Tap a question to see the steps. Still stuck? Email MoorheadJudges@ncfca.org.</p>
+<p class="note" data-help="start">Tap a question to see the steps. Still stuck? Email <span data-cfg="lead_email">your club&rsquo;s judge recruitment lead</span>.</p>
 
 <section class="stack help-part" data-help="signin" aria-labelledby="hh-start">
   <h3 id="hh-start">Getting started</h3>
@@ -24,7 +26,7 @@
     </ol>
     <img class="help-shot" data-shot="code" alt="The sign-in code screen, with a box around the Sign in button.">
     <p><b>If it doesn&rsquo;t work:</b> the code works for 10 minutes. Check your spam folder, or tap <b data-ui="resend">Send a new code</b>. If no code comes at all, your email may not be on the club roster.</p>
-    <p><b>Need help signing in?</b> Email MoorheadJudges@ncfca.org or call or text Shaun at 701-446-8898.</p>
+    <p><b>Need help signing in?</b> Email <span data-cfg="lead_email">your club&rsquo;s judge recruitment lead</span><span data-cfg-if="lead_phone" hidden> or call or text <span data-cfg="lead_name">them</span> at <span data-cfg="lead_phone"></span></span>.</p>
   </details>
 </section>
 
@@ -247,7 +249,7 @@
     <summary>How do I change goals, dates, or lists?</summary>
     <ol>
       <li>On Admin home, tap <b data-ui="go-settings">Settings</b>.</li>
-      <li>Tap the item to change under <b data-ui="h-set-tour">Tournament</b>, <b data-ui="h-set-ms">Milestones</b>, or <b data-ui="h-set-lists">Lists</b>.</li>
+      <li>Tap the item to change under <b data-ui="h-set-tour">Club and tournament</b>, <b data-ui="h-set-ms">Milestones</b>, or <b data-ui="h-set-lists">Lists</b>.</li>
       <li>Change it and tap <b>Save</b>.</li>
     </ol>
     <p>Leave <b>Average slots per judge</b>, <b>Judges per student</b>, or <b>Asks per student</b> blank to use the number the hub calculates. Settings shows it as &ldquo;Calculated (N).&rdquo; Changes show for everyone right away. List items are retired, never deleted, so old invites keep their labels.</p>
@@ -288,7 +290,7 @@
 </section>
 
 <section class="stack help-part help-quick" id="help-quick" data-help="start" aria-labelledby="hh-quick">
-  <h3 id="hh-quick">MACC Judge Hub: quick start</h3>
+  <h3 id="hh-quick"><span data-cfg-if="club_short_name" hidden><span data-cfg="club_short_name"></span> </span>Judge Hub: quick start</h3>
   <ol>
     <li><b>Sign in:</b> tap <b data-ui="go-signin">Recruiter sign-in</b>, enter your email, and type the 6-digit code from your email.</li>
     <li><b>Log every ask:</b> tap the yellow <b data-ui="go-log">Log an invite</b> button and answer 4 short questions.</li>
@@ -296,5 +298,5 @@
     <li><b>Copy a script:</b> tap <b data-ui="go-guide">Scripts &amp; emails</b>, then <b>Copy text</b>, and paste it into a text or email.</li>
     <li><b>Claim a church first:</b> tap <b data-ui="go-orgs">Churches &amp; organizations</b>, search, and claim it before you call.</li>
   </ol>
-  <p>Questions? MoorheadJudges@ncfca.org</p>
+  <p>Questions? <span data-cfg="lead_email">your club&rsquo;s judge recruitment lead</span></p>
 </section>

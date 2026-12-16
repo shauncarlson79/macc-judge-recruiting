@@ -43,6 +43,10 @@ var Schema = (function () {
   }
 
   var CONFIG_DEFAULTS = [
+    ['club_short_name', 'MACC', 'Page title, header, sign-in email'],
+    ['club_full_name', 'Moorhead Area Communicators Club', 'Sign-in email footer'],
+    ['lead_name', 'Shaun Carlson', 'Judge recruitment lead: help page and scripts'],
+    ['lead_phone', '701-446-8898', 'Public on the sign-in help; blank = not shown'],
     ['tournament_name', 'Moorhead, MN Qualifier', 'Shown on the public page'],
     ['tournament_start', '2027-01-28', 'YYYY-MM-DD'],
     ['tournament_end', '2027-01-30', 'YYYY-MM-DD'],
@@ -55,7 +59,7 @@ var Schema = (function () {
     ['asks_per_student_override', '', 'Blank = calculated'],
     ['recruiting_start', '2026-11-01', 'Start of the burn-up charts (YYYY-MM-DD)'],
     ['judge_signup_url', 'https://myplace.ncfca.org/set-judge-tournament/8a24785a-bcc8-46d5-bbc3-20280e5df119', 'NCFCA "Judge Tournament" link'],
-    ['contact_email', 'MoorheadJudges@ncfca.org', 'Public contact'],
+    ['contact_email', 'MoorheadJudges@ncfca.org', 'Recruitment lead email: public contact and sign-in email reply-to'],
     ['session_days', '30', 'How long a sign-in lasts'],
     ['timezone', 'America/Chicago', '']
   ];
@@ -116,10 +120,22 @@ var Schema = (function () {
     }
   }
 
+  // A phone number as people type it: digits with spaces, dashes, dots, brackets or a leading +; 7 to 15 digits.
+  function phoneOk(v) {
+    var digits = v.replace(/\D/g, '').length;
+    return /^\+?[0-9 ().-]+$/.test(v) && digits >= 7 && digits <= 15;
+  }
+  // Text settings that may be left blank on purpose: a saved blank stays blank (a missing row still gets the default).
+  var OPTIONAL_TEXT = ['lead_phone'];
+
   // Text settings that are shown publicly or used in links get a format check.
   var TEXT_RULES = {
     judge_signup_url: function (v) { return /^https:\/\/[^\s"'<>]+$/.test(v); },
     contact_email: function (v) { return /^[^@\s"'<>]+@[^@\s"'<>]+\.[^@\s"'<>]+$/.test(v); },
+    club_short_name: function (v) { return v.length <= 20 && !/[<>]/.test(v); },
+    club_full_name: function (v) { return v.length <= 100 && !/[<>]/.test(v); },
+    lead_name: function (v) { return v.length <= 60 && !/[<>]/.test(v); },
+    lead_phone: phoneOk,
     timezone: validTimeZone
   };
 
@@ -151,7 +167,8 @@ var Schema = (function () {
         if (realDate(v)) values[key] = v;
         else { problems.push(key); values[key] = fallback; }
       } else if (TEXT_RULES[key]) {
-        if (v !== '' && TEXT_RULES[key](v)) values[key] = v;
+        if (v === '' && OPTIONAL_TEXT.indexOf(key) >= 0) values[key] = '';
+        else if (v !== '' && TEXT_RULES[key](v)) values[key] = v;
         else { if (v !== '') problems.push(key); values[key] = fallback; }
       } else {
         values[key] = v === '' ? fallback : v;

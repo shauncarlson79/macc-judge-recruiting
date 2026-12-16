@@ -255,3 +255,17 @@ test('settingsSave: an admin demoted or signed out before the save runs is refus
   assert.match(env.context.settingsSave(t, { kind: 'setting', key: 'slot_need', value: '1' }).message, /Only an admin/);
   assert.equal(env.context.Db.config().values.slot_need, 356);
 });
+
+test('checkSetting: the club names and the recruitment lead (portable to other clubs)', () => {
+  assert.equal(Settings.checkSetting('club_short_name', ' LPSD ', CUR).value, 'LPSD');
+  assert.match(msg(Settings.checkSetting('club_short_name', '', CUR)), /can’t be blank/);
+  assert.match(msg(Settings.checkSetting('club_short_name', 'x'.repeat(21), CUR)), /20 characters or fewer/);
+  assert.equal(Settings.checkSetting('club_full_name', 'Lake Park Speech & Debate', CUR).ok, true);
+  assert.match(msg(Settings.checkSetting('lead_name', 'x'.repeat(61), CUR)), /60 characters or fewer/);
+  assert.match(msg(Settings.checkSetting('lead_name', 'Pat <i>', CUR)), /< and >/);
+  assert.equal(Settings.checkSetting('lead_phone', '(218) 555-0100', CUR).value, '(218) 555-0100');
+  assert.equal(Settings.checkSetting('lead_phone', '+1 218.555.0100', CUR).ok, true);
+  assert.equal(Settings.checkSetting('lead_phone', '', CUR).ok, true); // blank hides the phone line
+  assert.match(msg(Settings.checkSetting('lead_phone', 'call me', CUR)), /phone number/);
+  assert.match(msg(Settings.checkSetting('lead_phone', '555-01', CUR)), /phone number/);
+});

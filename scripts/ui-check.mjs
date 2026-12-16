@@ -1083,7 +1083,7 @@ async function signIn(page, email) {
   await page.waitForSelector('#view-admin:not([hidden])');
   await page.click('#go-settings');
   await page.waitForSelector('#view-settings:not([hidden])');
-  check((await page.locator('#set-tour li').count()) === 13, 'settings: not 13 settings');
+  check((await page.locator('#set-tour li').count()) === 17, 'settings: not 17 settings');
   check(!/timezone|Sign-in/i.test(await page.textContent('#set-tour')), 'settings: a sheet-only setting is shown');
   check(/Judges per student\s*Calculated \(\d+\)/.test(await page.textContent('#set-tour')), 'settings: a blank setting doesn\u2019t show its calculated number');
   await audit(page, 'settings');
@@ -1098,6 +1098,15 @@ async function signIn(page, email) {
   check(/Saved/.test(await page.textContent('#msg-settings')) && /400/.test(await page.textContent('#set-tour')), 'settings: saved value not shown');
   await page.waitForFunction(() => document.querySelector('#slots-need').textContent === '400').catch(() => {});
   check((await page.textContent('#slots-need')) === '400', 'settings: the public numbers in this tab kept the old slot need');
+  // The club's short name follows Settings in the header and the tab title (another club can use the hub).
+  await page.click('#set-tour button:has-text("Club short name")');
+  await page.waitForSelector('#view-sedit:not([hidden])');
+  await page.fill('#se-value', 'LPSD');
+  await page.click('#form-sedit button[type=submit]');
+  await page.waitForSelector('#view-settings:not([hidden])');
+  await page.waitForFunction(() => document.querySelector('#club-title').textContent === 'LPSD Judge Recruiting Hub').catch(() => {});
+  check((await page.textContent('#club-title')) === 'LPSD Judge Recruiting Hub' && (await page.title()) === 'LPSD Judge Hub',
+    'settings: the header or tab title kept the old club name');
   // Lists: add "Co-op" to How they know us, move it up, then retire it.
   await page.click('#set-list label.chip:has-text("How they know us")');
   await page.waitForFunction(() => /Family/.test(document.querySelector('#set-items').textContent));
@@ -1968,7 +1977,8 @@ for (const [width, theme] of [[390, 'light'], [390, 'dark'], [1280, 'light'], [1
   await page.waitForSelector('#help-signin');
   check(JSON.stringify(await shown()) === '["signin"]', `${tag}: signed out should see only the sign-in help, saw ${await shown()}`);
   check(await page.evaluate(() => document.getElementById('help-signin').open), `${tag}: sign-in help not opened`);
-  check(/701-446-8898/.test(await page.textContent('#help-signin')), `${tag}: sign-in help is missing the phone number`);
+  check(/MoorheadJudges@ncfca\.org or call or text Shaun Carlson at 701-446-8898\./.test(await page.textContent('#help-signin')),
+    `${tag}: sign-in help is missing the lead's email, name or phone from Settings`);
   const signinPics = await pictures();
   check(signinPics.length === 1 && signinPics.every((w) => w > 0), `${tag}: sign-in picture missing ${JSON.stringify(signinPics)}`);
   await audit(page, `${tag} signed out`);
@@ -1992,6 +2002,7 @@ for (const [width, theme] of [[390, 'light'], [390, 'dark'], [1280, 'light'], [1
   await page.waitForSelector('#view-help:not([hidden])');
   check(JSON.stringify(await shown()) === '["start","signin","start","recruit","faq","start"]', `${tag}: a student should see every part but parent and admin, saw ${await shown()}`);
   check(await page.isVisible('#help-print'), `${tag}: no Print a quick start button`);
+  check((await page.textContent('#hh-quick')) === 'MACC Judge Hub: quick start', `${tag}: quick start title doesn't name the club`);
   await page.evaluate(() => document.querySelectorAll('#help-body details').forEach((d) => { d.open = true; }));
   const pics = await pictures();
   check(pics.length === 8 && pics.every((w) => w > 0), `${tag}: pictures missing ${JSON.stringify(pics)}`);

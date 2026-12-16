@@ -3,16 +3,30 @@
  *
  * The app runs as MoorheadJudges@ncfca.org ("Execute as: Me") with access
  * "Anyone". This skeleton only serves the placeholder page; sign-in, the
- * roster, and data access arrive in Phase 1. It never reads the tracker sheet.
+ * roster, and data access arrive in Phase 1. The page itself reads only the club's short name from Settings.
  */
 var APP_VERSION = '0.1.0';
+
+/**
+ * The club's short name from Settings (club_short_name), for the page title and header. Read from the cached settings;
+ * if the sheet can't be read, the page still opens with plain "Judge Hub" words.
+ */
+function clubShortName_() {
+  try {
+    return String(Db.config().values.club_short_name || '').trim();
+  } catch (e) {
+    return '';
+  }
+}
 
 /** Serves the single-page app shell. */
 function doGet() {
   var page = HtmlService.createTemplateFromFile('client/index');
+  var club = clubShortName_();
   page.version = APP_VERSION;
+  page.clubShort = club ? club + ' ' : ''; // "MACC " before "Judge Hub"; escaped by the <?= ?> scriptlet
   return page.evaluate()
-    .setTitle('MACC Judge Hub')
+    .setTitle((club ? club + ' ' : '') + 'Judge Hub')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }
 

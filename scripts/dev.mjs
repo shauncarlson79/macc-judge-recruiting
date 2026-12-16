@@ -12,7 +12,7 @@ import { readFileSync } from 'node:fs';
 
 const port = Number(process.env.PORT) || 8080;
 const escape = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const vars = { version: 'dev' };
+const vars = { version: 'dev', clubShort: 'MACC ' }; // main.js doGet fills clubShort from Settings
 
 const SHARED = ['src/shared/goals.js', 'src/shared/stats.js', 'src/shared/access.js', 'src/shared/invites.js', 'src/shared/content.js', 'src/shared/guide-library.js', 'src/shared/roster.js', 'src/shared/orgs.js', 'src/shared/board.js', 'src/shared/schema.js', 'src/shared/settings.js', 'src/shared/library.js', 'src/shared/judges.js'].map((f) => readFileSync(f, 'utf8')).join('\n');
 
@@ -82,7 +82,8 @@ const FAKE_SERVER = `
     tournament_name: 'Moorhead, MN Qualifier', tournament_start: '2027-01-28', tournament_end: '2027-01-30',
     venue: 'Salem Church', slot_need: 356, slot_target: 380, ask_multiplier: 1.25, recruiting_start: '2026-11-01',
     judge_signup_url: 'https://myplace.ncfca.org/set-judge-tournament/8a24785a-bcc8-46d5-bbc3-20280e5df119',
-    contact_email: 'MoorheadJudges@ncfca.org'
+    contact_email: 'MoorheadJudges@ncfca.org', club_short_name: 'MACC', club_full_name: 'Moorhead Area Communicators Club',
+    lead_name: 'Shaun Carlson', lead_phone: '701-446-8898'
   };
   var MILESTONES = [
     { date: '2026-12-25', pct: '0.3', label: '30% by Christmas', active: 'TRUE' },

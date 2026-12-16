@@ -3,7 +3,7 @@
 <head>
   <base target="_top">
   <meta charset="utf-8">
-  <title>MACC Judge Hub</title>
+  <title><?= clubShort ?>Judge Hub</title>
   <script>
     // Apply a saved Light/Dark choice before the page draws, so the colors don't flash. No choice = System.
     try { var t = window.localStorage.getItem('macc.theme'); if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t); } catch (e) { /* storage blocked: System */ }
@@ -494,7 +494,7 @@
   <header class="band">
     <div class="wrap">
       <span class="eyebrow">Moorhead, MN Qualifier</span>
-      <h1>MACC Judge Recruiting Hub</h1>
+      <h1 id="club-title"><?= clubShort ?>Judge Recruiting Hub</h1>
       <span>January 28–30, 2027 · Salem Church, 1111 30th Ave S, Moorhead, MN</span>
     </div>
   </header>
@@ -530,7 +530,7 @@
           <a class="btn btn-primary" id="signup" href="https://myplace.ncfca.org/set-judge-tournament/8a24785a-bcc8-46d5-bbc3-20280e5df119" target="_blank" rel="noopener">Sign up to judge</a>
           <a class="btn btn-secondary" href="https://ncfca.org/judge/judge-registration/" target="_blank" rel="noopener">How judge sign-up works</a>
           <a class="btn btn-secondary" href="https://www.youtube.com/watch?v=ocRlhRJk9i0" target="_blank" rel="noopener">Watch the 2-minute preview</a>
-          <p class="note">Questions? <span class="contact" id="contact">MoorheadJudges@ncfca.org</span></p>
+          <p class="note">Questions? <span class="contact" id="contact">your club&rsquo;s judge recruitment lead</span></p>
         </section>
 
         <section class="card" id="chart-card" aria-labelledby="h-chart" hidden>
@@ -1040,7 +1040,7 @@
         <h2 id="h-settings" tabindex="-1">Settings</h2>
         <p class="note">Changes show for everyone right away. Milestones and list items are retired, never deleted, so old invites keep their labels.</p>
         <p class="msg" id="msg-settings" role="status" aria-live="polite"></p>
-        <section class="stack" aria-labelledby="h-set-tour"><h3 id="h-set-tour">Tournament</h3><ul class="plist" id="set-tour"></ul></section>
+        <section class="stack" aria-labelledby="h-set-tour"><h3 id="h-set-tour">Club and tournament</h3><ul class="plist" id="set-tour"></ul></section>
         <section class="stack" aria-labelledby="h-set-ms"><h3 id="h-set-ms">Milestones</h3><ul class="plist" id="set-ms"></ul>
           <button type="button" class="btn btn-secondary" id="set-ms-add">Add a milestone</button></section>
         <section class="stack" aria-labelledby="h-set-lists"><h3 id="h-set-lists">Lists</h3>
@@ -2358,6 +2358,7 @@
         }
         state.help.built = true;
       }
+      applyClub(); // the club's names and contact details from Settings
       // Signed out: only the sign-in help. Parents and admins also see the parent part; only admins see the admin part.
       var role = state.me ? state.me.role : '';
       var allowed = { signin: true, start: !!role, recruit: !!role, faq: !!role, parent: role === 'parent' || role === 'admin', admin: role === 'admin' };
@@ -3238,10 +3239,11 @@
     });
 
     // ---- Admin settings (settingsData, settingsSave; admins only, checked on the server; rules in src/shared/settings.js). ----
-    var SETTING_LABEL = { tournament_name: 'Tournament name', tournament_start: 'First day', tournament_end: 'Last day', venue: 'Venue',
+    var SETTING_LABEL = { club_short_name: 'Club short name', club_full_name: 'Club full name', lead_name: 'Recruitment lead name',
+      lead_phone: 'Recruitment lead phone', tournament_name: 'Tournament name', tournament_start: 'First day', tournament_end: 'Last day', venue: 'Venue',
       slot_need: 'Judge slots needed', slot_target: 'Club target (slots)', avg_slots_per_judge: 'Average slots per judge',
       ask_multiplier: 'Asks per judge goal', judges_per_student_override: 'Judges per student', asks_per_student_override: 'Asks per student',
-      recruiting_start: 'Recruiting starts', judge_signup_url: 'Judge sign-up link', contact_email: 'Contact email' };
+      recruiting_start: 'Recruiting starts', judge_signup_url: 'Judge sign-up link', contact_email: 'Recruitment lead email' };
     var SETTING_DATES = ['tournament_start', 'tournament_end', 'recruiting_start'];
     var LIST_LABEL = { JudgeTypes: 'Judge types', Relationships: 'How they know us', ContactMethods: 'Contact methods',
       Statuses: 'Where invites stand', OrgCategories: 'Organization types' };
@@ -3267,7 +3269,7 @@
       var d = state.settings;
       ['set-tour', 'set-ms', 'set-items'].forEach(function (id) { var el = $(id); while (el.firstChild) el.removeChild(el.firstChild); });
       d.settings.forEach(function (st) {
-        var shown = st.value === '' ? calcText(st.key) : SETTING_DATES.indexOf(st.key) >= 0 ? fmtDate(st.value) : st.value;
+        var shown = st.value === '' ? (st.key === 'lead_phone' ? 'Blank (not shown)' : calcText(st.key)) : SETTING_DATES.indexOf(st.key) >= 0 ? fmtDate(st.value) : st.value;
         if (d.problems.indexOf(st.key) >= 0) shown += ' (the sheet had a value that isn\u2019t valid)';
         var li = document.createElement('li');
         li.appendChild(settingRow(SETTING_LABEL[st.key] || st.key, shown, function () { showSettingEdit({ kind: 'setting', key: st.key }, true); }));
@@ -5021,6 +5023,27 @@
       return el;
     }
 
+    // The club's names and the recruitment lead's contact details, from Settings (publicStats club/lead). Fills the title,
+    // the header, and the help words' [data-cfg] spots; a [data-cfg-if] part is hidden while its setting is blank.
+    function applyClub() {
+      var c = state.club;
+      if (!c) return;
+      var short = typeof c.club.shortName === 'string' ? c.club.shortName.trim() : '';
+      document.title = (short ? short + ' ' : '') + 'Judge Hub';
+      $('club-title').textContent = (short ? short + ' ' : '') + 'Judge Recruiting Hub';
+      var values = { club_short_name: short, club_full_name: c.club.fullName, lead_name: c.lead.name, lead_phone: c.lead.phone, lead_email: c.lead.email };
+      var spots = document.querySelectorAll('#help-body [data-cfg]');
+      for (var i = 0; i < spots.length; i++) {
+        var v = values[spots[i].getAttribute('data-cfg')];
+        if (typeof v === 'string' && v.trim()) spots[i].textContent = v.trim();
+      }
+      var parts = document.querySelectorAll('#help-body [data-cfg-if]');
+      for (var j = 0; j < parts.length; j++) {
+        var w = values[parts[j].getAttribute('data-cfg-if')];
+        parts[j].hidden = !(typeof w === 'string' && w.trim());
+      }
+    }
+
     // Numbers from the server or this device's saved copy; anything not shaped like publicStats is refused.
     function validStats(s) {
       var isDate = function (d) { return typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d); };
@@ -5059,6 +5082,7 @@
       if (s.judges !== null) $('t-judges').textContent = num(s.judges);
       if (/^https:\/\//.test(s.signupUrl || '')) $('signup').href = s.signupUrl;
       if (s.contactEmail) $('contact').textContent = s.contactEmail;
+      if (s.club && s.lead) { state.club = { club: s.club, lead: s.lead }; applyClub(); }
       $('pace-key').textContent = 'Pace to reach ' + num(s.need) + ' by ' + fmtDate(s.chart.end);
 
       var list = $('milestones');

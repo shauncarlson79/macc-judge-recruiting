@@ -11,20 +11,26 @@ var Email = (function () {
     return PropertiesService.getScriptProperties().getProperty('MAIL_MODE') === 'live';
   }
 
-  /** Sends the sign-in code. Returns true if an email was handed to Gmail, false if the switch is off. */
-  function sendCode(to, code, replyTo) {
+  /**
+   * Sends the sign-in code. club: { shortName, fullName } from Settings (blank falls back to plain "Judge Hub" words).
+   * Returns true if an email was handed to Gmail, false if the switch is off.
+   */
+  function sendCode(to, code, replyTo, club) {
     if (!liveMode()) return false;
+    var shortName = String((club && club.shortName) || '').trim();
+    var fullName = String((club && club.fullName) || '').trim();
+    var hub = (shortName ? shortName + ' ' : '') + 'Judge Hub';
     MailApp.sendEmail({
       to: to,
-      subject: 'Your MACC Judge Hub sign-in code',
-      name: 'MACC Judge Hub',
+      subject: 'Your ' + hub + ' sign-in code',
+      name: hub,
       replyTo: replyTo,
       body: [
         'Your sign-in code is ' + code + '.',
         '',
         'It expires in 10 minutes. If you did not ask for this code, you can ignore this email.',
         '',
-        'Moorhead Area Communicators Club - Judge Recruiting Hub'
+        (fullName ? fullName + ' - ' : '') + 'Judge Recruiting Hub'
       ].join('\n')
     });
     return true;
