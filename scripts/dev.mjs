@@ -81,6 +81,7 @@ const FAKE_SERVER = `
   var CONFIG = {
     tournament_name: 'Moorhead, MN Qualifier', tournament_start: '2027-01-28', tournament_end: '2027-01-30',
     venue: 'Salem Church', slot_need: 356, slot_target: 380, ask_multiplier: 1.25, recruiting_start: '2026-11-01',
+    tournament_url: 'https://ncfca.org/tournaments/moorhead-mn-qualifier/',
     judge_signup_url: 'https://myplace.ncfca.org/set-judge-tournament/8a24785a-bcc8-46d5-bbc3-20280e5df119',
     contact_email: 'MoorheadJudges@ncfca.org', club_short_name: 'MACC', club_full_name: 'Moorhead Area Communicators Club',
     lead_name: 'Shaun Carlson', lead_phone: '701-446-8898'
@@ -512,7 +513,7 @@ const FAKE_SERVER = `
       if (!signedInAs) return { ok: false, signedIn: false };
       var g = guideNow(), mine = {}, saved = myCopies[signedInAs[0].id] || {};
       g.scripts.forEach(function (x) {
-        if (saved[x.id]) mine[x.id] = { html: saved[x.id].html, outdated: Number(saved[x.id].based_on_version) < Number(x.version) };
+        if (saved[x.id]) mine[x.id] = { html: Content.fill(saved[x.id].html, Content.placeholders(CONFIG), true), outdated: Number(saved[x.id].based_on_version) < Number(x.version) };
       });
       return { ok: true, guide: g, mine: mine };
     },

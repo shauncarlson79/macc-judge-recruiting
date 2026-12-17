@@ -61,10 +61,22 @@ var Content = (function () {
   var MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October',
     'November', 'December'];
 
-  /** "January 28 - 30, 2027", "January 30 - February 1, 2027", or "December 30, 2026 - January 1, 2027". */
+  /** [YYYY-MM-DD, year, month, day] for a real calendar date, or null (so a mistyped date never reads "undefined"). */
+  function realDate(v) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text(v));
+    if (!m) return null;
+    var d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+    return d.getUTCFullYear() === Number(m[1]) && d.getUTCMonth() === Number(m[2]) - 1 && d.getUTCDate() === Number(m[3]) ? m : null;
+  }
+
+  /**
+   * "January 28 - 30, 2027", "January 30 - February 1, 2027", or "December 30, 2026 - January 1, 2027". An unreal start
+   * gives '' ({dates} then shows as typed); an unreal end, or one before the start, gives the start day alone.
+   */
   function dateRange(start, end) {
-    var a = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text(start)), b = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text(end));
+    var a = realDate(start), b = realDate(end);
     if (!a) return '';
+    if (b && b[0] < a[0]) b = null;
     var day = function (m) { return MONTHS[Number(m[2]) - 1] + ' ' + Number(m[3]); };
     if (!b || b[0] === a[0]) return day(a) + ', ' + a[1];
     if (a[1] !== b[1]) return day(a) + ', ' + a[1] + ' - ' + day(b) + ', ' + b[1];
@@ -82,7 +94,7 @@ var Content = (function () {
       club: text(c.club_short_name), club_full: text(c.club_full_name), lead_name: text(c.lead_name),
       lead_email: text(c.contact_email), lead_phone: text(c.lead_phone), tournament: text(c.tournament_name),
       venue: venue, venue_name: text(venue.split(',')[0]), dates: dateRange(c.tournament_start, c.tournament_end),
-      signup_link: httpsUrl(c.judge_signup_url)
+      signup_link: httpsUrl(c.judge_signup_url), tournament_link: httpsUrl(c.tournament_url)
     };
   }
 

@@ -27,10 +27,11 @@ var ContentApi = (function () {
     var current = {};
     scripts.forEach(function (s) { current[s.id] = s.version; });
     var out = {};
+    var values = Content.placeholders(Db.config().values); // a saved copy's {placeholders} are filled like the Guide's
     Db.readTable('UserScripts').forEach(function (r) {
       var id = trimmed(r.script_id);
       if (trimmed(r.roster_id) !== meId || !Object.prototype.hasOwnProperty.call(current, id) || !trimmed(r.html)) return;
-      out[id] = { html: String(r.html), outdated: (Number(trimmed(r.based_on_version)) || 1) < (Number(current[id]) || 1) };
+      out[id] = { html: Content.fill(String(r.html), values, true), outdated: (Number(trimmed(r.based_on_version)) || 1) < (Number(current[id]) || 1) };
     });
     return out;
   }

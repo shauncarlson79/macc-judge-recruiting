@@ -5,7 +5,7 @@
  * "Judge Invite Email" templates, "Praying for Recruitment Efforts", "Social Media Posts - NCFCA Policy & Ideas",
  * and "Judge Invitation Videos"), with only these changes, approved by the Owner:
  * - the sample post's [Location] [Dates] and [link] are filled in from Settings;
- * - the club's tournament, venue, dates, sign-up link and recruitment lead are {placeholders} that the Guide fills
+ * - the club's tournament (and its page link), venue, dates, sign-up link and recruitment lead are {placeholders} that the Guide fills
  *   from Settings when it shows them (Content.fill), so another club's copy reads right without editing this file;
  * - http://ncfca.org/judge links use https; Facebook and Instagram links show as words only (not allowed hosts).
  * - the tips' link to an unreviewed Google Doc shows as words only, pointing to the Videos section.
@@ -24,13 +24,13 @@ var GuideLibrary = (function () {
       "{dates}. We need community volunteers to serve as judges. I think you would be an excellent " +
       "person to provide feedback to the students. It takes about 3 hours for 1 round of speech or debate, and we " +
       "have many time slots available. Would you consider judging a round of speech or debate for this " +
-      "event?</p><p><a href=\"https://ncfca.org/tournaments/moorhead-mn-qualifier/\">{tournament}</a>\t<a " +
+      "event?</p><p><a href=\"{tournament_link}\">{tournament}</a>\t<a " +
       "href=\"https://ncfca.org/judge\">NCFCA.org/judge</a></p>"),
     row("sl-text-follow-up", "text", "Follow-Up Text Message", "",
       "<p>Thank you for speaking with me earlier about our upcoming speech and debate competition at {venue_name} from" +
       " {dates}.  I wanted to follow up to make sure you had the information about the " +
       "tournament.  We really appreciate your considering joining us and serving as a community judge.  The link to " +
-      "sign up is below.</p><p><a href=\"https://ncfca.org/tournaments/moorhead-mn-qualifier/\">{tournament}" +
+      "sign up is below.</p><p><a href=\"{tournament_link}\">{tournament}" +
       "</a>\t<a href=\"https://ncfca.org/judge\">NCFCA.org/judge</a></p>"),
     row("sl-phone-prior", "text", "Phone: Prior Judge that you know", "",
       "<p>Hi, this is _________________. I’m calling to talk to you about an upcoming tournament for NCFCA Christian " +
@@ -40,12 +40,12 @@ var GuideLibrary = (function () {
       "competitors.</p><p>Would you consider joining us again?</p><p>Possible Responses and Suggested " +
       "Answers:</p><ul><li>I’m not sure about my schedule.<ul><li>Polite Answer: I understand. Would it be okay for " +
       "me to text or email you a link with the dates and a bit more information so you can decide?  <a " +
-      "href=\"https://ncfca.org/tournaments/moorhead-mn-qualifier/\">{tournament}</a> <a " +
+      "href=\"{tournament_link}\">{tournament}</a> <a " +
       "href=\"https://ncfca.org/judge\">NCFCA.org/judge</a></li></ul></li><li>I don’t think so. (i.e., " +
       "No.)<ul><li>Polite Answer: I understand. Thank you for taking the time to talk with me, and if you know of " +
       "anyone else you think might be interested, please let me know.</li></ul></li><li>Sure! I’d love " +
       "to!<ul><li>Polite Answer: That’s wonderful! Thank you! Would you like me to text or email the link to you?  <a " +
-      "href=\"https://ncfca.org/tournaments/moorhead-mn-qualifier/\">{tournament}</a>\t<a " +
+      "href=\"{tournament_link}\">{tournament}</a>\t<a " +
       "href=\"https://ncfca.org/judge\">NCFCA.org/judge</a></li></ul></li></ul>"),
     row("sl-phone-new", "text", "Phone: New Judge that’s a Friend or Acquaintance", "",
       "<p>Hi, this is _________________. I’m calling to talk to you about an upcoming tournament for a national " +
@@ -60,16 +60,16 @@ var GuideLibrary = (function () {
       "It’s not about a formula for winning; it’s about students learning real-world communication skills.</li><li>We " +
       "have excellent training videos and value feedback from people from all backgrounds. <a " +
       "href=\"https://ncfca.org/judge\">NCFCA.org/judge</a>      <a " +
-      "href=\"https://ncfca.org/tournaments/moorhead-mn-qualifier/\">{tournament}</a></li></ul></li><li>I’m not " +
+      "href=\"{tournament_link}\">{tournament}</a></li></ul></li><li>I’m not " +
       "sure about my schedule.<ul><li>Polite Answer: I understand. Would it be okay for me to text or email you a " +
       "link with the dates and a bit more information so you can decide? <a " +
-      "href=\"https://ncfca.org/tournaments/moorhead-mn-qualifier/\">{tournament}</a></li></ul></li><li>I don’t " +
+      "href=\"{tournament_link}\">{tournament}</a></li></ul></li><li>I don’t " +
       "think so. (i.e., No.)<ul><li>Polite Answer: I understand. Thank you for taking the time to talk with me, and " +
       "if you know of anyone else you think might be interested, please let me know.</li></ul></li><li>Sure! I’d love " +
       "to!<ul><li>Polite Answer: That’s wonderful! Thank you! All you have to do is register and choose when and what " +
       "you would like to judge. Would you like me to text or email the link to you? <a " +
       "href=\"https://ncfca.org/judge\">NCFCA.org/judge</a>      <a " +
-      "href=\"https://ncfca.org/tournaments/moorhead-mn-qualifier/\">{tournament}</a></li></ul></li></ul>"),
+      "href=\"{tournament_link}\">{tournament}</a></li></ul></li></ul>"),
     row("sl-phone-follow-group", "text", "Phone: Follow-Up to email (or 2nd call): Churches, Businesses & Other Groups", "",
       "<p>Hello, this is _______________________ and I’m a competitor/parent in the NCFCA Christian speech and debate " +
       "league.</p><p>We’re inviting members of the local community to serve as judges at our upcoming tournament at {venue_name} from" +
@@ -136,7 +136,7 @@ var GuideLibrary = (function () {
       "system.</li><li>Training resources and information about our league can be found at <a " +
       "href=\"https://ncfca.org/judge\">NCFCA.org/judge</a>.</li><li>Light refreshments will be available, and " +
       "community service hours validated upon request.</li></ul><p>For more details on this tournament, please click " +
-      "on this link: <a href=\"https://ncfca.org/tournaments/moorhead-mn-qualifier/\">{tournament}" +
+      "on this link: <a href=\"{tournament_link}\">{tournament}" +
       "</a>.</p><p>Thank you for your thoughtful consideration. Please feel free to share this opportunity " +
       "within your community — we are confident it will be a meaningful and rewarding experience for all " +
       "involved.</p><p>If you have any questions or need help with registration, please contact our Judge Recruitment " +
@@ -156,7 +156,7 @@ var GuideLibrary = (function () {
       "offer feedback using our online ballot system.</li><li>Training resources and information about our league can " +
       "be found at <a href=\"https://ncfca.org/judge\">NCFCA.org/judge</a>.</li><li>Light refreshments will be " +
       "available, and community service hours validated upon request.</li></ul><p>For more details on this " +
-      "tournament, please click on this link: <a href=\"https://ncfca.org/tournaments/moorhead-mn-qualifier/\">{tournament}" +
+      "tournament, please click on this link: <a href=\"{tournament_link}\">{tournament}" +
       "</a>. In addition, we have the following resources to offer for your use:</p><ul><li><a " +
       "href=\"https://docs.google.com/presentation/d/1MNZmDPvlucMvmanR3oqvyxAAzk6bBnIvGmhNA5JRKSc/edit?usp=sharing\">Tournament " +
       "Flyer</a></li><li><a " +
@@ -246,7 +246,7 @@ var GuideLibrary = (function () {
     ["res-slide", "Presentation Slide", "https://docs.google.com/presentation/d/1mBbUw8seiC1V6X-CRYvf6qCJ-OFwpxd5P5XS81yBHVk/edit", "printable", "public"],
     ["res-facebook", "Facebook graphic", "https://docs.google.com/presentation/d/1esSy_PwYikVNkDFnSR4TI2UCRPTo3u3mw5r-QsGtZ50/edit", "printable", "public"],
     ["res-instagram", "Instagram graphic", "https://docs.google.com/presentation/d/1mzbPilcDmDk_AefflR3a4zF8FVho1IehtNmopzCqDMI/edit", "printable", "public"],
-    ["res-tournament", "{tournament} (tournament page)", "https://ncfca.org/tournaments/moorhead-mn-qualifier/", "ncfca", "public"],
+    ["res-tournament", "{tournament} (tournament page)", "{tournament_link}", "ncfca", "public"],
     ["res-signup", "Judge sign-up for {tournament}", "{signup_link}", "ncfca", "public"],
     ["res-judge", "Volunteer as a Judge", "https://ncfca.org/judge", "ncfca", "public"],
     ["res-protocols", "Judge Protocols", "https://ncfca.org/judge/judge-protocols/", "ncfca", "public"],

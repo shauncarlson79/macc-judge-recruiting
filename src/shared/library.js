@@ -77,9 +77,9 @@ var Library = (function () {
     return '';
   }
 
-  /** An https link, or {signup_link}: the Guide fills that in from Settings (Content.fill). */
+  /** An https link, or exactly {signup_link} or {tournament_link}: the Guide fills those in from Settings (Content.fill). */
   function linkOk(href) {
-    return href === '{signup_link}' || (/^https:\/\/[^\s"'<>]+$/i.test(href) && href.length <= MAX.url);
+    return href === '{signup_link}' || href === '{tournament_link}' || (/^https:\/\/[^\s"'<>]+$/i.test(href) && href.length <= MAX.url);
   }
 
   /** The allowed form of one tag, or '' to drop it. */

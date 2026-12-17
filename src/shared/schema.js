@@ -58,6 +58,7 @@ var Schema = (function () {
     ['judges_per_student_override', '', 'Blank = calculated'],
     ['asks_per_student_override', '', 'Blank = calculated'],
     ['recruiting_start', '2026-11-01', 'Start of the burn-up charts (YYYY-MM-DD)'],
+    ['tournament_url', 'https://ncfca.org/tournaments/moorhead-mn-qualifier/', 'Tournament page link (Scripts & emails)'],
     ['judge_signup_url', 'https://myplace.ncfca.org/set-judge-tournament/8a24785a-bcc8-46d5-bbc3-20280e5df119', 'NCFCA "Judge Tournament" link'],
     ['contact_email', 'MoorheadJudges@ncfca.org', 'Recruitment lead email: public contact and sign-in email reply-to'],
     ['session_days', '30', 'How long a sign-in lasts'],
@@ -131,6 +132,7 @@ var Schema = (function () {
   // Text settings that are shown publicly or used in links get a format check.
   var TEXT_RULES = {
     judge_signup_url: function (v) { return /^https:\/\/[^\s"'<>]+$/.test(v); },
+    tournament_url: function (v) { return /^https:\/\/[^\s"'<>]+$/.test(v); },
     contact_email: function (v) { return /^[^@\s"'<>]+@[^@\s"'<>]+\.[^@\s"'<>]+$/.test(v); },
     club_short_name: function (v) { return v.length <= 20 && !/[<>]/.test(v); },
     club_full_name: function (v) { return v.length <= 100 && !/[<>]/.test(v); },
