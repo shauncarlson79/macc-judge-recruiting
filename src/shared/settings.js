@@ -16,7 +16,7 @@ var Settings = (function () {
   var KEYS = ['club_short_name', 'club_full_name', 'lead_name', 'contact_email', 'lead_phone',
     'tournament_name', 'tournament_start', 'tournament_end', 'venue', 'slot_need', 'slot_target',
     'avg_slots_per_judge', 'ask_multiplier', 'judges_per_student_override', 'asks_per_student_override',
-    'recruiting_start', 'judge_signup_url'];
+    'recruiting_start', 'tournament_url', 'judge_signup_url'];
   var OPTIONAL = ['avg_slots_per_judge', 'judges_per_student_override', 'asks_per_student_override', 'lead_phone'];
   var NAME_LIMIT = { club_short_name: 20, club_full_name: 100, lead_name: 60 };
   var LISTS = { JudgeTypes: 'jt', Relationships: 'rel', ContactMethods: 'cm', Statuses: 'st', OrgCategories: 'oc' };
