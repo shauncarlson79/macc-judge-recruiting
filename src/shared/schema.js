@@ -126,6 +126,10 @@ var Schema = (function () {
     var digits = v.replace(/\D/g, '').length;
     return /^\+?[0-9 ().-]+$/.test(v) && digits >= 7 && digits <= 15;
   }
+  // One line of plain text: no < or >, and no line breaks or other control characters (these names go into the
+  // sign-in email's subject and sender name, where a line break could break or add email headers).
+  function plainLine(v) { return !/[<>\u0000-\u001f\u007f]/.test(v); }
+
   // Text settings that may be left blank on purpose: a saved blank stays blank (a missing row still gets the default).
   var OPTIONAL_TEXT = ['lead_phone'];
 
@@ -134,9 +138,9 @@ var Schema = (function () {
     judge_signup_url: function (v) { return /^https:\/\/[^\s"'<>]+$/.test(v); },
     tournament_url: function (v) { return /^https:\/\/[^\s"'<>]+$/.test(v); },
     contact_email: function (v) { return /^[^@\s"'<>]+@[^@\s"'<>]+\.[^@\s"'<>]+$/.test(v); },
-    club_short_name: function (v) { return v.length <= 20 && !/[<>]/.test(v); },
-    club_full_name: function (v) { return v.length <= 100 && !/[<>]/.test(v); },
-    lead_name: function (v) { return v.length <= 60 && !/[<>]/.test(v); },
+    club_short_name: function (v) { return v.length <= 20 && plainLine(v); },
+    club_full_name: function (v) { return v.length <= 100 && plainLine(v); },
+    lead_name: function (v) { return v.length <= 60 && plainLine(v); },
     lead_phone: phoneOk,
     timezone: validTimeZone
   };

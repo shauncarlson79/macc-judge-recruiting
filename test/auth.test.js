@@ -308,3 +308,17 @@ test('signOut: a cached session is revoked at once', () => {
   env.context.signOut(token);
   assert.equal(plain(env.context.whoAmI(token)).ok, false);
 });
+
+test('Email.sendCode: blank club names fall back to plain words; line breaks never reach a header', () => {
+  const env = setupEnv();
+  env.context.Email.sendCode('pat@example.com', '123456', 'judges@example.org', { shortName: '', fullName: '' });
+  assert.equal(env.mail[0].subject, 'Your Judge Hub sign-in code');
+  assert.equal(env.mail[0].name, 'Judge Hub');
+  assert.match(env.mail[0].body, /\nJudge Recruiting Hub$/);
+  env.context.Email.sendCode('pat@example.com', '123456', 'judges@example.org', { shortName: 'LPSD\r\nBcc: x@example.com', fullName: 'Lake\nPark' });
+  assert.doesNotMatch(env.mail[1].subject + env.mail[1].name, /[\r\n]/);
+  assert.equal(env.mail[1].name, 'LPSD Bcc: x@example.com Judge Hub');
+  assert.match(env.mail[1].body, /Lake Park - Judge Recruiting Hub$/);
+  env.context.Email.sendCode('pat@example.com', '123456', 'judges@example.org');
+  assert.equal(env.mail[2].subject, 'Your Judge Hub sign-in code'); // no club given at all
+});

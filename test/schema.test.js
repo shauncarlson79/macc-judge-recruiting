@@ -292,3 +292,16 @@ test('parseConfig: club names and lead phone (a missing row gets the starter val
   assert.equal(bad.values.club_short_name, 'MACC');
   assert.deepEqual(bad.problems.sort(), ['club_short_name', 'lead_phone']);
 });
+
+test('parseConfig: a name with a line break, or a non-https tournament link, falls back to the starter value', () => {
+  const S = require('../src/shared/schema.js');
+  const r = S.parseConfig([
+    { key: 'club_short_name', value: 'LPSD\r\nBcc: x@example.com' }, { key: 'lead_name', value: 'Pat\nDoe' },
+    { key: 'tournament_url', value: 'http://example.org/fargo' },
+  ]);
+  assert.equal(r.values.club_short_name, 'MACC');
+  assert.equal(r.values.lead_name, 'Shaun Carlson');
+  assert.equal(r.values.tournament_url, 'https://ncfca.org/tournaments/moorhead-mn-qualifier/');
+  assert.deepEqual(r.problems.sort(), ['club_short_name', 'lead_name', 'tournament_url']);
+  assert.equal(S.parseConfig([{ key: 'tournament_url', value: 'https://example.org/fargo' }]).values.tournament_url, 'https://example.org/fargo');
+});

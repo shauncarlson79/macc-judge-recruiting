@@ -11,14 +11,17 @@ var Email = (function () {
     return PropertiesService.getScriptProperties().getProperty('MAIL_MODE') === 'live';
   }
 
+  // Settings already refuse line breaks in these names; this is a backstop so one can never reach an email header.
+  function oneLine(v) { return String(v || '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim(); }
+
   /**
    * Sends the sign-in code. club: { shortName, fullName } from Settings (blank falls back to plain "Judge Hub" words).
    * Returns true if an email was handed to Gmail, false if the switch is off.
    */
   function sendCode(to, code, replyTo, club) {
     if (!liveMode()) return false;
-    var shortName = String((club && club.shortName) || '').trim();
-    var fullName = String((club && club.fullName) || '').trim();
+    var shortName = oneLine(club && club.shortName);
+    var fullName = oneLine(club && club.fullName);
     var hub = (shortName ? shortName + ' ' : '') + 'Judge Hub';
     MailApp.sendEmail({
       to: to,

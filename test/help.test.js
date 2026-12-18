@@ -79,3 +79,41 @@ test('help words: Settings spots name only settings the app fills, and no club c
   for (const k of keys) assert.ok(KNOWN.includes(k), `help.html uses data-cfg "${k}", which the app doesn't fill`);
   assert.doesNotMatch(html, /@[a-z0-9-]+\.[a-z]|\d{3}-\d{3}-\d{4}|MACC|Moorhead|Shaun/i, 'club names and contact details come from Settings');
 });
+
+// doGet: the page title and header name the club from Settings, and still open if the sheet can't be read.
+function fakeTemplate(env) {
+  const seen = {};
+  env.context.HtmlService.createTemplateFromFile = () => {
+    const page = {
+      evaluate: () => {
+        seen.clubShort = page.clubShort;
+        const out = { setTitle: (t) => { seen.title = t; return out; }, addMetaTag: () => out };
+        return out;
+      }
+    };
+    return page;
+  };
+  return seen;
+}
+
+test('doGet: title and header use the club short name from Settings', () => {
+  const env = createEnv();
+  env.runSetup();
+  const seen = fakeTemplate(env);
+  env.context.doGet();
+  assert.equal(seen.title, 'MACC Judge Hub');
+  assert.equal(seen.clubShort, 'MACC ');
+  env.context.Db.update('Config', 'key', 'club_short_name', { value: 'LPSD' }, { all: true });
+  env.context.Db.clearConfigCache();
+  env.context.doGet();
+  assert.equal(seen.title, 'LPSD Judge Hub');
+});
+
+test('doGet: if Settings can\u2019t be read, the page still opens as plain "Judge Hub"', () => {
+  const env = createEnv();
+  const seen = fakeTemplate(env);
+  env.context.Db.config = () => { throw new Error('sheet unavailable'); };
+  env.context.doGet();
+  assert.equal(seen.title, 'Judge Hub');
+  assert.equal(seen.clubShort, '');
+});

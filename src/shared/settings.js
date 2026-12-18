@@ -47,6 +47,7 @@ var Settings = (function () {
     if (v === '' && OPTIONAL.indexOf(key) < 0) return refuse('This one can’t be blank.');
     if (v.length > MAX_TEXT) return refuse('Please keep it under ' + MAX_TEXT + ' characters.');
     if (/[<>]/.test(v)) return refuse('Please leave out < and >.');
+    if (/[\u0000-\u001f\u007f]/.test(v) && NAME_LIMIT[key]) return refuse('Please keep it on one line.');
     if (v !== '' && schema().parseConfig([{ key: key, value: v }]).problems.indexOf(key) >= 0) {
       return refuse(/_url$/.test(key) ? 'Please enter a secure link (one that starts with https).' :
         key === 'lead_phone' ? 'Please enter a phone number (7 to 15 digits), or leave it blank to hide it.' :

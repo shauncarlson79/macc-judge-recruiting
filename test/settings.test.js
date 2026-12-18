@@ -269,3 +269,14 @@ test('checkSetting: the club names and the recruitment lead (portable to other c
   assert.match(msg(Settings.checkSetting('lead_phone', 'call me', CUR)), /phone number/);
   assert.match(msg(Settings.checkSetting('lead_phone', '555-01', CUR)), /phone number/);
 });
+
+test('checkSetting: names stay on one line; the tournament page link must be https', () => {
+  for (const key of ['club_short_name', 'club_full_name', 'lead_name']) {
+    assert.match(msg(Settings.checkSetting(key, 'LPSD\r\nBcc: x@example.com', CUR)), /one line/, key);
+    assert.match(msg(Settings.checkSetting(key, 'Tab\there', CUR)), /one line/, key);
+  }
+  assert.equal(Settings.checkSetting('tournament_url', 'https://example.org/fargo', CUR).value, 'https://example.org/fargo');
+  assert.match(msg(Settings.checkSetting('tournament_url', 'http://example.org/fargo', CUR)), /https/);
+  assert.match(msg(Settings.checkSetting('tournament_url', 'javascript:alert(1)', CUR)), /https/);
+  assert.match(msg(Settings.checkSetting('tournament_url', '', CUR)), /can’t be blank/);
+});
