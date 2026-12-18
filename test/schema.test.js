@@ -275,3 +275,33 @@ test('parseConfig: per-setting rules fall back on values that would break the ap
   assert.deepEqual(problems.sort(), ['ask_multiplier', 'contact_email', 'judge_signup_url', 'judges_per_student_override',
     'session_days', 'slot_need', 'slot_target', 'timezone', 'tournament_start']);
 });
+
+test('parseConfig: club names and lead phone (a missing row gets the starter value; a saved blank phone stays blank)', () => {
+  const S = require('../src/shared/schema.js');
+  const missing = S.parseConfig([]).values;
+  assert.equal(missing.club_short_name, 'MACC');
+  assert.equal(missing.club_full_name, 'Moorhead Area Communicators Club');
+  assert.equal(missing.lead_name, 'Shaun Carlson');
+  assert.equal(missing.lead_phone, '701-446-8898');
+  const blank = S.parseConfig([{ key: 'lead_phone', value: '' }, { key: 'club_short_name', value: 'LPSD' }]);
+  assert.equal(blank.values.lead_phone, '');
+  assert.equal(blank.values.club_short_name, 'LPSD');
+  assert.deepEqual(blank.problems, []);
+  const bad = S.parseConfig([{ key: 'lead_phone', value: 'call me' }, { key: 'club_short_name', value: '<b>' }]);
+  assert.equal(bad.values.lead_phone, '701-446-8898');
+  assert.equal(bad.values.club_short_name, 'MACC');
+  assert.deepEqual(bad.problems.sort(), ['club_short_name', 'lead_phone']);
+});
+
+test('parseConfig: a name with a line break, or a non-https tournament link, falls back to the starter value', () => {
+  const S = require('../src/shared/schema.js');
+  const r = S.parseConfig([
+    { key: 'club_short_name', value: 'LPSD\r\nBcc: x@example.com' }, { key: 'lead_name', value: 'Pat\nDoe' },
+    { key: 'tournament_url', value: 'http://example.org/fargo' },
+  ]);
+  assert.equal(r.values.club_short_name, 'MACC');
+  assert.equal(r.values.lead_name, 'Shaun Carlson');
+  assert.equal(r.values.tournament_url, 'https://ncfca.org/tournaments/moorhead-mn-qualifier/');
+  assert.deepEqual(r.problems.sort(), ['club_short_name', 'lead_name', 'tournament_url']);
+  assert.equal(S.parseConfig([{ key: 'tournament_url', value: 'https://example.org/fargo' }]).values.tournament_url, 'https://example.org/fargo');
+});

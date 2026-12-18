@@ -293,3 +293,26 @@ test('myScriptSave: each save and each reset adds an AuditLog row that names the
   ]);
   assert.ok(env.context.Db.readTable('AuditLog').every((r) => !/555-0100/.test(JSON.stringify(r))));
 });
+
+test('links: exactly {signup_link} or {tournament_link} may stand in for an https link (filled from Settings)', () => {
+  assert.equal(Library.cleanHtml('<p><a href="{signup_link}">Sign up</a></p>'), '<p><a href="{signup_link}">Sign up</a></p>');
+  assert.equal(Library.cleanHtml('<p><a href="{tournament_link}">Page</a></p>'), '<p><a href="{tournament_link}">Page</a></p>');
+  for (const bad of ['javascript:{signup_link}', '{signup_link}/x', ' {signup_link}x', '{other}', 'http://{signup_link}', '{SIGNUP_LINK}']) {
+    assert.equal(Library.cleanHtml(`<p><a href="${bad}">x</a></p>`), '<p><a>x</a></p>', bad);
+  }
+  const ok = Library.checkResource({ title: 'Sign up', url: '{signup_link}', category: 'ncfca', audience: 'public' }, []);
+  assert.equal(ok.ok, true);
+  for (const bad of ['javascript:{signup_link}', '{signup_link}/x', '{other}']) {
+    assert.equal(Library.checkResource({ title: 'Sign up', url: bad, category: 'ncfca', audience: 'public' }, []).ok, false, bad);
+  }
+  assert.equal(Library.checkCopy('<p><a href="javascript:{signup_link}">x</a></p>').value, '<p><a>x</a></p>');
+});
+
+test('myScriptSave: placeholders in a member\u2019s own copy are filled from Settings, like the club\u2019s scripts', () => {
+  const env = setupEnv();
+  const pat = env.signIn('parent@example.com');
+  const id = GuideLibrary.scripts[0].id;
+  env.context.myScriptSave(pat, id, '<p>Ask {lead_name} or <a href="{signup_link}">sign up</a></p>');
+  const html = plain(env.context.memberContent(pat)).mine[id].html;
+  assert.match(html, /^<p>Ask Shaun Carlson or <a href="https:\/\/myplace\.ncfca\.org\/set-judge-tournament\/[0-9a-f-]+">sign up<\/a><\/p>$/);
+});

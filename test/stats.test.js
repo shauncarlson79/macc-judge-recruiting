@@ -218,3 +218,10 @@ test('Stats: after the tournament starts, the judges area still runs to the firs
   assert.ok(pts.every((p) => p.date <= '2027-01-28'));
   assert.equal(s.slots, 30);
 });
+
+test('Stats: the club names and the recruitment lead ride along for the title, header and help', () => {
+  const s = Stats.build({ config: { ...CONFIG, club_short_name: 'LPSD', club_full_name: 'Lake Park Speech', lead_name: 'Pat Doe', lead_phone: '' },
+    milestones: MILESTONES, snapshots: [], today: '2026-11-30' });
+  assert.deepEqual(s.club, { shortName: 'LPSD', fullName: 'Lake Park Speech' });
+  assert.deepEqual(s.lead, { name: 'Pat Doe', phone: '', email: 'club@example.com' });
+});

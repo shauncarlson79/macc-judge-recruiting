@@ -12,7 +12,7 @@ import { readFileSync } from 'node:fs';
 
 const port = Number(process.env.PORT) || 8080;
 const escape = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const vars = { version: 'dev' };
+const vars = { version: 'dev', clubShort: 'MACC ' }; // main.js doGet fills clubShort from Settings
 
 const SHARED = ['src/shared/goals.js', 'src/shared/stats.js', 'src/shared/access.js', 'src/shared/invites.js', 'src/shared/content.js', 'src/shared/guide-library.js', 'src/shared/roster.js', 'src/shared/orgs.js', 'src/shared/board.js', 'src/shared/schema.js', 'src/shared/settings.js', 'src/shared/library.js', 'src/shared/judges.js'].map((f) => readFileSync(f, 'utf8')).join('\n');
 
@@ -81,8 +81,10 @@ const FAKE_SERVER = `
   var CONFIG = {
     tournament_name: 'Moorhead, MN Qualifier', tournament_start: '2027-01-28', tournament_end: '2027-01-30',
     venue: 'Salem Church', slot_need: 356, slot_target: 380, ask_multiplier: 1.25, recruiting_start: '2026-11-01',
+    tournament_url: 'https://ncfca.org/tournaments/moorhead-mn-qualifier/',
     judge_signup_url: 'https://myplace.ncfca.org/set-judge-tournament/8a24785a-bcc8-46d5-bbc3-20280e5df119',
-    contact_email: 'MoorheadJudges@ncfca.org'
+    contact_email: 'MoorheadJudges@ncfca.org', club_short_name: 'MACC', club_full_name: 'Moorhead Area Communicators Club',
+    lead_name: 'Shaun Carlson', lead_phone: '701-446-8898'
   };
   var MILESTONES = [
     { date: '2026-12-25', pct: '0.3', label: '30% by Christmas', active: 'TRUE' },
@@ -243,7 +245,7 @@ const FAKE_SERVER = `
   var lib = { ScriptLibrary: [], Resources: [] };
   var myCopies = {};
   function guideNow() {
-    if (lib.ScriptLibrary.length || lib.Resources.length) return Content.guide(lib.ScriptLibrary, lib.Resources);
+    if (lib.ScriptLibrary.length || lib.Resources.length) return Content.guide(lib.ScriptLibrary, lib.Resources, CONFIG);
     return handlers.sampleGuide().guide;
   }
   function libRows(table) { return lib[table].length ? lib[table] : (table === 'ScriptLibrary' ? GuideLibrary.scripts : GuideLibrary.resources); }
@@ -511,7 +513,7 @@ const FAKE_SERVER = `
       if (!signedInAs) return { ok: false, signedIn: false };
       var g = guideNow(), mine = {}, saved = myCopies[signedInAs[0].id] || {};
       g.scripts.forEach(function (x) {
-        if (saved[x.id]) mine[x.id] = { html: saved[x.id].html, outdated: Number(saved[x.id].based_on_version) < Number(x.version) };
+        if (saved[x.id]) mine[x.id] = { html: Content.fill(saved[x.id].html, Content.placeholders(CONFIG), true), outdated: Number(saved[x.id].based_on_version) < Number(x.version) };
       });
       return { ok: true, guide: g, mine: mine };
     },
@@ -525,7 +527,7 @@ const FAKE_SERVER = `
         // A <form> whose inputs override its properties (must not freeze the page) and indented, multi-line HTML.
         '<input name="nextSibling" form="f"><form id="f"><p>FORM-TEXT</p></form>' +
         '<ul>\\n  <li>Alpha</li>\\n  <li>Beta</li>\\n</ul><b>Note:</b><p>Call\\n    them.</p>' +
-        '<ul><li><p>Loose one</p></li><li><p>Loose two</p></li></ul><ul><li></li><li>After empty</li></ul><ul><li></li></ul><p>Then text</p><ul><li>Note \u2022 <p>Own line</p></li></ul>', sort: '3', active: 'TRUE' }]), []) };
+        '<ul><li><p>Loose one</p></li><li><p>Loose two</p></li></ul><ul><li></li><li>After empty</li></ul><ul><li></li></ul><p>Then text</p><ul><li>Note \u2022 <p>Own line</p></li></ul>', sort: '3', active: 'TRUE' }]), [], CONFIG) };
     },
     // ui-check sets window.previewStatsFail to see how the big screen handles progress numbers that don't load.
     publicStats: function () { return window.previewStatsFail ? { ok: false } : stats(); },

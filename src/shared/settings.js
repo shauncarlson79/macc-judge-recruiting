@@ -13,10 +13,12 @@ var Settings = (function () {
   function schema() { return typeof Schema !== 'undefined' ? Schema : require('./schema.js'); }
   function acc() { return typeof Access !== 'undefined' ? Access : require('./access.js'); }
 
-  var KEYS = ['tournament_name', 'tournament_start', 'tournament_end', 'venue', 'slot_need', 'slot_target',
+  var KEYS = ['club_short_name', 'club_full_name', 'lead_name', 'contact_email', 'lead_phone',
+    'tournament_name', 'tournament_start', 'tournament_end', 'venue', 'slot_need', 'slot_target',
     'avg_slots_per_judge', 'ask_multiplier', 'judges_per_student_override', 'asks_per_student_override',
-    'recruiting_start', 'judge_signup_url', 'contact_email'];
-  var OPTIONAL = ['avg_slots_per_judge', 'judges_per_student_override', 'asks_per_student_override'];
+    'recruiting_start', 'tournament_url', 'judge_signup_url'];
+  var OPTIONAL = ['avg_slots_per_judge', 'judges_per_student_override', 'asks_per_student_override', 'lead_phone'];
+  var NAME_LIMIT = { club_short_name: 20, club_full_name: 100, lead_name: 60 };
   var LISTS = { JudgeTypes: 'jt', Relationships: 'rel', ContactMethods: 'cm', Statuses: 'st', OrgCategories: 'oc' };
   var STAGES = ['asked', 'interested', 'said_yes', 'registered', 'declined'];
   var MAX_TEXT = 200, MAX_LABEL = 60;
@@ -45,8 +47,11 @@ var Settings = (function () {
     if (v === '' && OPTIONAL.indexOf(key) < 0) return refuse('This one can’t be blank.');
     if (v.length > MAX_TEXT) return refuse('Please keep it under ' + MAX_TEXT + ' characters.');
     if (/[<>]/.test(v)) return refuse('Please leave out < and >.');
+    if (/[\u0000-\u001f\u007f]/.test(v) && NAME_LIMIT[key]) return refuse('Please keep it on one line.');
     if (v !== '' && schema().parseConfig([{ key: key, value: v }]).problems.indexOf(key) >= 0) {
       return refuse(/_url$/.test(key) ? 'Please enter a secure link (one that starts with https).' :
+        key === 'lead_phone' ? 'Please enter a phone number (7 to 15 digits), or leave it blank to hide it.' :
+        NAME_LIMIT[key] ? 'Please keep it to ' + NAME_LIMIT[key] + ' characters or fewer.' :
         /email/.test(key) ? 'Please enter a valid email address.' :
           /start|end/.test(key) ? 'Please enter a real date (YYYY-MM-DD).' : 'Please enter a valid number.');
     }

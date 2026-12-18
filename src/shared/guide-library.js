@@ -1,10 +1,12 @@
 /**
- * The club's Guide library for the 2027 Moorhead, MN Qualifier: the starter rows the members' Guide shows when the
+ * The club's Guide library (first written for the 2027 Moorhead, MN Qualifier): the starter rows the members' Guide shows when the
  * ScriptLibrary or Resources tab has no active rows (src/shared/content.js). Text is copied exactly from the club's
  * Google Docs and PDFs ("2027 Moorhead _ Text & Phone Invitation Scripts", "In-Person Visit Scripts", the three
  * "Judge Invite Email" templates, "Praying for Recruitment Efforts", "Social Media Posts - NCFCA Policy & Ideas",
  * and "Judge Invitation Videos"), with only these changes, approved by the Owner:
- * - the sample post's [Location] [Dates] and [link] are filled in for Moorhead;
+ * - the sample post's [Location] [Dates] and [link] are filled in from Settings;
+ * - the club's tournament (and its page link), venue, dates, sign-up link and recruitment lead are {placeholders} that the Guide fills
+ *   from Settings when it shows them (Content.fill), so another club's copy reads right without editing this file;
  * - http://ncfca.org/judge links use https; Facebook and Instagram links show as words only (not allowed hosts).
  * - the tips' link to an unreviewed Google Doc shows as words only, pointing to the Videos section.
  * No personal contact details. To change a script, add rows to the sheet instead of editing this file.
@@ -18,37 +20,37 @@ var GuideLibrary = (function () {
 
   var scripts = [
     row("sl-text-invite", "text", "Text Message Template", "",
-      "<p>Hello! Our family is participating in a speech and debate competition in Moorhead at Salem Church from " +
-      "January 28 - 30, 2027. We need community volunteers to serve as judges. I think you would be an excellent " +
+      "<p>Hello! Our family is participating in a speech and debate competition at {venue_name} from " +
+      "{dates}. We need community volunteers to serve as judges. I think you would be an excellent " +
       "person to provide feedback to the students. It takes about 3 hours for 1 round of speech or debate, and we " +
       "have many time slots available. Would you consider judging a round of speech or debate for this " +
-      "event?</p><p><a href=\"https://ncfca.org/tournaments/moorhead-mn-qualifier/\">Moorhead Qualifier</a>\t<a " +
+      "event?</p><p><a href=\"{tournament_link}\">{tournament}</a>\t<a " +
       "href=\"https://ncfca.org/judge\">NCFCA.org/judge</a></p>"),
     row("sl-text-follow-up", "text", "Follow-Up Text Message", "",
-      "<p>Thank you for speaking with me earlier about our upcoming speech and debate competition in Moorhead at " +
-      "Salem Church from January 28 - 30, 2027.  I wanted to follow up to make sure you had the information about the " +
+      "<p>Thank you for speaking with me earlier about our upcoming speech and debate competition at {venue_name} from" +
+      " {dates}.  I wanted to follow up to make sure you had the information about the " +
       "tournament.  We really appreciate your considering joining us and serving as a community judge.  The link to " +
-      "sign up is below.</p><p><a href=\"https://ncfca.org/tournaments/moorhead-mn-qualifier/\">Moorhead " +
-      "Qualifier</a>\t<a href=\"https://ncfca.org/judge\">NCFCA.org/judge</a></p>"),
+      "sign up is below.</p><p><a href=\"{tournament_link}\">{tournament}" +
+      "</a>\t<a href=\"https://ncfca.org/judge\">NCFCA.org/judge</a></p>"),
     row("sl-phone-prior", "text", "Phone: Prior Judge that you know", "",
       "<p>Hi, this is _________________. I’m calling to talk to you about an upcoming tournament for NCFCA Christian " +
       "Speech &amp; Debate. I know you’ve judged for us in the past and we value and appreciate the time you’ve given " +
-      "to our league. We have another tournament coming up in Moorhead at Salem Church from January 28 - 30, " +
-      "2027.</p><p>As you know, we rely heavily on community volunteers to give feedback to the " +
+      "to our league. We have another tournament coming up at {venue_name} from {dates}" +
+      ".</p><p>As you know, we rely heavily on community volunteers to give feedback to the " +
       "competitors.</p><p>Would you consider joining us again?</p><p>Possible Responses and Suggested " +
       "Answers:</p><ul><li>I’m not sure about my schedule.<ul><li>Polite Answer: I understand. Would it be okay for " +
       "me to text or email you a link with the dates and a bit more information so you can decide?  <a " +
-      "href=\"https://ncfca.org/tournaments/moorhead-mn-qualifier/\">Moorhead Qualifier</a> <a " +
+      "href=\"{tournament_link}\">{tournament}</a> <a " +
       "href=\"https://ncfca.org/judge\">NCFCA.org/judge</a></li></ul></li><li>I don’t think so. (i.e., " +
       "No.)<ul><li>Polite Answer: I understand. Thank you for taking the time to talk with me, and if you know of " +
       "anyone else you think might be interested, please let me know.</li></ul></li><li>Sure! I’d love " +
       "to!<ul><li>Polite Answer: That’s wonderful! Thank you! Would you like me to text or email the link to you?  <a " +
-      "href=\"https://ncfca.org/tournaments/moorhead-mn-qualifier/\">Moorhead Qualifier</a>\t<a " +
+      "href=\"{tournament_link}\">{tournament}</a>\t<a " +
       "href=\"https://ncfca.org/judge\">NCFCA.org/judge</a></li></ul></li></ul>"),
     row("sl-phone-new", "text", "Phone: New Judge that’s a Friend or Acquaintance", "",
       "<p>Hi, this is _________________. I’m calling to talk to you about an upcoming tournament for a national " +
       "speech and debate organization that I participate in. It’s called NCFCA Christian Speech &amp; Debate and " +
-      "we’ll be having a tournament in Moorhead at Salem Church from January 28 - 30, 2027.</p><p>We rely heavily on " +
+      "we’ll be having a tournament at {venue_name} from {dates}.</p><p>We rely heavily on " +
       "community volunteers to donate time to serve as judges and give feedback to the competitors. I thought you " +
       "would be an excellent person to have as a judge. The time commitment is about three hours for one round of " +
       "speech or debate, and we have many time slots available.</p><p>Would you consider judging a round of speech or " +
@@ -58,20 +60,20 @@ var GuideLibrary = (function () {
       "It’s not about a formula for winning; it’s about students learning real-world communication skills.</li><li>We " +
       "have excellent training videos and value feedback from people from all backgrounds. <a " +
       "href=\"https://ncfca.org/judge\">NCFCA.org/judge</a>      <a " +
-      "href=\"https://ncfca.org/tournaments/moorhead-mn-qualifier/\">Moorhead Qualifier</a></li></ul></li><li>I’m not " +
+      "href=\"{tournament_link}\">{tournament}</a></li></ul></li><li>I’m not " +
       "sure about my schedule.<ul><li>Polite Answer: I understand. Would it be okay for me to text or email you a " +
       "link with the dates and a bit more information so you can decide? <a " +
-      "href=\"https://ncfca.org/tournaments/moorhead-mn-qualifier/\">Moorhead Qualifier</a></li></ul></li><li>I don’t " +
+      "href=\"{tournament_link}\">{tournament}</a></li></ul></li><li>I don’t " +
       "think so. (i.e., No.)<ul><li>Polite Answer: I understand. Thank you for taking the time to talk with me, and " +
       "if you know of anyone else you think might be interested, please let me know.</li></ul></li><li>Sure! I’d love " +
       "to!<ul><li>Polite Answer: That’s wonderful! Thank you! All you have to do is register and choose when and what " +
       "you would like to judge. Would you like me to text or email the link to you? <a " +
       "href=\"https://ncfca.org/judge\">NCFCA.org/judge</a>      <a " +
-      "href=\"https://ncfca.org/tournaments/moorhead-mn-qualifier/\">Moorhead Qualifier</a></li></ul></li></ul>"),
+      "href=\"{tournament_link}\">{tournament}</a></li></ul></li></ul>"),
     row("sl-phone-follow-group", "text", "Phone: Follow-Up to email (or 2nd call): Churches, Businesses & Other Groups", "",
       "<p>Hello, this is _______________________ and I’m a competitor/parent in the NCFCA Christian speech and debate " +
-      "league.</p><p>We’re inviting members of the local community to serve as judges at our upcoming tournament in " +
-      "Moorhead at Salem Church from January 28 - 30, 2027.</p><p>Recently, ___________________(I/my parent/my " +
+      "league.</p><p>We’re inviting members of the local community to serve as judges at our upcoming tournament at {venue_name} from" +
+      " {dates}.</p><p>Recently, ___________________(I/my parent/my " +
       "brother, etc.) sent you an email with information about this event. I’m calling to see if you’ve had a chance " +
       "to look at it and whether you’d be willing to share the opportunity with your ______________________ (church / " +
       "business / law firm).</p><p>(YES) That’s wonderful—thank you so much for helping! Do you have any " +
@@ -79,8 +81,8 @@ var GuideLibrary = (function () {
       "use?<br>(NO) I completely understand. Thank you for your time, and have a great day!</p>"),
     row("sl-phone-follow-person", "text", "Phone: Follow-Up to email (or 2nd call): Individuals", "",
       "<p>Hello, this is _______________________ and I’m a competitor/parent in the NCFCA Christian speech and debate " +
-      "league.</p><p>We’re inviting members of the local community to serve as judges at our upcoming tournament in " +
-      "Moorhead at Salem Church from January 28 - 30, 2027.</p><p>Recently, ___________________ (I / my parent / my " +
+      "league.</p><p>We’re inviting members of the local community to serve as judges at our upcoming tournament at {venue_name} from" +
+      " {dates}.</p><p>Recently, ___________________ (I / my parent / my " +
       "sibling, etc.) sent you an email with more information about the tournament, and I’m calling to see if you’ve " +
       "received it and would be interested in judging.</p><p>(YES) That’s wonderful—thank you so much for helping! Do " +
       "you have any questions?<br>(Unsure/Not Received) No problem! May I send it to you again? What’s the best email " +
@@ -89,8 +91,8 @@ var GuideLibrary = (function () {
       "<p><i>Churches, Businesses &amp; Community Groups</i></p><h4>🎤 Greet &amp; Introduce</h4><p>👋 Smile and make " +
       "eye contact<br>Hi! My name is __________, and these are __________ and __________.<br>-I’m a competitor in the " +
       "NCFCA Christian Speech &amp; Debate League—a national organization that helps students learn to communicate " +
-      "truth with integrity and grace.</p><p>-We’re hosting a tournament at <b>Salem Church on January 28 - 30, " +
-      "2027</b>, and we’re inviting people from the community to serve as volunteer judges.</p><h4>🗂️ Share Purpose " +
+      "truth with integrity and grace.</p><p>-We’re hosting a tournament at <b>{venue_name} on {dates}" +
+      "</b>, and we’re inviting people from the community to serve as volunteer judges.</p><h4>🗂️ Share Purpose " +
       "&amp; Flyer</h4><p>(Hold out flyer while speaking)<br>-I wanted to stop by and share this flyer with " +
       "you.<br>-It explains what the tournament is and how people can volunteer to judge.</p><p>-Would your " +
       "[church/business/organization] be willing to help share this opportunity—maybe in a bulletin, email, or by " +
@@ -107,8 +109,8 @@ var GuideLibrary = (function () {
       "<p><i>Churches, Businesses &amp; Community Groups</i></p><h4>🎤 Speaker 1 – Greet &amp; Introduce</h4><p>👋 " +
       "Smile and make eye contact<br>Hi! My name is __________, and these are __________ and __________.<br>-We’re " +
       "competitors in the NCFCA Christian Speech &amp; Debate League—a national organization that helps students " +
-      "learn to communicate truth with integrity and grace.</p><p>-We’re hosting a tournament at <b>Salem Church on " +
-      "January 28 - 30, 2027,</b> and we’re inviting people from the community to serve as volunteer " +
+      "learn to communicate truth with integrity and grace.</p><p>-We’re hosting a tournament at <b>{venue_name} on " +
+      "{dates},</b> and we’re inviting people from the community to serve as volunteer " +
       "judges.</p><h4>🗂️ Speaker 2 – Share Purpose &amp; Flyer</h4><p>(Hold out flyer while speaking)<br>-We wanted " +
       "to stop by and share this flyer with you.<br>-It explains what the tournament is and how people can volunteer " +
       "to judge.</p><p>-Would your [church/business/organization] be willing to help share this opportunity—maybe in " +
@@ -121,61 +123,61 @@ var GuideLibrary = (function () {
       "experience and encouragement.<br>Have a great day! 👋</p><h4>📝 Quick Tips for Your Visit</h4><ul><li>✅ Dress " +
       "neatly and smile.</li><li>💬 Speak clearly and take turns naturally.</li><li>📄 Always leave a flyer.</li><li>✉️ " +
       "Ask for an email contact if possible.</li><li>🙏 End with thanks, even if they say no.</li></ul>"),
-    row("sl-email-individual", "email", "Email: to an Individual (brand-new judges only)", "Volunteer Opportunity  - NCFCA Moorhead Qualifier at Salem Church, January 28 - 30, 2027",
+    row("sl-email-individual", "email", "Email: to an Individual (brand-new judges only)", "Volunteer Opportunity  - NCFCA {tournament} at {venue_name}, {dates}",
       "<p>Greetings!</p><p>The NCFCA Christian Speech &amp; Debate league will soon be hosting a tournament near you. " +
       "We would love you to join us as a volunteer judge and help in our mission to challenge and equip ambassadors " +
       "for Christ to communicate truth with integrity and grace. <a " +
-      "href=\"https://www.youtube.com/watch?v=wxBqqGrpOZY\">Your input can make a difference.</a></p><ul><li>Moorhead " +
-      "Qualifier</li><li>January 28 - 30, 2027</li><li>Salem Church, 1111 30th Ave S, Moorhead, MN  " +
-      "56560</li></ul><p><b>Would you consider volunteering to judge a round of speech or debate?</b></p><p>No " +
+      "href=\"https://www.youtube.com/watch?v=wxBqqGrpOZY\">Your input can make a difference.</a></p><ul><li>{tournament}" +
+      "</li><li>{dates}</li><li>{venue}" +
+      "</li></ul><p><b>Would you consider volunteering to judge a round of speech or debate?</b></p><p>No " +
       "experience is necessary, and training is provided. We want our students - ages 12-18 - to practice real-world " +
       "communication and get feedback from adults with a variety of perspectives.</p><ul><li>Judging one round " +
       "requires about 3 hours.</li><li>Judges rank the competitors and offer feedback using our online ballot " +
       "system.</li><li>Training resources and information about our league can be found at <a " +
       "href=\"https://ncfca.org/judge\">NCFCA.org/judge</a>.</li><li>Light refreshments will be available, and " +
       "community service hours validated upon request.</li></ul><p>For more details on this tournament, please click " +
-      "on this link: <a href=\"https://ncfca.org/tournaments/moorhead-mn-qualifier/\">Moorhead " +
-      "Qualifier</a>.</p><p>Thank you for your thoughtful consideration. Please feel free to share this opportunity " +
+      "on this link: <a href=\"{tournament_link}\">{tournament}" +
+      "</a>.</p><p>Thank you for your thoughtful consideration. Please feel free to share this opportunity " +
       "within your community — we are confident it will be a meaningful and rewarding experience for all " +
       "involved.</p><p>If you have any questions or need help with registration, please contact our Judge Recruitment " +
-      "Lead, Shaun Carlson at MoorheadJudges@ncfca.org.</p><p>Sincerely,</p><p>[Full Name]<br>[NCFCA Position (e.g., " +
+      "Lead, {lead_name} at {lead_email}.</p><p>Sincerely,</p><p>[Full Name]<br>[NCFCA Position (e.g., " +
       "NCFCA Parent, NCFCA Local Club Leader]</p><p>Judges must be 18 or older, no longer in high school, and not " +
       "eligible for NCFCA competition during the current season.</p>"),
-    row("sl-email-group", "email", "Email: Church / Group / Business (fill in the [brackets])", "Volunteer Opportunity  - NCFCA Moorhead Qualifier at Salem Church on January 28-30, 2027",
+    row("sl-email-group", "email", "Email: Church / Group / Business (fill in the [brackets])", "Volunteer Opportunity  - NCFCA {tournament} at {venue_name} on {dates}",
       "<p>Greetings!</p><p>The NCFCA Christian Speech &amp; Debate league will soon be hosting a tournament near you. " +
       "We would love for [your church/business/group] to join us in our mission to challenge and equip ambassadors " +
       "for Christ to communicate truth with integrity and grace. <a " +
-      "href=\"https://www.youtube.com/watch?v=wxBqqGrpOZY\">Your input can make a difference.</a></p><ul><li>Moorhead " +
-      "Qualifier</li><li>January 28 - 30, 2027</li><li>Salem Church, 1111 30th Ave S, Moorhead, MN  " +
-      "56560</li></ul><p><b>Would you consider sharing this volunteer opportunity with [insert appropriate " +
+      "href=\"https://www.youtube.com/watch?v=wxBqqGrpOZY\">Your input can make a difference.</a></p><ul><li>{tournament}" +
+      "</li><li>{dates}</li><li>{venue}" +
+      "</li></ul><p><b>Would you consider sharing this volunteer opportunity with [insert appropriate " +
       "phrasing]?</b></p><p><u>No experience is necessary, and training is provided.</u> We want our students - ages " +
       "12-18 - to practice real-world communication and get feedback from adults with a variety of " +
       "perspectives.</p><ul><li>Judging one round requires about 3 hours.</li><li>Judges rank the competitors and " +
       "offer feedback using our online ballot system.</li><li>Training resources and information about our league can " +
       "be found at <a href=\"https://ncfca.org/judge\">NCFCA.org/judge</a>.</li><li>Light refreshments will be " +
       "available, and community service hours validated upon request.</li></ul><p>For more details on this " +
-      "tournament, please click on this link: <a href=\"https://ncfca.org/tournaments/moorhead-mn-qualifier/\">Moorhead " +
-      "Qualifier</a>. In addition, we have the following resources to offer for your use:</p><ul><li><a " +
+      "tournament, please click on this link: <a href=\"{tournament_link}\">{tournament}" +
+      "</a>. In addition, we have the following resources to offer for your use:</p><ul><li><a " +
       "href=\"https://docs.google.com/presentation/d/1MNZmDPvlucMvmanR3oqvyxAAzk6bBnIvGmhNA5JRKSc/edit?usp=sharing\">Tournament " +
       "Flyer</a></li><li><a " +
       "href=\"https://docs.google.com/presentation/d/1ns6Xq5_B6Ut88iQuydZi1f09bOKq7bAf4ft3fxxCrUw/edit?usp=sharing\">Bulletin " +
       "Insert</a></li></ul><p>Thank you for considering this invitation. We are confident that all involved will find " +
       "the experience both meaningful and rewarding.</p><p>If you have any questions or need help with registration, " +
-      "please contact our Judge Recruitment Lead, Shaun Carlson, at " +
-      "MoorheadJudges@ncfca.org.</p><p>Sincerely,</p><p>[Full Name]<br>[NCFCA Position (e.g., NCFCA Parent, NCFCA " +
+      "please contact our Judge Recruitment Lead, {lead_name}, at " +
+      "{lead_email}.</p><p>Sincerely,</p><p>[Full Name]<br>[NCFCA Position (e.g., NCFCA Parent, NCFCA " +
       "Local Club Leader]</p><p>Judges must be 18 or older, no longer in high school, and not eligible for NCFCA " +
       "competition during the current season.</p>"),
-    row("sl-email-financial", "email", "Email: Financial Institution", "Volunteer Opportunity – NCFCA Moorhead Qualifier at Salem Church on January 28 - 30, 2027",
+    row("sl-email-financial", "email", "Email: Financial Institution", "Volunteer Opportunity – NCFCA {tournament} at {venue_name} on {dates}",
       "<p>Hello,</p><p>The NCFCA Christian Speech &amp; Debate League is hosting a local tournament, and we invite " +
       "professionals from your financial institution to serve as volunteer judges. This is an excellent opportunity " +
       "to engage with the community and invest in the next generation of communicators and leaders.</p><p><b><u>Event " +
-      "Details</u></b></p><p>• Tournament: Moorhead Qualifier</p><p>• Dates: January 28 - 30, 2027</p><p>• Location: " +
-      "Salem Church, 1111 30th Ave S, Moorhead, MN  56560</p><p><b>No experience is required—training is " +
+      "Details</u></b></p><p>• Tournament: {tournament}</p><p>• Dates: {dates}</p><p>• Location: " +
+      "{venue}</p><p><b>No experience is required—training is " +
       "provided.</b> Each round takes about three hours, and judges offer feedback to students ages 12–18 on their " +
       "communication and critical thinking skills.</p><p><u>Quick Facts:</u></p><p>• Training and registration: <a " +
       "href=\"https://ncfca.org/judge\">ncfca.org/judge</a></p><p>• Light refreshments provided</p><p>• Community " +
       "service verification available</p><p><b>We’d be grateful if you could share this volunteer opportunity with " +
-      "your staff.</b></p><p>For more details, please contact Shaun Carlson at MoorheadJudges@ncfca.org.</p><p>Thank " +
+      "your staff.</b></p><p>For more details, please contact {lead_name} at {lead_email}.</p><p>Thank " +
       "you for supporting youth development in your community!</p><p>Sincerely,</p><p>[Full Name]<br>[NCFCA Position " +
       "(e.g., NCFCA Parent, NCFCA Local Club Leader]</p>"),
     row("sl-prayer", "prayer", "Praying for Recruitment Efforts", "",
@@ -221,11 +223,11 @@ var GuideLibrary = (function () {
       "Experience Preview</a> link if able.</li></ul></li><li>Share a graphic, photo and/or video (see Videos below)<ul><li>Check " +
       "out NCFCA social media for posts to share: Facebook, Instagram</li></ul></li><li>Encourage family and friends " +
       "to tag someone or share.</li></ul>"),
-    row("sl-social-sample", "social", "Social media: sample post (Moorhead)", "",
-      "<p>✨ Volunteers Needed ✨</p><p>The NCFCA Speech &amp; Debate tournament is coming to Moorhead, MN on January " +
-      "28-30, 2027, and we need community judges!</p><p>✅ No experience needed<br>✅ Training provided<br>✅ 2-3 hour " +
+    row("sl-social-sample", "social", "Social media: sample post", "",
+      "<p>✨ Volunteers Needed ✨</p><p>The NCFCA Speech &amp; Debate tournament is coming to {venue_name} on {dates}" +
+      ", and we need community judges!</p><p>✅ No experience needed<br>✅ Training provided<br>✅ 2-3 hour " +
       "investment</p><p>Sign up here ➡️ <a " +
-      "href=\"https://myplace.ncfca.org/set-judge-tournament/8a24785a-bcc8-46d5-bbc3-20280e5df119\">https://myplace.ncfca.org/set-judge-tournament/8a24785a-bcc8-46d5-bbc3-20280e5df119</a></p><p>Please " +
+      "href=\"{signup_link}\">{signup_link}</a></p><p>Please " +
       "share or tag a friend who might enjoy encouraging our competitors!</p>")
   ];
 
@@ -244,8 +246,8 @@ var GuideLibrary = (function () {
     ["res-slide", "Presentation Slide", "https://docs.google.com/presentation/d/1mBbUw8seiC1V6X-CRYvf6qCJ-OFwpxd5P5XS81yBHVk/edit", "printable", "public"],
     ["res-facebook", "Facebook graphic", "https://docs.google.com/presentation/d/1esSy_PwYikVNkDFnSR4TI2UCRPTo3u3mw5r-QsGtZ50/edit", "printable", "public"],
     ["res-instagram", "Instagram graphic", "https://docs.google.com/presentation/d/1mzbPilcDmDk_AefflR3a4zF8FVho1IehtNmopzCqDMI/edit", "printable", "public"],
-    ["res-tournament", "Moorhead, MN Qualifier (tournament page)", "https://ncfca.org/tournaments/moorhead-mn-qualifier/", "ncfca", "public"],
-    ["res-signup", "Judge sign-up for Moorhead", "https://myplace.ncfca.org/set-judge-tournament/8a24785a-bcc8-46d5-bbc3-20280e5df119", "ncfca", "public"],
+    ["res-tournament", "{tournament} (tournament page)", "{tournament_link}", "ncfca", "public"],
+    ["res-signup", "Judge sign-up for {tournament}", "{signup_link}", "ncfca", "public"],
     ["res-judge", "Volunteer as a Judge", "https://ncfca.org/judge", "ncfca", "public"],
     ["res-protocols", "Judge Protocols", "https://ncfca.org/judge/judge-protocols/", "ncfca", "public"],
     ["res-speech-prep", "Speech Judge Prep Information", "https://ncfca.org/judge/speech/judge-prep/", "ncfca", "public"],

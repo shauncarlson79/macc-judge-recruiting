@@ -153,6 +153,8 @@ var Stats = (function () {
       tournament: { name: c.tournament_name, start: c.tournament_start, end: c.tournament_end, venue: c.venue },
       signupUrl: c.judge_signup_url,
       contactEmail: c.contact_email,
+      club: { shortName: c.club_short_name || '', fullName: c.club_full_name || '' },
+      lead: { name: c.lead_name || '', phone: c.lead_phone || '', email: c.contact_email || '' },
       need: need,
       target: c.slot_target,
       slots: slots,

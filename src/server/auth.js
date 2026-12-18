@@ -92,7 +92,8 @@ var Auth = (function () {
     });
     if (pending) {
       try {
-        Email.sendCode(e, pending.code, Db.config().values.contact_email);
+        var cfg = Db.config().values; // the club's names and contact email come from Settings
+        Email.sendCode(e, pending.code, cfg.contact_email, { shortName: cfg.club_short_name, fullName: cfg.club_full_name });
       } catch (err) {
         // Keep the earlier code usable and give the same answer as for any other email.
         if (pending.previous) cache().put(codeKey, pending.previous, Math.ceil(CODE_TTL_MS / 1000));

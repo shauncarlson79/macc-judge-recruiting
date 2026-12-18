@@ -58,10 +58,83 @@ var Content = (function () {
     }).filter(Boolean).sort(bySort);
   }
 
-  /** The Guide for a signed-in member. A tab with no usable rows falls back to the starter rows. */
-  function guide(scriptRows, resourceRows) {
-    var s = scripts(scriptRows), r = resources(resourceRows);
-    return { scripts: s.length ? s : scripts(library().scripts), resources: r.length ? r : resources(library().resources) };
+  var MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October',
+    'November', 'December'];
+
+  /** [YYYY-MM-DD, year, month, day] for a real calendar date, or null (so a mistyped date never reads "undefined"). */
+  function realDate(v) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text(v));
+    if (!m) return null;
+    var d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+    return d.getUTCFullYear() === Number(m[1]) && d.getUTCMonth() === Number(m[2]) - 1 && d.getUTCDate() === Number(m[3]) ? m : null;
+  }
+
+  /**
+   * "January 28 - 30, 2027", "January 30 - February 1, 2027", or "December 30, 2026 - January 1, 2027". An unreal start
+   * gives '' ({dates} then shows as typed); an unreal end, or one before the start, gives the start day alone.
+   */
+  function dateRange(start, end) {
+    var a = realDate(start), b = realDate(end);
+    if (!a) return '';
+    if (b && b[0] < a[0]) b = null;
+    var day = function (m) { return MONTHS[Number(m[2]) - 1] + ' ' + Number(m[3]); };
+    if (!b || b[0] === a[0]) return day(a) + ', ' + a[1];
+    if (a[1] !== b[1]) return day(a) + ', ' + a[1] + ' - ' + day(b) + ', ' + b[1];
+    return day(a) + ' - ' + (a[2] === b[2] ? Number(b[3]) : day(b)) + ', ' + b[1];
+  }
+
+  /**
+   * The {placeholders} the Guide fills from Settings (Schema config values), for the starter rows and for rows an admin
+   * typed into the sheet. {venue_name} is the venue up to its first comma ("Salem Church").
+   */
+  function placeholders(cfg) {
+    var c = cfg || {};
+    var venue = text(c.venue);
+    return {
+      club: text(c.club_short_name), club_full: text(c.club_full_name), lead_name: text(c.lead_name),
+      lead_email: text(c.contact_email), lead_phone: text(c.lead_phone), tournament: text(c.tournament_name),
+      venue: venue, venue_name: text(venue.split(',')[0]), dates: dateRange(c.tournament_start, c.tournament_end),
+      signup_link: httpsUrl(c.judge_signup_url), tournament_link: httpsUrl(c.tournament_url)
+    };
+  }
+
+  function escapeHtml(v) {
+    return v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  /**
+   * Fills {placeholders} in one piece of text. html: true escapes the values for HTML. An unknown {word}, or one whose
+   * setting is blank, is left as typed, so a mistake shows instead of vanishing.
+   */
+  function fill(value, values, html) {
+    return String(value == null ? '' : value).replace(/\{([a-z_]+)\}/g, function (all, key) {
+      if (!Object.prototype.hasOwnProperty.call(values, key) || !values[key]) return all;
+      return html ? escapeHtml(values[key]) : values[key];
+    });
+  }
+
+  function filled(rows, cfg, fields) {
+    if (!cfg) return rows || [];
+    var values = placeholders(cfg);
+    return (rows || []).map(function (r) {
+      var o = {};
+      Object.keys(r || {}).forEach(function (k) { o[k] = r[k]; });
+      fields.forEach(function (f) { if (o[f] != null) o[f] = fill(o[f], values, f === 'html'); });
+      return o;
+    });
+  }
+
+  /**
+   * The Guide for a signed-in member. A tab with no usable rows falls back to the starter rows. cfg: the club's settings
+   * (Schema config values), used to fill {placeholders}; left out, the text is shown as typed.
+   */
+  function guide(scriptRows, resourceRows, cfg) {
+    var sFields = ['title', 'subject', 'html'], rFields = ['title', 'url'];
+    var s = scripts(filled(scriptRows, cfg, sFields)), r = resources(filled(resourceRows, cfg, rFields));
+    return {
+      scripts: s.length ? s : scripts(filled(library().scripts, cfg, sFields)),
+      resources: r.length ? r : resources(filled(library().resources, cfg, rFields))
+    };
   }
 
   /** A kind as the Guide reads it: lowercased, with the older names mapped. */
@@ -76,6 +149,9 @@ var Content = (function () {
     isActive: isActive,
     CATEGORIES: CATEGORIES,
     library: library,
+    placeholders: placeholders,
+    fill: fill,
+    dateRange: dateRange,
     guide: guide
   };
 })();
