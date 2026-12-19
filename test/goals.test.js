@@ -113,7 +113,7 @@ test('daysBetween: whole days, independent of daylight saving', () => {
 });
 
 test('todayIn: uses the tournament time zone, not the device', () => {
-  // 11:30 pm Nov 30 in Moorhead is already Dec 1 in UTC.
+  // 11:30 pm Nov 30 in Central time is already Dec 1 in UTC.
   assert.equal(Goals.todayIn('America/Chicago', new Date('2026-12-01T05:30:00Z')), '2026-11-30');
   assert.equal(Goals.todayIn('America/Chicago', new Date('2026-12-01T06:30:00Z')), '2026-12-01');
 });

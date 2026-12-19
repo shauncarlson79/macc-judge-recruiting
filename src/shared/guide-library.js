@@ -1,7 +1,7 @@
 /**
- * The club's Guide library (first written for the 2027 Moorhead, MN Qualifier): the starter rows the members' Guide shows when the
+ * The club's Guide library (first written for one club's 2027 qualifier): the starter rows the members' Guide shows when the
  * ScriptLibrary or Resources tab has no active rows (src/shared/content.js). Text is copied exactly from the club's
- * Google Docs and PDFs ("2027 Moorhead _ Text & Phone Invitation Scripts", "In-Person Visit Scripts", the three
+ * Google Docs and PDFs ("Text & Phone Invitation Scripts", "In-Person Visit Scripts", the three
  * "Judge Invite Email" templates, "Praying for Recruitment Efforts", "Social Media Posts - NCFCA Policy & Ideas",
  * and "Judge Invitation Videos"), with only these changes, approved by the Owner:
  * - the sample post's [Location] [Dates] and [link] are filled in from Settings;

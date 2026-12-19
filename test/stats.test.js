@@ -9,8 +9,8 @@ const { createEnv } = require('./helpers/fake-apps-script.js');
 const plain = (x) => JSON.parse(JSON.stringify(x));
 
 const CONFIG = {
-  tournament_name: 'Moorhead, MN Qualifier', tournament_start: '2027-01-28', tournament_end: '2027-01-30',
-  venue: 'Salem Church', slot_need: 356, slot_target: 380, recruiting_start: '2026-11-01',
+  tournament_name: 'Lakeside Qualifier', tournament_start: '2027-01-28', tournament_end: '2027-01-30',
+  venue: 'Community Hall', slot_need: 356, slot_target: 380, recruiting_start: '2026-11-01',
   judge_signup_url: 'https://example.com/signup', contact_email: 'club@example.com',
 };
 const MILESTONES = [
@@ -102,7 +102,7 @@ function setupEnv() {
   env.runSetup();
   env.props.set('MAIL_MODE', 'live');
   ROSTER.forEach((r) => env.context.Db.append('Roster', r));
-  env.context.authNow_ = () => Date.UTC(2026, 10, 30, 18, 0, 0); // Nov 30, noon in Moorhead
+  env.context.authNow_ = () => Date.UTC(2026, 10, 30, 18, 0, 0); // Nov 30, noon Central time
   env.signIn = (email) => {
     env.context.requestCode(email);
     const code = env.mail[env.mail.length - 1].body.match(/code is (\d{6})/)[1];
