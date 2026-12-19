@@ -139,3 +139,9 @@ test('app page: no club\u2019s tournament, dates, numbers or sign-up link is typ
   const app = read('index.html');
   assert.doesNotMatch(app, /Moorhead|Salem Church|MACC|Shaun|8a24785a|>356<|>380<|Club target: 380|Pace to reach 356/);
 });
+
+test('app page: the slot-need tick on the progress bar waits for real numbers (no club\u2019s ratio typed in)', () => {
+  const app = read('index.html');
+  assert.match(app, /id="meter-need" hidden>/);
+  assert.doesNotMatch(app, /meter-need"[^>]*left:\s*\d/);
+});
