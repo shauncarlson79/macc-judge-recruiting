@@ -5187,8 +5187,12 @@
       } else {
         peak = c.points.reduce(function (m, p) { return Math.max(m, p.slots); }, Math.max(s.target, s.need, s.slots));
       }
-      // Club asks share the slots scale (Owner, Dec 7 2026: one scale is easier to read), so it grows to fit them.
-      if (ov) peak = ov.points.reduce(function (m, p) { return Math.max(m, p.asks); }, Math.max(peak, ov.goal || 0, ov.stretch || 0, ov.total));
+      // Club asks share the slots scale (Owner, Dec 7 2026: one scale is easier to read), so it grows to fit them. So far
+      // fits only the asks so far; a goal above it is named at the top with an arrow (review on #91).
+      if (ov) {
+        peak = ov.points.reduce(function (m, p) { return p.date <= x1 ? Math.max(m, p.asks) : m; }, Math.max(peak, ov.total));
+        if (zoom !== 'sofar') peak = Math.max(peak, ov.goal || 0, ov.stretch || 0);
+      }
       var step = niceStep(peak * 1.04, 3);
       return { x0: x0, x1: x1, days: Math.max(1, dayIndex(x0, x1)), step: step, yMax: Math.ceil(peak * 1.04 / step) * step, zoom: zoom };
     }
@@ -5196,19 +5200,30 @@
     // Draws a burn-up into an <svg>: faint gridlines, goal lines named in a column on the right, the pace curve, Today,
     // milestones, the slots area and line, the asks line, and a tag at each line's end. Shared by the chart card and
     // the big screen. g: { s, ov, r (burnupRange), W, H, L, R, T, B, id, big }. Returns the x and y scales.
+    // Text width in chart units. A hidden chart measures 0 (or throws in some browsers), so fall back to an estimate.
+    function textWidth(el, size) {
+      var w = 0;
+      try { w = el.getComputedTextLength ? el.getComputedTextLength() : 0; } catch (e) { w = 0; }
+      return w > 0 ? w : (el.textContent || '').length * (size || 12) * 0.6;
+    }
+
     function plotBurnup(root, g) {
       var s = g.s, ov = g.ov, r = g.r, c = s.chart, W = g.W, H = g.H, L = g.L, T = g.T, B = g.B, pw = W - L - g.R, ph = H - T - B;
+      var fs = g.big ? 14 : 12;
       var x = function (d) { return L + pw * dayIndex(r.x0, d) / r.days; }; // not clamped: the clip keeps lines inside
       var y = function (v) { return T + ph * (1 - v / r.yMax); };
       // The right-hand column fits the widest goal name (measured, so a phone never cuts one off).
       var nm = function (v, label) { return (v > r.yMax ? '\u2191 ' : '') + num(v) + label; };
       var probe = svgText(root, 0, -99, '', 'start', 'c-name'), widest = 0;
       [r.zoom === 'sofar' ? null : nm(s.target, ' target'), nm(s.need, ' needed'),
-        ov && ov.goal ? 'Ask goal ' + num(ov.goal) : null, ov && ov.stretch > ov.goal ? '\u2191 Stretch ' + num(ov.stretch) : null].forEach(function (t) {
+        ov && ov.goal ? '\u2191 Ask goal ' + num(ov.goal) : null, ov && ov.stretch > ov.goal ? '\u2191 Stretch ' + num(ov.stretch) : null].forEach(function (t) {
         if (!t) return;
         probe.textContent = t;
-        widest = Math.max(widest, probe.getComputedTextLength ? probe.getComputedTextLength() : 0);
+        widest = Math.max(widest, textWidth(probe, fs));
       });
+      // The left scale fits its biggest number too (1,000 and up on the big screen; review on #91).
+      probe.textContent = num(Math.round(r.yMax));
+      L = Math.max(L, Math.ceil(textWidth(probe, fs)) + 10);
       root.removeChild(probe);
       pw = W - L - Math.max(g.R, Math.ceil(widest) + 14);
       var defs = svg('defs', {}, root);
@@ -5222,12 +5237,12 @@
       }
       // Dates along the bottom: each month for the season; the 1st and 15th when zoomed in (only the 1st when narrow).
       var d = r.x0.slice(0, 8) + '01', labels = [];
-      if (d < r.x0) d = addDays(d.slice(0, 8) + '28', 4).slice(0, 8) + '01';
       for (; d <= r.x1; d = addDays(d.slice(0, 8) + '28', 4).slice(0, 8) + '01') {
-        labels.push(d);
+        if (d >= r.x0) labels.push(d);
         var mid = d.slice(0, 8) + '15';
         if (r.zoom === 'sofar' && pw > 400 && mid >= r.x0 && mid <= r.x1) labels.push(mid);
       }
+      if (!labels.length) labels.push(r.x0); // a short window with no 1st in it still gets a date (review on #91)
       labels.forEach(function (ld) {
         var lx = x(ld), anchor = lx - L < 14 ? 'start' : 'middle';
         svgText(root, lx, H - 8, r.zoom === 'sofar' ? fmtDate(ld) : new Date(utc(ld)).toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' }), anchor);
@@ -5243,7 +5258,7 @@
       else { goal(s.target, num(s.target) + ' target', 'c-ref2'); goal(s.need, num(s.need) + ' needed', 'c-ref'); }
       if (ov && ov.goal) {
         var stretch = ov.stretch > ov.goal ? ov.stretch : 0;
-        if (stretch && Math.abs(y(stretch) - y(ov.goal)) >= 8) goal(stretch, 'Stretch ' + num(stretch), 'c-ref2');
+        if (stretch && (stretch > r.yMax || Math.abs(y(stretch) - y(ov.goal)) >= 8)) goal(stretch, 'Stretch ' + num(stretch), 'c-ref2');
         else if (stretch) names.push({ y: y(stretch) - 1, t: 'Stretch ' + num(stretch) });
         goal(ov.goal, 'Ask goal ' + num(ov.goal), 'c-ref');
       }
@@ -5263,7 +5278,7 @@
         svg('line', { x1: tx, x2: tx, y1: T - 6, y2: T + ph, 'class': 'c-today' }, root);
         var chip = svg('rect', { y: 1, height: g.big ? 24 : 20, rx: g.big ? 12 : 10, 'class': 'c-chip' }, root);
         var tt = svgText(root, tx, g.big ? 18 : 15, 'Today', 'middle', 'c-strong');
-        var tw = tt.getComputedTextLength ? tt.getComputedTextLength() + 16 : 50;
+        var tw = textWidth(tt, fs) + 16;
         chip.setAttribute('x', tx - tw / 2);
         chip.setAttribute('width', tw);
       }
@@ -5291,14 +5306,18 @@
       // End dots, then a tag for each; tags never overlap each other or leave the plot.
       var tagH = g.big ? 26 : 22, lo = T + ph - tagH / 2 - 2, hi = T + tagH / 2;
       ends.forEach(function (e) { e.ty = e.y; });
-      ends.slice().sort(function (a, b) { return a.ty - b.ty; }).reverse().forEach(function (e, i, arr) {
+      var byY = ends.slice().sort(function (a, b) { return a.ty - b.ty; });
+      byY.slice().reverse().forEach(function (e, i, arr) { // push up from the bottom...
         e.ty = Math.max(hi, Math.min(e.ty, i ? arr[i - 1].ty - tagH - 4 : lo));
+      });
+      byY.forEach(function (e, i) { // ...then down from the top, for tags pressed against the top (review on #91)
+        if (i) e.ty = Math.min(lo, Math.max(e.ty, byY[i - 1].ty + tagH + 4));
       });
       ends.forEach(function (e) {
         svg('circle', { cx: e.x, cy: e.y, r: g.big ? 6 : 5, 'class': 'c-dot ' + e.cls }, root);
         var tag = svg('rect', { y: e.ty - tagH / 2, height: tagH, rx: tagH / 2, 'class': 'c-tag ' + e.cls }, root);
         var t = svgText(root, 0, e.ty + (g.big ? 5 : 4), e.t, 'middle', 'c-tag-t');
-        var w = (t.getComputedTextLength ? t.getComputedTextLength() : e.t.length * 7) + 16;
+        var w = textWidth(t, fs) + 16;
         // A tag may run into the names column where no name is beside it; otherwise it sits left of the dot.
         var right = e.x + 10 + w, clash = placed.some(function (ny) { return Math.abs(ny - e.ty) < tagH / 2 + 8; });
         var left = right > W - 2 || (right > L + pw + 4 && clash) ? e.x - 10 - w : e.x + 10;
@@ -5306,8 +5325,8 @@
         tag.setAttribute('width', w);
         t.setAttribute('x', left + w / 2);
       });
-      heartbeat(root, lines, ends, g.big);
-      return { x: x, y: y, pw: pw, ph: ph };
+      heartbeat(root, lines, ends, g.big, clip);
+      return { x: x, y: y, pw: pw, ph: ph, L: L };
     }
 
     // Heartbeat (Owner, Dec 19 2026): a glowing pulse runs left to right along each line, then each end dot beats. It
@@ -5317,13 +5336,13 @@
     function motionOk() {
       return !(window.matchMedia && (matchMedia('(prefers-reduced-motion: reduce)').matches || matchMedia('(forced-colors: active)').matches));
     }
-    function heartbeat(root, lines, ends, big) {
+    function heartbeat(root, lines, ends, big, clip) {
       if (!motionOk()) return;
       var anim = function (el, attr, values, keyTimes, delay) {
         svg('animate', { attributeName: attr, values: values, keyTimes: keyTimes, dur: BEAT_S + 's', begin: 'indefinite', repeatCount: 2, 'data-beat': delay || 0 }, el);
       };
       lines.forEach(function (l, i) {
-        var p = svg('path', { d: l.d, 'class': 'c-sweep ' + l.cls, opacity: 0 }, root);
+        var p = svg('path', { d: l.d, 'class': 'c-sweep ' + l.cls, opacity: 0, 'clip-path': clip }, root);
         var len = p.getTotalLength ? p.getTotalLength() : 0;
         if (!len) { root.removeChild(p); return; }
         var seg = Math.max(30, len * 0.18);
@@ -5351,6 +5370,7 @@
     var beatKey = null;
     function drawChart(s, quiet) {
       var box = $('chart');
+      if (quiet && !box.clientWidth) return; // a resize while the chart is hidden; showing it redraws
       while (box.firstChild) box.removeChild(box.firstChild);
       $('tip').hidden = true;
       var c = s.chart;
@@ -5381,7 +5401,7 @@
       beatKey = key;
 
       // Crosshair readout. Values also appear in the table, so the tooltip never hides anything.
-      var L = g.L, H = g.H, T = g.T, B = g.B, days = g.r.days;
+      var L = sc.L, H = g.H, T = g.T, B = g.B, days = g.r.days;
       var cross = svg('line', { y1: T, y2: H - B, 'class': 'c-cross', visibility: 'hidden' }, root);
       var hit = svg('rect', { x: L, y: T, width: W - L, height: H - T - B, fill: 'transparent' }, root); // reaches the edge
       var focusDay = Math.max(0, Math.min(days, dayIndex(g.r.x0, s.today)));
