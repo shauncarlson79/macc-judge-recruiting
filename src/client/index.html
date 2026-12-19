@@ -511,7 +511,7 @@
           <h2 id="h-public" tabindex="-1">We need community judges</h2>
           <div aria-live="polite">
             <p class="hero"><span class="hero-num" id="slots-now">–</span> <span class="hero-of">of <span id="slots-need">–</span> judge slots filled</span></p>
-            <div class="meter" id="meter" role="img" aria-label="Judge slots filled"><div class="meter-fill" id="meter-fill" style="width:0"></div><div class="meter-need" id="meter-need" style="left:93.7%"></div></div>
+            <div class="meter" id="meter" role="img" aria-label="Judge slots filled"><div class="meter-fill" id="meter-fill" style="width:0"></div><div class="meter-need" id="meter-need" hidden></div></div>
             <div class="meter-labels"><span id="meter-pct">Loading progress…</span><span id="meter-target">Club target: –</span></div>
           </div>
           <div class="tiles">
@@ -5076,6 +5076,7 @@
       $('slots-need').textContent = num(s.need);
       $('meter-fill').style.width = (100 * s.slots / max) + '%';
       $('meter-need').style.left = 'calc(' + (100 * s.need / max) + '% - 1px)';
+      $('meter-need').hidden = false; // hidden until real numbers arrive
       $('meter').setAttribute('aria-label', num(s.slots) + ' of ' + num(s.need) + ' judge slots filled. Club target ' + num(s.target) + '.');
       $('meter-pct').textContent = Math.floor(100 * s.slots / s.need) + '% of the slots we need';
       $('meter-target').textContent = 'Club target: ' + num(s.target);

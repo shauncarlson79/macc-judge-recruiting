@@ -155,3 +155,9 @@ test('deployed code names no club or person: every club detail comes from Settin
     assert.doesNotMatch(fs.readFileSync(f, 'utf8'), /\bMACC\b|[Mm]oorhead|Shaun|Carlson|Salem Church|446-8898|8a24785a/, path.relative(root, f));
   }
 });
+
+test('app page: the slot-need tick on the progress bar waits for real numbers (no club\u2019s ratio typed in)', () => {
+  const app = read('index.html');
+  assert.match(app, /id="meter-need" hidden>/);
+  assert.doesNotMatch(app, /meter-need"[^>]*left:\s*\d/);
+});
