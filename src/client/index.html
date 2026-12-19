@@ -441,7 +441,7 @@
     .big-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5em, 1fr)); gap: .7em; }
     .big-stat { background: var(--surface); border: 1px solid color-mix(in srgb, var(--line) 55%, transparent); border-radius: .9em; padding: .5em .8em .45em; display: flex; flex-direction: column; gap: .1em; box-shadow: var(--shadow); min-width: 0; }
     .big-stat > span { display: flex; align-items: center; gap: .4em; font-size: .68em; font-weight: 600; color: var(--muted); }
-    .big-stat > span::before { width: .55em; height: .55em; }
+    .big-stats .big-stat > span::before { width: .55em; height: .55em; }
     .big-stat .row { display: flex; align-items: center; gap: .3em; flex-wrap: wrap; }
     .big-stat b { font-size: 1.7em; line-height: 1.1; font-variant-numeric: tabular-nums; }
     .big-stat .pill { font-size: .5em; }
@@ -2056,6 +2056,8 @@
       el.classList.remove('shine');
       void el.offsetWidth; // restart the animation
       el.classList.add('shine');
+      // Done: drop the class, or showing a hidden screen again would replay it (review on #92).
+      el.addEventListener('animationend', function () { el.classList.remove('shine'); }, { once: true });
     }
 
     // Milestone dots on a slots meter whose full width is `max`; with labels, each dot's goal and the slots needed.
@@ -5260,7 +5262,8 @@
       if (s.judges !== null) {
         $('t-judges').textContent = num(s.judges);
         var gain = s.judges - totalOn(s.chart.points, 'judges', addDays(s.today, -7));
-        fillPill('t-judges-pill', gain > 0 ? '\u25b2' + num(gain) : '', 'pill-ok', ' new in the last 7 days');
+        // Only before the tournament: the chart stops at its first day, so later gains would never age out (review on #92).
+        fillPill('t-judges-pill', gain > 0 && s.phase === 'before' ? '\u25b2' + num(gain) : '', 'pill-ok', ' new in the last 7 days');
         spark($('t-judges-spark'), last30(s.chart.points, 'judges', s.today), 'a');
       }
       if (/^https:\/\//.test(s.signupUrl || '')) $('signup').href = s.signupUrl;
@@ -5273,7 +5276,9 @@
       while (list.firstChild) list.removeChild(list.firstChild);
       // One card per milestone: its status (or days left), a bar toward it, and how many more slots it needs.
       s.milestones.forEach(function (m) {
-        var li = document.createElement('li'), more = Math.max(0, m.slots - s.slots), days = dayIndex(s.today, m.date);
+        // A missed milestone is shown as it stood on its date (review on #92).
+        var have = m.status === 'missed' ? totalOn(s.chart.points, 'slots', m.date) : s.slots;
+        var li = document.createElement('li'), more = Math.max(0, m.slots - have), days = dayIndex(s.today, m.date);
         var top = document.createElement('div');
         top.className = 'ms-top';
         top.appendChild(text('b', m.label || Math.round(m.pct * 100) + '% of slots'));
@@ -5284,12 +5289,12 @@
         bar.className = 'meter';
         bar.setAttribute('aria-hidden', 'true');
         fill.className = 'meter-fill';
-        fill.style.width = Math.min(100, m.slots > 0 ? 100 * s.slots / m.slots : 100) + '%';
+        fill.style.width = Math.min(100, m.slots > 0 ? 100 * have / m.slots : 100) + '%';
         bar.appendChild(fill);
         li.appendChild(bar);
         var bot = document.createElement('div');
         bot.className = 'ms-bot';
-        bot.appendChild(text('span', num(Math.min(s.slots, m.slots)) + ' of ' + num(m.slots) + ' slots by ' + fmtDate(m.date)));
+        bot.appendChild(text('span', num(Math.min(have, m.slots)) + ' of ' + num(m.slots) + ' slots by ' + fmtDate(m.date)));
         bot.appendChild(text('span', m.status === 'met' ? 'Goal met' : m.status === 'missed' ? num(more) + ' short when it passed' :
           num(more) + ' to go' + (days > 0 && more > 0 ? ' \u00b7 about ' + num(Math.ceil(more / days)) + ' a day' : '')));
         li.appendChild(bot);
