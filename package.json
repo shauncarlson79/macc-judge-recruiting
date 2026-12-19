@@ -2,7 +2,7 @@
   "name": "macc-judge-recruiting",
   "version": "0.1.0",
   "private": true,
-  "description": "MACC Judge Recruiting Hub: a Google Apps Script web app for recruiting NCFCA community judges.",
+  "description": "Judge Recruiting Hub: a Google Apps Script web app for recruiting NCFCA community judges.",
   "license": "UNLICENSED",
   "engines": {
     "node": ">=22"

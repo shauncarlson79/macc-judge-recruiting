@@ -25,7 +25,7 @@ test('schema: starter values fit their tables and contain no personal data', () 
     const headers = Schema.headersFor(name);
     for (const r of rows) {
       for (const k of Object.keys(r)) assert.ok(headers.includes(k), `${name} seed has unknown column ${k}`);
-      assert.ok(!/@(?!ncfca\.org)/.test(JSON.stringify(r)), `${name} seed contains an email address`);
+      assert.ok(!/@(?!example\.org)/.test(JSON.stringify(r)), `${name} seed contains a real email address`); // example.org is reserved for samples
     }
   }
   assert.equal(Schema.SEEDS.JudgeTypes.find((r) => r.id === 'jt-current-parent').counts_toward_goal, 'FALSE');
@@ -221,7 +221,7 @@ test('Db.readTable: pasted dates and checkboxes read as text the app expects', (
   const env = createEnv();
   env.runSetup();
   const sh = env.spreadsheet.getSheetByName('Milestones');
-  sh.rows[1][1] = new Date('2026-12-25T06:00:00Z'); // midnight in Moorhead
+  sh.rows[1][1] = new Date('2026-12-25T06:00:00Z'); // midnight Central time
   sh.rows[1][4] = true;
   const row = plain(env.context.Db.readTable('Milestones'))[0];
   assert.equal(row.date, '2026-12-25');
@@ -269,8 +269,8 @@ test('parseConfig: per-setting rules fall back on values that would break the ap
   assert.equal(values.judges_per_student_override, null);
   assert.equal(values.asks_per_student_override, 0); // zero is a valid override
   assert.equal(values.tournament_start, '2027-01-28');
-  assert.match(values.judge_signup_url, /^https:\/\/myplace\.ncfca\.org\//);
-  assert.equal(values.contact_email, 'MoorheadJudges@ncfca.org');
+  assert.equal(values.judge_signup_url, 'https://ncfca.org/judge/');
+  assert.equal(values.contact_email, 'judges@example.org');
   assert.equal(values.timezone, 'America/Chicago');
   assert.deepEqual(problems.sort(), ['ask_multiplier', 'contact_email', 'judge_signup_url', 'judges_per_student_override',
     'session_days', 'slot_need', 'slot_target', 'timezone', 'tournament_start']);
@@ -279,18 +279,28 @@ test('parseConfig: per-setting rules fall back on values that would break the ap
 test('parseConfig: club names and lead phone (a missing row gets the starter value; a saved blank phone stays blank)', () => {
   const S = require('../src/shared/schema.js');
   const missing = S.parseConfig([]).values;
-  assert.equal(missing.club_short_name, 'MACC');
-  assert.equal(missing.club_full_name, 'Moorhead Area Communicators Club');
-  assert.equal(missing.lead_name, 'Shaun Carlson');
-  assert.equal(missing.lead_phone, '701-446-8898');
+  assert.equal(missing.club_short_name, 'Our club');
+  assert.equal(missing.club_full_name, 'Our speech and debate club');
+  assert.equal(missing.lead_name, 'our judge recruitment lead');
+  assert.equal(missing.lead_phone, ''); // no phone until a club types one, so the sign-in help hides the line
   const blank = S.parseConfig([{ key: 'lead_phone', value: '' }, { key: 'club_short_name', value: 'LPSD' }]);
   assert.equal(blank.values.lead_phone, '');
   assert.equal(blank.values.club_short_name, 'LPSD');
   assert.deepEqual(blank.problems, []);
   const bad = S.parseConfig([{ key: 'lead_phone', value: 'call me' }, { key: 'club_short_name', value: '<b>' }]);
-  assert.equal(bad.values.lead_phone, '701-446-8898');
-  assert.equal(bad.values.club_short_name, 'MACC');
+  assert.equal(bad.values.lead_phone, '');
+  assert.equal(bad.values.club_short_name, 'Our club');
   assert.deepEqual(bad.problems.sort(), ['club_short_name', 'lead_phone']);
+});
+
+test('starter settings: a new club\u2019s sheet names no club, person, phone, tournament or sign-up page', () => {
+  const S = require('../src/shared/schema.js');
+  const text = S.SEEDS.Config.map((r) => r.key + '=' + r.value + ' ' + r.note).join('\n');
+  assert.doesNotMatch(text, /MACC|Moorhead|Shaun|Carlson|Salem|\d{3}-\d{3}-\d{4}|set-judge-tournament|@ncfca\.org/i);
+  const v = S.parseConfig([]).values;
+  assert.equal(v.tournament_name, 'Our qualifier');
+  assert.equal(v.venue, 'Our tournament venue');
+  assert.equal(v.tournament_url, 'https://ncfca.org/tournaments/');
 });
 
 test('parseConfig: a name with a line break, or a non-https tournament link, falls back to the starter value', () => {
@@ -299,9 +309,9 @@ test('parseConfig: a name with a line break, or a non-https tournament link, fal
     { key: 'club_short_name', value: 'LPSD\r\nBcc: x@example.com' }, { key: 'lead_name', value: 'Pat\nDoe' },
     { key: 'tournament_url', value: 'http://example.org/fargo' },
   ]);
-  assert.equal(r.values.club_short_name, 'MACC');
-  assert.equal(r.values.lead_name, 'Shaun Carlson');
-  assert.equal(r.values.tournament_url, 'https://ncfca.org/tournaments/moorhead-mn-qualifier/');
+  assert.equal(r.values.club_short_name, 'Our club');
+  assert.equal(r.values.lead_name, 'our judge recruitment lead');
+  assert.equal(r.values.tournament_url, 'https://ncfca.org/tournaments/');
   assert.deepEqual(r.problems.sort(), ['club_short_name', 'lead_name', 'tournament_url']);
   assert.equal(S.parseConfig([{ key: 'tournament_url', value: 'https://example.org/fargo' }]).values.tournament_url, 'https://example.org/fargo');
 });

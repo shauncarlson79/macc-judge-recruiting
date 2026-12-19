@@ -125,7 +125,7 @@ var Db = (function () {
   function fromCell(value) {
     if (value === true) return 'TRUE';
     if (value === false) return 'FALSE';
-    if (isDate(value)) return Goals.todayIn(Goals.DEFAULT_TZ, value); // a pasted date: YYYY-MM-DD in Moorhead time
+    if (isDate(value)) return Goals.todayIn(Goals.DEFAULT_TZ, value); // a pasted date: YYYY-MM-DD in the default time zone
     var s = value === null || value === undefined ? '' : String(value);
     return s.charAt(0) === "'" ? s.slice(1) : s;
   }

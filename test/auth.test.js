@@ -106,27 +106,27 @@ test('requestCode: same answer for known, unknown, inactive, and malformed email
   assert.equal(env.mail.length, 1);
   assert.equal(env.mail[0].to, 'parent.a@example.com');
   assert.match(env.mail[0].body, /code is \d{6}/);
-  assert.equal(env.mail[0].replyTo, 'MoorheadJudges@ncfca.org');
+  assert.equal(env.mail[0].replyTo, 'judges@example.org'); // the starter lead email
 });
 
 test('requestCode: the email names the club from Settings', () => {
   const env = setupEnv();
   env.context.requestCode('parent.a@example.com');
-  assert.equal(env.mail[0].subject, 'Your MACC Judge Hub sign-in code'); // the starter settings
-  assert.equal(env.mail[0].name, 'MACC Judge Hub');
-  assert.match(env.mail[0].body, /Moorhead Area Communicators Club - Judge Recruiting Hub$/);
+  assert.equal(env.mail[0].subject, 'Your Our club Judge Hub sign-in code'); // the starter settings
+  assert.equal(env.mail[0].name, 'Our club Judge Hub');
+  assert.match(env.mail[0].body, /Our speech and debate club - Judge Recruiting Hub$/);
 
   const other = setupEnv();
   other.context.Db.update('Config', 'key', 'club_short_name', { value: 'LPSD' }, { all: true });
   other.context.Db.update('Config', 'key', 'club_full_name', { value: 'Lake Park Speech & Debate' }, { all: true });
-  other.context.Db.update('Config', 'key', 'contact_email', { value: 'judges@example.org' }, { all: true });
+  other.context.Db.update('Config', 'key', 'contact_email', { value: 'judges@lpsd.example.org' }, { all: true });
   other.context.Db.clearConfigCache();
   other.context.requestCode('parent.a@example.com');
   assert.equal(other.mail[0].subject, 'Your LPSD Judge Hub sign-in code');
   assert.equal(other.mail[0].name, 'LPSD Judge Hub');
-  assert.equal(other.mail[0].replyTo, 'judges@example.org');
+  assert.equal(other.mail[0].replyTo, 'judges@lpsd.example.org');
   assert.match(other.mail[0].body, /Lake Park Speech & Debate - Judge Recruiting Hub$/);
-  assert.doesNotMatch(other.mail[0].body, /MACC|Moorhead/);
+  assert.doesNotMatch(other.mail[0].body, /Our club|Our speech/);
 });
 
 test('requestCode: nothing is sent unless MAIL_MODE is live', () => {
