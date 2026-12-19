@@ -607,7 +607,7 @@ async function signIn(page, email) {
   check(await page.locator('#guide-body details').count() === 16, 'guide: wrong number of scripts');
   check(/Text and phone scripts/.test(await page.textContent('#guide-body')), 'guide: scripts heading missing');
   await page.click('#guide-body summary:has-text("Text Message Template")');
-  check(/Salem Church/.test(await page.textContent('#guide-body details[open]')), 'guide: script text missing');
+  check(/Community Hall/.test(await page.textContent('#guide-body details[open]')), 'guide: script text missing');
   await page.click('#guide-body summary:has-text("Sample email")');
   check(/Subject: Will you judge\?/.test(await page.textContent('#guide-body')), 'guide: email subject missing');
   check(await page.locator('#guide-body button:has-text("Copy subject")').count() === 4, 'guide: no Copy subject button');
@@ -1977,7 +1977,7 @@ for (const [width, theme] of [[390, 'light'], [390, 'dark'], [1280, 'light'], [1
   await page.waitForSelector('#help-signin');
   check(JSON.stringify(await shown()) === '["signin"]', `${tag}: signed out should see only the sign-in help, saw ${await shown()}`);
   check(await page.evaluate(() => document.getElementById('help-signin').open), `${tag}: sign-in help not opened`);
-  check(/MoorheadJudges@ncfca\.org or call or text Shaun Carlson at 701-446-8898\./.test(await page.textContent('#help-signin')),
+  check(/judges@lakeside\.example\.org or call or text Jordan Avery at 555-010-0199\./.test(await page.textContent('#help-signin')),
     `${tag}: sign-in help is missing the lead's email, name or phone from Settings`);
   const signinPics = await pictures();
   check(signinPics.length === 1 && signinPics.every((w) => w > 0), `${tag}: sign-in picture missing ${JSON.stringify(signinPics)}`);
@@ -2002,7 +2002,7 @@ for (const [width, theme] of [[390, 'light'], [390, 'dark'], [1280, 'light'], [1
   await page.waitForSelector('#view-help:not([hidden])');
   check(JSON.stringify(await shown()) === '["start","signin","start","recruit","faq","start"]', `${tag}: a student should see every part but parent and admin, saw ${await shown()}`);
   check(await page.isVisible('#help-print'), `${tag}: no Print a quick start button`);
-  check((await page.textContent('#hh-quick')) === 'MACC Judge Hub: quick start', `${tag}: quick start title doesn't name the club`);
+  check((await page.textContent('#hh-quick')) === 'Lakeside Judge Hub: quick start', `${tag}: quick start title doesn't name the club`);
   await page.evaluate(() => document.querySelectorAll('#help-body details').forEach((d) => { d.open = true; }));
   const pics = await pictures();
   check(pics.length === 8 && pics.every((w) => w > 0), `${tag}: pictures missing ${JSON.stringify(pics)}`);

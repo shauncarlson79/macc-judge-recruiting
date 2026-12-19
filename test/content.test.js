@@ -87,13 +87,20 @@ test('memberContent: rows an admin adds to the sheet are served, and only the Gu
   assert.ok(!read.includes('Invites') && !read.includes('Contacts'), `read ${read.join(', ')}`);
 });
 
-// Phase 1e-2: the club's library (src/shared/guide-library.js), copied from the 2027 Moorhead docs.
+// Phase 1e-2: the club's library (src/shared/guide-library.js), first copied from one club's 2027 docs.
 const GuideLibrary = require('../src/shared/guide-library.js');
 const Schema = require('../src/shared/schema.js');
-const MACC = Schema.parseConfig([]).values; // the starter settings
+// A made-up club, as in the preview (scripts/dev.mjs).
+const SAMPLE = Schema.parseConfig([
+  { key: 'club_short_name', value: 'Lakeside' }, { key: 'lead_name', value: 'Jordan Avery' },
+  { key: 'contact_email', value: 'judges@lakeside.example.org' }, { key: 'tournament_name', value: 'Lakeside Qualifier' },
+  { key: 'venue', value: 'Community Hall, 100 Main St, Lakeside' },
+  { key: 'tournament_start', value: '2027-01-28' }, { key: 'tournament_end', value: '2027-01-30' },
+  { key: 'judge_signup_url', value: 'https://example.org/lakeside-signup' },
+]).values;
 
 test('GuideLibrary: every row is usable, so none is silently dropped from the Guide', () => {
-  const g = Content.guide([], [], MACC);
+  const g = Content.guide([], [], SAMPLE);
   assert.equal(g.scripts.length, GuideLibrary.scripts.length);
   assert.equal(g.resources.length, GuideLibrary.resources.length);
   assert.equal(new Set(GuideLibrary.scripts.map((s) => s.id)).size, GuideLibrary.scripts.length);
@@ -109,7 +116,7 @@ test('GuideLibrary: only the allowed tags, https links, and no unfilled sample-p
     }
     for (const m of s.html.matchAll(/href="([^"]*)"/g)) assert.match(m[1], /^(https:\/\/|\{(signup|tournament)_link\}$)/, `${s.id}: ${m[1]}`);
     for (const m of (s.title + s.subject + s.html).matchAll(/\{([a-z_]+)\}/g)) {
-      assert.ok(Object.keys(Content.placeholders(MACC)).includes(m[1]), `${s.id}: unknown placeholder {${m[1]}}`);
+      assert.ok(Object.keys(Content.placeholders(SAMPLE)).includes(m[1]), `${s.id}: unknown placeholder {${m[1]}}`);
     }
     assert.doesNotMatch(s.html, /\[(Location|Dates|link)\]/, s.id);
     assert.doesNotMatch(s.html, /docs\.google\.com\/document\//, `${s.id}: unreviewed Google Doc link`);
@@ -118,15 +125,15 @@ test('GuideLibrary: only the allowed tags, https links, and no unfilled sample-p
   }
 });
 
-test('GuideLibrary: subjects and key lines match the club docs, filled from the starter settings', () => {
-  const by = Object.fromEntries(Content.guide([], [], MACC).scripts.map((s) => [s.id, s]));
-  assert.equal(by['sl-email-individual'].subject, 'Volunteer Opportunity  - NCFCA Moorhead, MN Qualifier at Salem Church, January 28 - 30, 2027');
-  assert.equal(by['sl-email-financial'].subject, 'Volunteer Opportunity – NCFCA Moorhead, MN Qualifier at Salem Church on January 28 - 30, 2027');
-  assert.match(by['sl-text-invite'].html, /^<p>Hello! Our family is participating in a speech and debate competition at Salem Church from January 28 - 30, 2027\./);
-  assert.match(by['sl-social-sample'].html, /coming to Salem Church on January 28 - 30, 2027, and we need community judges!/);
-  assert.match(by['sl-social-sample'].html, /href="https:\/\/myplace\.ncfca\.org\/set-judge-tournament\/[0-9a-f-]+">https:\/\/myplace/);
-  assert.match(by['sl-email-individual'].html, /Judge Recruitment Lead, Shaun Carlson at MoorheadJudges@ncfca\.org\./);
-  assert.match(by['sl-email-financial'].html, /• Location: Salem Church, 1111 30th Ave S, Moorhead, MN 56560<\/p>/);
+test('GuideLibrary: subjects and key lines match the club docs, filled from Settings', () => {
+  const by = Object.fromEntries(Content.guide([], [], SAMPLE).scripts.map((s) => [s.id, s]));
+  assert.equal(by['sl-email-individual'].subject, 'Volunteer Opportunity  - NCFCA Lakeside Qualifier at Community Hall, January 28 - 30, 2027');
+  assert.equal(by['sl-email-financial'].subject, 'Volunteer Opportunity – NCFCA Lakeside Qualifier at Community Hall on January 28 - 30, 2027');
+  assert.match(by['sl-text-invite'].html, /^<p>Hello! Our family is participating in a speech and debate competition at Community Hall from January 28 - 30, 2027\./);
+  assert.match(by['sl-social-sample'].html, /coming to Community Hall on January 28 - 30, 2027, and we need community judges!/);
+  assert.match(by['sl-social-sample'].html, /href="https:\/\/example\.org\/lakeside-signup">https:\/\/example\.org/);
+  assert.match(by['sl-email-individual'].html, /Judge Recruitment Lead, Jordan Avery at judges@lakeside\.example\.org\./);
+  assert.match(by['sl-email-financial'].html, /• Location: Community Hall, 100 Main St, Lakeside<\/p>/);
   for (const s of Object.values(by)) assert.doesNotMatch(s.title + s.subject + s.html, /\{[a-z_]+\}/, `${s.id}: a placeholder wasn't filled`);
   assert.match(by['sl-prayer'].html, /Colossians 4:3-4 NIV/);
 });
@@ -165,5 +172,5 @@ test('Content.dateRange: one day, same month, across months and years', () => {
   assert.equal(Content.dateRange('2027-13-01', '2027-13-03'), ''); // an unreal start: {dates} shows as typed
   assert.equal(Content.dateRange('2027-01-28', '2027-00-15'), 'January 28, 2027'); // an unreal end: the start alone
   assert.equal(Content.dateRange('2027-02-01', '2027-01-28'), 'February 1, 2027'); // an end before the start
-  assert.match(Content.guide([], [], { ...MACC, tournament_start: '2027-02-30' }).scripts[0].html, /\{dates\}/);
+  assert.match(Content.guide([], [], { ...SAMPLE, tournament_start: '2027-02-30' }).scripts[0].html, /\{dates\}/);
 });

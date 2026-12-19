@@ -1,7 +1,7 @@
 /**
  * Web app entry points.
  *
- * The app runs as MoorheadJudges@ncfca.org ("Execute as: Me") with access
+ * The app runs as the club's Google account ("Execute as: Me") with access
  * "Anyone". This skeleton only serves the placeholder page; sign-in, the
  * roster, and data access arrive in Phase 1. The page itself reads only the club's short name from Settings.
  */
@@ -32,7 +32,7 @@ function doGet() {
   var cfg = pageSettings_();
   var club = cfg.club;
   page.version = APP_VERSION;
-  page.clubShort = club ? club + ' ' : ''; // "MACC " before "Judge Hub"
+  page.clubShort = club ? club + ' ' : ''; // e.g. "Lakeside " before "Judge Hub"
   page.tournament = cfg.tournament;
   page.tournamentWhen = cfg.when;
   page.signupUrl = cfg.signupUrl;

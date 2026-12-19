@@ -13,8 +13,8 @@ import { readFileSync } from 'node:fs';
 const port = Number(process.env.PORT) || 8080;
 const escape = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 // main.js doGet fills these from Settings.
-const vars = { version: 'dev', clubShort: 'MACC ', tournament: 'Moorhead, MN Qualifier', tournamentWhen: 'January 28\u201330, 2027 \u00b7 Salem Church',
-  signupUrl: 'https://myplace.ncfca.org/set-judge-tournament/8a24785a-bcc8-46d5-bbc3-20280e5df119' };
+const vars = { version: 'dev', clubShort: 'Lakeside ', tournament: 'Lakeside Qualifier', tournamentWhen: 'January 28\u201330, 2027 \u00b7 Community Hall',
+  signupUrl: 'https://ncfca.org/judge/' };
 
 const SHARED = ['src/shared/goals.js', 'src/shared/stats.js', 'src/shared/access.js', 'src/shared/invites.js', 'src/shared/content.js', 'src/shared/guide-library.js', 'src/shared/roster.js', 'src/shared/orgs.js', 'src/shared/board.js', 'src/shared/schema.js', 'src/shared/settings.js', 'src/shared/library.js', 'src/shared/judges.js'].map((f) => readFileSync(f, 'utf8')).join('\n');
 
@@ -43,7 +43,7 @@ const FAKE_SERVER = `
     { id: 's2', email: '', first_name: 'Sky', last_name: 'Evans', last_initial: 'E', role: 'student', family_id: 'fam-1', is_student: 'TRUE', active: 'TRUE' },
     { id: 's9', email: 'student@example.com', first_name: 'Robin', last_name: 'Smith', last_initial: 'S', role: 'student', family_id: 'fam-2', is_student: 'TRUE', active: 'TRUE' },
     { id: 'p8', email: 'former@example.com', first_name: 'Fran', last_name: 'Frank', last_initial: 'F', role: 'parent', family_id: 'fam-2', is_student: 'FALSE', active: 'FALSE' },
-    { id: 'p7', email: 'christopher.anderson@moorheadhomeschool.example.org', first_name: 'Christopher', last_name: 'Anderson', last_initial: 'A', role: 'parent', family_id: 'fam-2', is_student: 'FALSE', active: 'TRUE' },
+    { id: 'p7', email: 'christopher.anderson@lakesidehomeschool.example.org', first_name: 'Christopher', last_name: 'Anderson', last_initial: 'A', role: 'parent', family_id: 'fam-2', is_student: 'FALSE', active: 'TRUE' },
     { id: 'p9', email: 'quinn@example.com', first_name: 'Quinn', last_initial: 'Q', role: 'parent', family_id: 'fam-3', is_student: 'FALSE', active: 'TRUE' }
   ];
   var rosterFamilies = [{ id: 'fam-1', name: 'Evans', active: 'TRUE' }, { id: 'fam-2', name: 'Smith', active: 'TRUE' }, { id: 'fam-3', name: 'Old', active: 'FALSE' }];
@@ -81,12 +81,12 @@ const FAKE_SERVER = `
     };
   }
   var CONFIG = {
-    tournament_name: 'Moorhead, MN Qualifier', tournament_start: '2027-01-28', tournament_end: '2027-01-30',
-    venue: 'Salem Church', slot_need: 356, slot_target: 380, ask_multiplier: 1.25, recruiting_start: '2026-11-01',
-    tournament_url: 'https://ncfca.org/tournaments/moorhead-mn-qualifier/',
-    judge_signup_url: 'https://myplace.ncfca.org/set-judge-tournament/8a24785a-bcc8-46d5-bbc3-20280e5df119',
-    contact_email: 'MoorheadJudges@ncfca.org', club_short_name: 'MACC', club_full_name: 'Moorhead Area Communicators Club',
-    lead_name: 'Shaun Carlson', lead_phone: '701-446-8898'
+    tournament_name: 'Lakeside Qualifier', tournament_start: '2027-01-28', tournament_end: '2027-01-30',
+    venue: 'Community Hall', slot_need: 356, slot_target: 380, ask_multiplier: 1.25, recruiting_start: '2026-11-01',
+    tournament_url: 'https://ncfca.org/tournaments/',
+    judge_signup_url: 'https://ncfca.org/judge/',
+    contact_email: 'judges@lakeside.example.org', club_short_name: 'Lakeside', club_full_name: 'Lakeside Speech and Debate Club',
+    lead_name: 'Jordan Avery', lead_phone: '555-010-0199'
   };
   var MILESTONES = [
     { date: '2026-12-25', pct: '0.3', label: '30% by Christmas', active: 'TRUE' },

@@ -314,5 +314,5 @@ test('myScriptSave: placeholders in a member\u2019s own copy are filled from Set
   const id = GuideLibrary.scripts[0].id;
   env.context.myScriptSave(pat, id, '<p>Ask {lead_name} or <a href="{signup_link}">sign up</a></p>');
   const html = plain(env.context.memberContent(pat)).mine[id].html;
-  assert.match(html, /^<p>Ask Shaun Carlson or <a href="https:\/\/myplace\.ncfca\.org\/set-judge-tournament\/[0-9a-f-]+">sign up<\/a><\/p>$/);
+  assert.equal(html, '<p>Ask our judge recruitment lead or <a href="https://ncfca.org/judge/">sign up</a></p>'); // the starter settings
 });

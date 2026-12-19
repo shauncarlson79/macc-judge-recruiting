@@ -104,11 +104,11 @@ test('doGet: title and header use the club short name from Settings', () => {
   env.runSetup();
   const seen = fakeTemplate(env);
   env.context.doGet();
-  assert.equal(seen.title, 'MACC Judge Hub');
-  assert.equal(seen.clubShort, 'MACC ');
-  assert.equal(seen.tournament, 'Moorhead, MN Qualifier');
-  assert.equal(seen.when, 'January 28\u201330, 2027 \u00b7 Salem Church, 1111 30th Ave S, Moorhead, MN 56560');
-  assert.match(seen.signupUrl, /^https:\/\/myplace\.ncfca\.org\//);
+  assert.equal(seen.title, 'Our club Judge Hub'); // the starter settings
+  assert.equal(seen.clubShort, 'Our club ');
+  assert.equal(seen.tournament, 'Our qualifier');
+  assert.equal(seen.when, 'January 28\u201330, 2027 \u00b7 Our tournament venue');
+  assert.equal(seen.signupUrl, 'https://ncfca.org/judge/');
   env.context.Db.update('Config', 'key', 'club_short_name', { value: 'LPSD' }, { all: true });
   env.context.Db.clearConfigCache();
   env.context.Db.update('Config', 'key', 'tournament_name', { value: 'Fargo Open' }, { all: true });
@@ -138,4 +138,20 @@ test('doGet: if Settings can\u2019t be read, the page still opens as plain "Judg
 test('app page: no club\u2019s tournament, dates, numbers or sign-up link is typed in (they come from Settings)', () => {
   const app = read('index.html');
   assert.doesNotMatch(app, /Moorhead|Salem Church|MACC|Shaun|8a24785a|>356<|>380<|Club target: 380|Pace to reach 356/);
+});
+
+test('deployed code names no club or person: every club detail comes from Settings', () => {
+  const root = path.join(__dirname, '..', 'src');
+  const files = [];
+  (function walk(dir) {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) walk(p); else if (/\.(js|html|json)$/.test(e.name)) files.push(p);
+    }
+  })(root);
+  assert.ok(files.length > 20);
+  for (const f of files) {
+    // Case-sensitive MACC: the browser storage names ("macc.theme") are never shown.
+    assert.doesNotMatch(fs.readFileSync(f, 'utf8'), /\bMACC\b|[Mm]oorhead|Shaun|Carlson|Salem Church|446-8898|8a24785a/, path.relative(root, f));
+  }
 });

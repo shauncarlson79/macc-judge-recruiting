@@ -188,7 +188,7 @@ test('Invites.validateNew: prototype names, arrays, and over-long phones are ref
 });
 
 test('Invites: dates are Central time, and a row with no date never hides a real one', () => {
-  const evening = [{ first_name: 'Maria', last_name: 'Lopez', created_at: '2026-12-01T01:00:00.000Z' }]; // 7 PM Nov 30 in Moorhead
+  const evening = [{ first_name: 'Maria', last_name: 'Lopez', created_at: '2026-12-01T01:00:00.000Z' }]; // 7 PM Nov 30 in Central time
   assert.deepEqual(plain(Invites.findDuplicate(check({}).value, evening, 'America/Chicago')), { date: '2026-11-30' });
   const mixed = [{ first_name: 'Maria', last_name: 'Lopez', created_at: '2026-11-10T18:00:00Z' }, { first_name: 'Maria', last_name: 'Lopez', created_at: '' }];
   assert.deepEqual(plain(Invites.findDuplicate(check({}).value, mixed)), { date: '2026-11-10' });

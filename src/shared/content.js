@@ -85,7 +85,7 @@ var Content = (function () {
 
   /**
    * The {placeholders} the Guide fills from Settings (Schema config values), for the starter rows and for rows an admin
-   * typed into the sheet. {venue_name} is the venue up to its first comma ("Salem Church").
+   * typed into the sheet. {venue_name} is the venue up to its first comma ("Community Hall" from "Community Hall, 100 Main St").
    */
   function placeholders(cfg) {
     var c = cfg || {};

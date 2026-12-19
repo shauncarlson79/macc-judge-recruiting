@@ -43,14 +43,14 @@ var Schema = (function () {
   }
 
   var CONFIG_DEFAULTS = [
-    ['club_short_name', 'MACC', 'Page title, header, sign-in email'],
-    ['club_full_name', 'Moorhead Area Communicators Club', 'Sign-in email footer'],
-    ['lead_name', 'Shaun Carlson', 'Judge recruitment lead: help page and scripts'],
-    ['lead_phone', '701-446-8898', 'Public on the sign-in help; blank = not shown'],
-    ['tournament_name', 'Moorhead, MN Qualifier', 'Shown on the public page'],
+    ['club_short_name', 'Our club', 'Page title, header, sign-in email'],
+    ['club_full_name', 'Our speech and debate club', 'Sign-in email footer'],
+    ['lead_name', 'our judge recruitment lead', 'Judge recruitment lead: help page and scripts'],
+    ['lead_phone', '', 'Public on the sign-in help; blank = not shown'],
+    ['tournament_name', 'Our qualifier', 'Shown on the public page'],
     ['tournament_start', '2027-01-28', 'YYYY-MM-DD'],
     ['tournament_end', '2027-01-30', 'YYYY-MM-DD'],
-    ['venue', 'Salem Church, 1111 30th Ave S, Moorhead, MN 56560', ''],
+    ['venue', 'Our tournament venue', 'Name, street, city'],
     ['slot_need', '356', 'Community judge slots needed'],
     ['slot_target', '380', 'Club target'],
     ['avg_slots_per_judge', '', 'Blank = use the NCFCA-based recommendation'],
@@ -58,9 +58,9 @@ var Schema = (function () {
     ['judges_per_student_override', '', 'Blank = calculated'],
     ['asks_per_student_override', '', 'Blank = calculated'],
     ['recruiting_start', '2026-11-01', 'Start of the burn-up charts (YYYY-MM-DD)'],
-    ['tournament_url', 'https://ncfca.org/tournaments/moorhead-mn-qualifier/', 'Tournament page link (Scripts & emails)'],
-    ['judge_signup_url', 'https://myplace.ncfca.org/set-judge-tournament/8a24785a-bcc8-46d5-bbc3-20280e5df119', 'NCFCA "Judge Tournament" link'],
-    ['contact_email', 'MoorheadJudges@ncfca.org', 'Recruitment lead email: public contact and sign-in email reply-to'],
+    ['tournament_url', 'https://ncfca.org/tournaments/', 'Tournament page link (Scripts & emails)'],
+    ['judge_signup_url', 'https://ncfca.org/judge/', 'NCFCA "Judge Tournament" link'],
+    ['contact_email', 'judges@example.org', 'Recruitment lead email: public contact and sign-in email reply-to'],
     ['session_days', '30', 'How long a sign-in lasts'],
     ['timezone', 'America/Chicago', '']
   ];
