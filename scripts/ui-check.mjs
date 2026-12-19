@@ -190,13 +190,19 @@ async function signIn(page, email) {
   await page.mouse.move(0, 0);
   await page.focus('#chart svg');
   await page.keyboard.press('ArrowLeft');
-  check(/pace/.test(await page.textContent('#tip')), 'public: chart readout did not appear from the keyboard');
+  check(/Pace/.test(await page.textContent('#tip')), 'public: chart readout did not appear from the keyboard');
   await page.click('details summary');
   check(await page.locator('#chart-table tr').count() > 1, 'public: table view has no rows');
+  // Whole season by default; So far zooms in. The heartbeat is ready to play (Owner, Dec 19 2026).
+  check(await page.getAttribute('#chart svg', 'data-zoom') === 'season', 'public: chart should open on Whole season');
+  check(await page.locator('#chart svg animate').count() > 0, 'public: chart heartbeat missing');
+  await page.click('#chart-zoom label:has-text("So far")');
+  check(await page.getAttribute('#chart svg', 'data-zoom') === 'sofar', 'public: So far did not zoom the chart');
+  await page.click('#chart-zoom label:has-text("Whole season")');
   await page.goto(base + '?empty');
   await page.waitForFunction(() => /coming soon/.test(document.getElementById('updated').textContent));
   check(await page.textContent('#slots-now') === '0', 'empty: hero is not 0');
-  check(await page.locator('#chart svg polyline.c-pace').count() === 1, 'empty: pace line missing');
+  check(await page.locator('#chart svg path.c-pace').count() === 1, 'empty: pace line missing');
   check(/No counts yet/.test(await page.textContent('#chart-table')), 'empty: table does not say no counts');
   await page.close();
 }
@@ -225,6 +231,13 @@ async function signIn(page, email) {
   const tip = await narrow.locator('#tip').boundingBox();
   check(tip && tip.x >= n.x - 1 && tip.x + tip.width <= n.x + n.width + 1, '320 px: the readout spills outside the chart');
   await narrow.close();
+  // Reduced motion: no heartbeat at all.
+  const calm = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
+  const still = await calm.newPage();
+  await still.goto(base);
+  await still.waitForFunction(() => document.getElementById('slots-now').textContent !== '–');
+  check(await still.locator('#chart svg').count() === 1 && await still.locator('#chart svg animate').count() === 0, 'reduced motion: the chart still animates');
+  await calm.close();
   const stale = await browser.newPage({ viewport: { width: 390, height: 844 } });
   const errors = [];
   stale.on('pageerror', (e) => errors.push(e.message));
@@ -1694,7 +1707,7 @@ for (const theme of ['light', 'dark']) {
   check(await page.locator('#big-progress-tiles .big-stat').count() === 5, 'big admin: progress should show 5 separate stat blocks');
   check(await page.isVisible('#big-play') && /Play/.test(await page.textContent('#big-play')) && await page.locator('#big-show label:has-text("Auto-advance")').count() === 0, 'big admin: Play button missing or Auto-advance chip still there');
   check(await page.evaluate(() => { const b = document.getElementById('view-big'); return b.scrollHeight <= b.clientHeight + 1; }), 'big admin: Progress does not fit a 1920x1080 TV');
-  check(await page.locator('#big-chart .c-dot').count() === 1, 'big admin: no dot at the latest count');
+  check(await page.locator('#big-chart .c-dot.a').count() === 1, 'big admin: no dot at the latest count');
   await page.screenshot({ path: join(out, 'big-admin-progress.png') });
   await page.click('#big-show label:has-text("Leaderboard")');
   const rows = await page.locator('#big-lb .lb li').count();
