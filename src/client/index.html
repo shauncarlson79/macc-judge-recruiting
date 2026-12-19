@@ -23,6 +23,8 @@
       --chart-actual: #1f6fb2; --chart-pace: #b3790a; /* checked with the dataviz palette validator */
       --chart-asks: #9c3f8f; /* signed-in asks line: 5.9:1 on white */
       --on-chart: #ffffff; /* text on chart-colored tags */
+      --track-a: #dbe8f5; --track-k: #f0dfee; --ok-bg: #e3f3ea; --bad-bg: #fbe9e9; /* meter tracks and pill fills */
+      --shadow: 0 1px 2px rgba(22, 50, 79, .04), 0 8px 24px rgba(22, 50, 79, .08);
       --up: #1d7a4a; /* big screen "new this week" arrows */
       --display: "Fraunces", Georgia, "Times New Roman", serif;
       --body: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -35,6 +37,7 @@
         --gold: #e9c46a; --on-gold: #16324f; --blue: #6fb1ee; --on-blue: #0f1a27; --soft: #1a2a3e;
         --error: #ff9b9b; --ok: #7fd3a6;
         --chart-actual: #4b95dc; --chart-pace: #c08c22; --chart-asks: #d47fc6; --up: #5fd08f; --on-chart: #0f1a27;
+        --track-a: #1f3550; --track-k: #3a2540; --ok-bg: #173a2b; --bad-bg: #3a1f25; --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 6px 18px rgba(0, 0, 0, .25);
         color-scheme: dark;
     }
     @media (prefers-color-scheme: dark) {
@@ -43,6 +46,7 @@
         --gold: #e9c46a; --on-gold: #16324f; --blue: #6fb1ee; --on-blue: #0f1a27; --soft: #1a2a3e;
         --error: #ff9b9b; --ok: #7fd3a6;
         --chart-actual: #4b95dc; --chart-pace: #c08c22; --chart-asks: #d47fc6; --up: #5fd08f; --on-chart: #0f1a27;
+        --track-a: #1f3550; --track-k: #3a2540; --ok-bg: #173a2b; --bad-bg: #3a1f25; --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 6px 18px rgba(0, 0, 0, .25);
         color-scheme: dark;
       }
     }
@@ -85,9 +89,9 @@
     .hero { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
     .hero-num { font: 700 52px/1 var(--body); }
     .hero-of { color: var(--muted); font-weight: 600; }
-    .meter { position: relative; height: 12px; border-radius: 999px; background: var(--soft); margin: 8px 0 10px; }
-    .meter-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 999px; background: var(--chart-actual); }
-    .meter-need { position: absolute; top: -5px; bottom: -5px; width: 2px; background: var(--fg); }
+    .meter { position: relative; height: 10px; border-radius: 999px; background: var(--track-a); margin: 8px 0 10px; }
+    .meter-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 999px; overflow: hidden; background: linear-gradient(90deg, color-mix(in srgb, var(--chart-actual) 55%, var(--surface)), var(--chart-actual)); box-shadow: 0 2px 6px color-mix(in srgb, var(--chart-actual) 45%, transparent); }
+    .meter-need { position: absolute; top: -4px; bottom: -4px; width: 2px; border-radius: 2px; background: var(--fg); opacity: .8; }
     .meter-labels { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; color: var(--muted); }
     .history { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
     .history li { background: var(--soft); border-radius: 10px; padding: 8px 12px; }
@@ -102,9 +106,10 @@
     .check-row input:checked + .box::after { content: "\2713"; } /* a real mark, so it still shows in Windows high-contrast mode */
     @media (forced-colors: active) { .check-row .box { border-color: CanvasText; color: CanvasText; } }
     .check-row input:focus-visible + .box { outline: 3px solid var(--blue); outline-offset: 2px; }
-    .tile { background: var(--soft); border-radius: 12px; padding: 12px 14px; }
-    .tile b { display: block; font-size: 26px; line-height: 1.2; }
-    .tile span { font-size: 14px; color: var(--muted); display: block; }
+    .tile { position: relative; display: flex; flex-direction: column; gap: 2px; min-width: 0; background: var(--surface); border: 1px solid color-mix(in srgb, var(--line) 55%, transparent); border-radius: 16px; padding: 12px 14px; box-shadow: var(--shadow); }
+    .tile b { display: block; font-size: 28px; line-height: 1.15; }
+    .tile > span { font-size: 14px; color: var(--muted); display: block; }
+    .hero-row .big-pct.pill { font-size: .9em; padding: .2em .7em; }
     .tile .pct { display: block; font-size: 13px; font-weight: 700; margin-top: 4px; }
     .tiles-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .tiles-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -112,9 +117,12 @@
     @media (max-width: 400px) { .tiles-3 { gap: 6px; } .tiles-3 .tile { padding: 10px 8px; } .tiles-3 .tile b { font-size: 22px; } }
     .tiles-h { font-size: 15px; margin: 4px 0 -2px; }
     /* Goal tiles: a bar toward each goal (darker gold, 3:1 on the tile in both themes); the text says the same. */
-    .goal-bar { display: block; height: 6px; border-radius: 999px; background: var(--line); margin: 8px 0 4px; overflow: hidden; }
-    .goal-bar i { display: block; height: 100%; border-radius: 999px; background: var(--chart-pace); }
-    .tile.met { box-shadow: inset 0 0 0 2px var(--chart-pace); }
+    .goal-bar { display: block; height: 6px; border-radius: 999px; background: var(--track-k); margin: 8px 0 4px; overflow: hidden; }
+    .goal-bar i { position: relative; display: block; height: 100%; border-radius: 999px; overflow: hidden; background: linear-gradient(90deg, color-mix(in srgb, var(--chart-asks) 55%, var(--surface)), var(--chart-asks)); }
+    .tile.a .goal-bar { background: var(--track-a); }
+    .tile.a .goal-bar i { background: linear-gradient(90deg, color-mix(in srgb, var(--chart-actual) 55%, var(--surface)), var(--chart-actual)); }
+    .tile.met { box-shadow: inset 0 0 0 2px var(--ok), var(--shadow); }
+    .tile.met .goal-bar i { background: var(--ok); }
     /* Organizations: the recruiter's own list in a tinted box, then a divider before everyone else's. */
     .orgs-mine { background: var(--soft); border-left: 4px solid var(--gold); border-radius: 12px; padding: 14px; }
     .review-item { background: var(--soft); border-left: 4px solid var(--gold); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
@@ -125,6 +133,50 @@
     #board-chart-slot #chart-card { border: 0; padding: 0; background: none; }
     .family-card { border: 2px solid var(--line); border-radius: 14px; padding: 12px; }
     .family-card h4 { margin: 0 0 8px; font-size: 17px; }
+    /* Modern charts, part 2 (Owner, Dec 19 2026): pills, tinted meters with a gradient fill, stat cards with the
+       label on top, colored by measure (asks purple, slots blue). */
+    .pill { display: inline-flex; align-items: center; gap: 4px; border-radius: 999px; padding: 2px 10px; font: 700 13px/1.4 var(--body); white-space: nowrap; }
+    .pill-a { background: var(--track-a); color: var(--fg); }
+    .pill-k { background: var(--track-k); color: var(--fg); }
+    .pill-ok { background: var(--ok-bg); color: var(--ok); }
+    .pill-bad { background: var(--bad-bg); color: var(--error); }
+    .pill-muted { background: var(--soft); color: var(--muted); }
+    .hero-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap; }
+    .hero-row .pill { font-size: 15px; padding: 4px 12px; }
+    .meter .ms-dot { position: absolute; top: 1px; width: 8px; height: 8px; margin-left: -4px; border-radius: 50%; background: var(--chart-pace); box-shadow: 0 0 0 2px var(--surface); }
+    .meter .ms-lab { position: absolute; top: 16px; transform: translateX(-50%); font-size: 12px; font-weight: 600; color: var(--muted); white-space: nowrap; }
+    .meter .ms-lab.r { transform: translateX(-100%); }
+    .meter .ms-lab.l { transform: none; }
+    .meter .ms-lab.up { top: auto; bottom: 16px; }
+    .meter.labeled { margin: 26px 0 30px; }
+    @media (max-width: 599px) { .meter .ms-lab:not(.up) { display: none; } .meter.labeled { margin-bottom: 10px; } }
+    .meter.k { background: var(--track-k); }
+    .meter.k .meter-fill { background: linear-gradient(90deg, color-mix(in srgb, var(--chart-asks) 55%, var(--surface)), var(--chart-asks)); box-shadow: 0 2px 6px color-mix(in srgb, var(--chart-asks) 45%, transparent); }
+    .meter .meter-need.soft { background: var(--muted); opacity: .7; }
+    .tile .lab { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--muted); }
+    .tile.a .lab::before, .tile.k .lab::before, .big-stat.k-slots > span::before, .big-stat.k-pace > span::before, .big-stat.k-asks > span::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--chart-actual); }
+    .tile.k .lab::before, .big-stat.k-asks > span::before { background: var(--chart-asks); }
+    .big-stat.k-pace > span::before { background: var(--chart-pace); }
+    .tile .row { display: flex; align-items: center; justify-content: space-between; gap: 4px 6px; flex-wrap: wrap; }
+    .tile .sub { font-size: 13px; color: var(--muted); }
+    .tile .sub > span { display: block; }
+    .spark { display: block; width: 100%; height: 30px; margin-top: 4px; }
+    .kpis { grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); }
+    @media (max-width: 420px) { .kpis { gap: 8px; } .kpis .tile { padding: 10px; } .kpis .tile b { font-size: 24px; } .kpis .pill { font-size: 12px; padding: 1px 7px; } }
+    .two-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+    .sub-card { border: 1px solid color-mix(in srgb, var(--line) 55%, transparent); border-radius: 18px; padding: 14px 16px; box-shadow: var(--shadow); background: var(--surface); gap: 6px; }
+    .sub-card .hero-num { font-size: 44px; }
+    .sub-card .meter { margin: 6px 0; }
+    .sub-card .note { font-size: 14px; }
+    .card-lab { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 13px; font-weight: 600; color: var(--muted); }
+    .card-lab::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--chart-actual); }
+    .card-lab.k::before { background: var(--chart-asks); }
+    /* Shine: a soft light runs across a bar twice when its number changes (off for reduced motion). */
+    .meter-fill::after, .goal-bar i::after, .big-mini i::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, .75) 50%, transparent 100%) no-repeat; background-size: 40% 100%; background-position: -60% 0; opacity: 0; }
+    .shine::after { animation: shine 1.6s cubic-bezier(.45, 0, .55, 1) 2; }
+    @keyframes shine { 0% { background-position: -60% 0; opacity: .9; } 55% { background-position: 160% 0; opacity: .9; } 100% { background-position: 160% 0; opacity: 0; } }
+    @media (prefers-reduced-motion: reduce) { .shine::after { animation: none; } }
+    @media (forced-colors: active) { .shine::after { animation: none; } }
     .legend { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 14px; color: var(--muted); margin: 0; padding: 0; list-style: none; }
     .key { display: inline-block; width: 16px; height: 0; margin-right: 6px; vertical-align: middle; border-top: 2.5px solid; }
     .key-area { height: 10px; border-radius: 3px; border-top-color: var(--chart-actual); background: color-mix(in srgb, var(--chart-actual) 22%, transparent); }
@@ -182,8 +234,6 @@
     .tip .tk-pace { border-top: 2px dotted var(--chart-pace); }
     .tip .tk-asks { border-top-color: var(--chart-asks); }
     #board-asks .hero-num { color: var(--chart-asks); }
-    #board-asks .goal-bar { height: 8px; margin: 6px 0 0; }
-    #board-asks .goal-bar i { background: var(--chart-asks); }
     .ppl th, .ppl td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
     .ppl th:nth-child(n+2), .ppl td:nth-child(n+2) { text-align: right; white-space: nowrap; }
     .ppl th button { background: none; border: 0; padding: 6px 0; min-height: 44px; font: 700 15px var(--body); color: var(--fg); cursor: pointer; }
@@ -203,8 +253,11 @@
     table { width: 100%; border-collapse: collapse; font-size: 15px; font-variant-numeric: tabular-nums; }
     th, td { text-align: left; padding: 6px 4px; border-bottom: 1px solid var(--line); }
     .milestones { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
-    .milestones li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 14px; background: var(--soft); border-radius: 12px; }
-    .milestones small { display: block; color: var(--muted); font-size: 14px; }
+    .milestones li { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; background: var(--surface); border: 1px solid color-mix(in srgb, var(--line) 55%, transparent); border-radius: 16px; box-shadow: var(--shadow); }
+    .ms-top, .ms-bot { display: flex; justify-content: space-between; align-items: center; gap: 4px 10px; flex-wrap: wrap; }
+    .ms-top b { font-size: 16px; }
+    .ms-bot { font-size: 13px; color: var(--muted); }
+    .milestones .meter { height: 8px; margin: 2px 0; }
     .status { font-weight: 700; font-size: 15px; white-space: nowrap; }
     .st-met { color: var(--ok); }
     .st-missed { color: var(--error); }
@@ -247,7 +300,6 @@
     .tb:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
     .note.warn { color: var(--error); font-weight: 600; }
     .slot-alert { margin: 0; padding: 10px 12px; border-radius: 10px; border-left: 4px solid var(--gold); background: var(--soft); font-size: 15px; }
-    .tile .sub { font-size: 13px; }
     .label { font-weight: 600; }
     .board small { color: var(--muted); white-space: nowrap; }
     /* Activity by person (admins only): one stacked bar per person, scaled to the most active person in the period. */
@@ -362,11 +414,13 @@
     .lb-head .on { color: var(--fg); }
     .big-more { margin: .2em .7em 0; color: var(--muted); font-weight: 600; }
     .big-hero { margin: 0; display: flex; align-items: baseline; gap: .4em; flex-wrap: wrap; }
-    .big-hero b { font-size: 4.4em; line-height: 1; font-variant-numeric: tabular-nums; }
+    .big-hero b { font-size: 3.4em; line-height: 1; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
     .big-hero span { font-size: 1.2em; color: var(--muted); font-weight: 600; }
-    .big-meter { position: relative; height: .7em; border-radius: 999px; background: var(--soft); }
-    .big-meter i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 999px; background: var(--chart-actual); }
-    .big-meter em { position: absolute; top: -.3em; bottom: -.3em; width: 3px; background: var(--fg); }
+    .big-meter.meter { height: .55em; margin: 1.3em 0 1.4em; }
+    .big-meter .meter-need { top: -.25em; bottom: -.25em; width: 3px; }
+    .big-meter .ms-dot { width: .45em; height: .45em; top: .05em; margin-left: -.22em; }
+    .big-meter .ms-lab, .big-meter .ms-lab:not(.up) { display: block; font-size: .55em; top: 1.5em; }
+    .big-meter .ms-lab.up { top: auto; bottom: 1.5em; }
     .big-chart svg { width: 100%; height: auto; display: block; }
     .big-un-head { display: flex; align-items: center; justify-content: space-between; gap: 1em; flex-wrap: wrap; }
     .big-un-head p { margin: 0; font-size: .8em; color: var(--muted); }
@@ -383,30 +437,31 @@
     #big-progress .big-cols { flex: 1; grid-template-rows: minmax(0, 1fr); }
     .big-chart { flex: 1; min-height: 0; }
     #big-progress .big-chart svg { height: 100%; }
-    #big-progress .big-panel { overflow: hidden; }
-    .big-meter u { position: absolute; top: 2.2em; transform: translateX(-50%); white-space: nowrap; font-size: .55em; font-weight: 600; color: var(--muted); text-decoration: none; }
-    .big-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5em, 1fr)); gap: .8em; margin-top: .9em; }
-    .big-stat { background: var(--soft); border-radius: .6em; padding: .55em .9em; display: flex; flex-direction: column; gap: .15em; border-top: .22em solid transparent; }
-    .big-stat b { font-size: 2.1em; line-height: 1.05; font-variant-numeric: tabular-nums; }
-    .big-stat span { font-size: .8em; font-weight: 600; color: var(--muted); }
-    .big-stat small { font-size: .65em; color: var(--muted); }
-    .big-stat.k-slots { border-top-color: var(--chart-actual); }
-    .big-stat.k-pace { border-top-color: var(--chart-pace); }
-    .big-stat.k-asks { border-top-color: var(--chart-asks); }
-    .big-stat.k-asks b { color: var(--chart-asks); }
-    .big-mini { height: .35em; border-radius: 999px; background: var(--line); margin-top: .35em; overflow: hidden; }
-    .big-mini i { display: block; height: 100%; background: var(--chart-actual); }
-    .big-stat.k-asks .big-mini i { background: var(--chart-asks); }
+    #big-progress .big-panel { overflow: hidden; background: var(--surface); border: 1px solid color-mix(in srgb, var(--line) 55%, transparent); border-radius: .9em; box-shadow: var(--shadow); }
+    .big-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5em, 1fr)); gap: .7em; }
+    .big-stat { background: var(--surface); border: 1px solid color-mix(in srgb, var(--line) 55%, transparent); border-radius: .9em; padding: .5em .8em .45em; display: flex; flex-direction: column; gap: .1em; box-shadow: var(--shadow); min-width: 0; }
+    .big-stat > span { display: flex; align-items: center; gap: .4em; font-size: .68em; font-weight: 600; color: var(--muted); }
+    .big-stats .big-stat > span::before { width: .55em; height: .55em; }
+    .big-stat .row { display: flex; align-items: center; gap: .3em; flex-wrap: wrap; }
+    .big-stat b { font-size: 1.7em; line-height: 1.1; font-variant-numeric: tabular-nums; }
+    .big-stat .pill { font-size: .5em; }
+    .big-stat small { font-size: .62em; color: var(--muted); }
+    .big-stat .spark { height: 1.2em; margin-top: .15em; }
+    .big-mini { height: .35em; border-radius: 999px; background: var(--track-a); margin: .3em 0 .1em; overflow: hidden; }
+    .big-mini i { position: relative; display: block; height: 100%; border-radius: 999px; overflow: hidden; background: linear-gradient(90deg, color-mix(in srgb, var(--chart-actual) 55%, var(--surface)), var(--chart-actual)); }
+    .big-stat.k-asks .big-mini { background: var(--track-k); }
+    .big-stat.k-asks .big-mini i { background: linear-gradient(90deg, color-mix(in srgb, var(--chart-asks) 55%, var(--surface)), var(--chart-asks)); }
     /* Cards grow to fill the panel but never shrink below their words; many milestones scroll (review on #83). */
-    .big-ms { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .7em; flex: 1; min-height: 0; overflow-y: auto; }
-    .big-ms li { flex: 1 0 auto; background: var(--surface); border-radius: .55em; border-left: .3em solid var(--chart-pace); padding: .6em .9em; display: flex; flex-direction: column; justify-content: center; gap: .2em; min-height: 0; }
-    .big-ms .ms-t { display: flex; justify-content: space-between; gap: .6em; font-weight: 700; }
+    .big-ms { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .55em; flex: 1; min-height: 0; overflow-y: auto; }
+    .big-ms li { flex: 1 0 auto; background: var(--soft); border: 1px solid var(--line); border-radius: .55em; padding: .35em .8em; display: flex; flex-direction: column; justify-content: center; gap: .2em; min-height: 0; line-height: 1.3; }
+    .big-ms .ms-t { display: flex; justify-content: space-between; align-items: center; gap: .6em; font-weight: 700; font-size: .82em; }
     .big-ms .ms-t span:last-child { color: var(--muted); font-weight: 600; white-space: nowrap; }
     .big-ms .ms-n { display: flex; align-items: baseline; gap: .35em; flex-wrap: wrap; }
-    .big-ms .ms-n b { font-size: 1.9em; line-height: 1; font-variant-numeric: tabular-nums; }
-    .big-ms .ms-n span { color: var(--muted); font-weight: 600; font-size: .85em; }
-    .big-ms small { color: var(--muted); font-size: .68em; }
-    .big-ms li.met { border-left-color: var(--ok); }
+    .big-ms .ms-n b { font-size: 1.25em; line-height: 1; font-variant-numeric: tabular-nums; }
+    .big-ms .ms-n span { color: var(--muted); font-weight: 600; font-size: .72em; }
+    .big-ms small { color: var(--muted); font-size: .6em; }
+    .big-ms .big-mini { margin: .1em 0; height: .4em; }
+    .big-ms li.met { border-color: var(--ok); }
     .big-ms li.met .ms-n b { color: var(--ok); }
     .big-ms li.missed { opacity: .7; }
     .big-ms li.empty { border-left-color: var(--line); }
@@ -526,14 +581,17 @@
         <section class="card" aria-labelledby="h-public">
           <h2 id="h-public" tabindex="-1">We need community judges</h2>
           <div aria-live="polite">
-            <p class="hero"><span class="hero-num" id="slots-now">–</span> <span class="hero-of">of <span id="slots-need">–</span> judge slots filled</span></p>
-            <div class="meter" id="meter" role="img" aria-label="Judge slots filled"><div class="meter-fill" id="meter-fill" style="width:0"></div><div class="meter-need" id="meter-need" hidden></div></div>
+            <div class="hero-row">
+              <p class="hero"><span class="hero-num" id="slots-now">–</span> <span class="hero-of">of <span id="slots-need">–</span> judge slots filled</span></p>
+              <span class="pill pill-a" id="slots-pct" hidden></span>
+            </div>
+            <div class="meter labeled" id="meter" role="img" aria-label="Judge slots filled"><div class="meter-fill" id="meter-fill" style="width:0"></div><div class="meter-need" id="meter-need" hidden></div></div>
             <div class="meter-labels"><span id="meter-pct">Loading progress…</span><span id="meter-target">Club target: –</span></div>
           </div>
-          <div class="tiles">
-            <div class="tile"><b id="t-days">–</b><span id="t-days-label">days until the tournament</span></div>
-            <div class="tile"><b id="t-pace">–</b><span id="t-pace-label">compared with our pace</span></div>
-            <div class="tile" id="tile-judges" hidden><b id="t-judges"></b><span>judges signed up</span></div>
+          <div class="tiles kpis">
+            <div class="tile"><span class="lab" id="t-days-lab">Days to go</span><b id="t-days">–</b><span class="sub" id="t-days-label"></span></div>
+            <div class="tile"><span class="lab">Vs. pace</span><div class="row"><b id="t-pace">–</b><span id="t-pace-pill"></span></div><span class="sub" id="t-pace-label">compared with our pace</span></div>
+            <div class="tile a" id="tile-judges" hidden><span class="lab">Judges</span><div class="row"><b id="t-judges"></b><span id="t-judges-pill"></span></div><span class="sub">signed up</span><span id="t-judges-spark"></span></div>
           </div>
           <p class="note" id="updated"></p>
           <h3 id="h-facts">What it takes</h3>
@@ -666,8 +724,8 @@
           <div class="stack" id="no-slots" role="status" hidden></div>
           <h3 class="tiles-h" id="h-you-tiles">Your goals</h3>
           <div class="tiles tiles-2" aria-labelledby="h-you-tiles">
-            <div class="tile"><b id="h-asks">0</b><span id="h-asks-l">asks</span><small class="pct" id="h-asks-p"></small></div>
-            <div class="tile"><b id="h-slots">0</b><span id="h-slots-l">slots filled</span><small class="pct" id="h-slots-p"></small></div>
+            <div class="tile k"><span class="lab" id="h-asks-l">Asks</span><div class="row"><b id="h-asks">0</b></div><small class="sub" id="h-asks-p"></small></div>
+            <div class="tile a"><span class="lab" id="h-slots-l">Slots filled</span><div class="row"><b id="h-slots">0</b></div><small class="sub" id="h-slots-p"></small></div>
           </div>
           <p class="note">Asks are your goal. Slots filled come from judges who registered on NCFCA, added by the club, and count toward the club goal. Said yes so far: <b id="h-yes">0</b> (what you reported; only you see this).</p>
           <section class="stack" id="family-wrap" aria-labelledby="h-family-tiles" hidden>
@@ -676,8 +734,8 @@
           </section>
           <h3 class="tiles-h" id="h-club-tiles">Club goals</h3>
           <div class="tiles tiles-2" aria-labelledby="h-club-tiles">
-            <div class="tile"><b id="h-casks">0</b><span id="h-casks-l">club asks</span><small class="pct" id="h-casks-p"></small></div>
-            <div class="tile"><b id="h-cslots">0</b><span id="h-cslots-l">slots filled</span><small class="pct" id="h-cslots-p"></small></div>
+            <div class="tile k"><span class="lab" id="h-casks-l">Club asks</span><div class="row"><b id="h-casks">0</b></div><small class="sub" id="h-casks-p"></small><span id="h-casks-spark"></span></div>
+            <div class="tile a"><span class="lab" id="h-cslots-l">Slots filled</span><div class="row"><b id="h-cslots">0</b></div><small class="sub" id="h-cslots-p"></small><span id="h-cslots-spark"></span></div>
           </div>
           <section class="stack" aria-labelledby="h-list-reg"><h3 id="h-list-reg">Registered</h3><ul class="plist" id="list-reg"></ul></section>
           <section class="stack" aria-labelledby="h-list-yes"><h3 id="h-list-yes">Said yes</h3><ul class="plist" id="list-yes"></ul></section>
@@ -774,15 +832,22 @@
       <section class="card" id="view-board" aria-labelledby="h-board" hidden>
         <h2 id="h-board" tabindex="-1">Club progress</h2>
         <!-- Overall progress toward the slots we need: the public numbers and the public chart card, moved here while shown. -->
-        <section class="stack" id="board-progress" aria-label="Overall progress" hidden>
+        <div class="two-col">
+        <section class="stack sub-card" id="board-progress" aria-label="Overall progress" hidden>
+          <p class="card-lab">Slots filled &middot; the club&rsquo;s goal</p>
           <p class="hero"><span class="hero-num" id="board-slots">–</span> <span class="hero-of" id="board-slots-of"></span></p>
+          <div class="meter" id="board-meter" aria-hidden="true"><div class="meter-fill" id="board-meter-fill"></div><div class="meter-need" id="board-meter-need"></div></div>
+          <div class="meter-labels"><span id="board-slots-by"></span><span class="pill pill-a" id="board-slots-pct"></span></div>
         </section>
         <!-- Club asks (students and parents) toward the club ask goal; parents' asks also raise the stretch goal. -->
-        <section class="stack" id="board-asks" aria-label="Club asks" hidden>
+        <section class="stack sub-card" id="board-asks" aria-label="Club asks" hidden>
+          <p class="card-lab k">Club asks &middot; everyone&rsquo;s goal</p>
           <p class="hero"><span class="hero-num" id="board-asks-n">–</span> <span class="hero-of" id="board-asks-of"></span></p>
-          <span class="goal-bar" aria-hidden="true"><i id="board-asks-bar"></i></span>
+          <div class="meter k" id="board-asks-meter" aria-hidden="true"><div class="meter-fill" id="board-asks-bar"></div><div class="meter-need soft" id="board-asks-goal"></div></div>
+          <div class="meter-labels"><span id="board-asks-split"></span><span class="pill pill-k" id="board-asks-pct"></span></div>
           <p class="note" id="board-asks-note"></p>
         </section>
+        </div>
         <!-- The public chart card moves here while Club progress is open (with the asks line added). -->
         <div id="board-chart-slot"></div>
         <p class="note">Asks are each person&rsquo;s goal. Slots filled, from judges who registered on NCFCA, are the club&rsquo;s goal.</p>
@@ -855,8 +920,8 @@
           </div>
         </div>
         <div class="stack" id="big-progress" hidden>
-          <p class="big-hero"><b id="big-slots"></b><span id="big-slots-of"></span></p>
-          <div class="big-meter" id="big-meter" aria-hidden="true"><i id="big-meter-fill"></i><em id="big-meter-need"></em></div>
+          <div class="hero-row"><p class="big-hero"><b id="big-slots"></b><span id="big-slots-of"></span></p><span class="pill pill-a big-pct" id="big-slots-pct" hidden></span></div>
+          <div class="meter big-meter" id="big-meter" aria-hidden="true"><div class="meter-fill" id="big-meter-fill"></div><div class="meter-need" id="big-meter-need"></div></div>
           <div class="big-stats" id="big-progress-tiles"></div>
           <div class="big-cols">
             <div class="big-panel"><h3 id="big-chart-h">Slots filled over time</h3>
@@ -1423,6 +1488,7 @@
       ['big-club-tiles', 'big-club-students', 'big-club-families', 'big-progress-tiles', 'big-chart', 'big-ms', 'big-lb', 'big-week'].forEach(function (id) { var el = $(id); while (el.firstChild) el.removeChild(el.firstChild); });
       ['big-stamp', 'big-eyebrow', 'big-slots', 'big-slots-of', 'big-lb-count'].forEach(function (id) { $(id).textContent = ''; });
       $('big-meter-fill').style.width = '0';
+      $('big-slots-pct').hidden = true;
       $('big-meter-need').style.left = '0';
       say('msg-big', '');
       $('board-asks').hidden = true;
@@ -1921,14 +1987,17 @@
       $(id + '-p').title = goal ? 'Goal: ' + num(goal) : '';
     }
 
-    /** The goal part of a tile: a bar (full at the goal) and "Goal: 7 · 42%", or "✓ Goal met: 7 · 114%". */
+    /** The goal part of a tile: a pill with the share of the goal ("42%", or "✓ Goal met") beside the count, a bar (full at
+     *  the goal), and "Goal: 7 · 4 to go" or "✓ Goal met: 7 · 114%". */
     function goalLine(el, count, goal) {
       while (el.firstChild) el.removeChild(el.firstChild);
-      var tileEl = el.parentNode;
+      var tileEl = el.parentNode, row = tileEl && tileEl.querySelector('.row');
       if (tileEl) tileEl.classList.remove('met');
+      if (row) Array.prototype.slice.call(row.querySelectorAll('.pill')).forEach(function (x) { row.removeChild(x); });
       if (count === null) { el.textContent = 'Not entered yet'; return; }
       if (!goal) return;
       var pct = Math.floor(count * 100 / goal), met = count >= goal;
+      if (row) row.appendChild(pill(met ? '✓ Goal met' : pct + '%', met ? 'pill-ok' : tileEl.classList.contains('a') ? 'pill-a' : 'pill-k'));
       var bar = document.createElement('span');
       bar.className = 'goal-bar';
       bar.setAttribute('aria-hidden', 'true');
@@ -1936,8 +2005,79 @@
       fill.style.width = Math.min(100, pct) + '%';
       bar.appendChild(fill);
       el.appendChild(bar);
-      el.appendChild(document.createTextNode((met ? '\u2713 Goal met: ' : 'Goal: ') + num(goal) + ' \u00b7 ' + pct + '%'));
+      el.appendChild(document.createTextNode((met ? '\u2713 Goal met: ' + num(goal) + ' \u00b7 ' + pct + '%' : 'Goal: ' + num(goal) + ' \u00b7 ' + num(goal - count) + ' to go')));
+      if (tileEl && tileEl.getAttribute('data-shone') !== String(count)) { tileEl.setAttribute('data-shone', String(count)); shine(fill); }
       if (met && tileEl) tileEl.classList.add('met');
+    }
+
+    // A small pill. A leading arrow is hidden from screen readers, which hear `sr` instead (e.g. " new this week").
+    function pill(words, cls, sr) {
+      var p = document.createElement('span');
+      p.className = 'pill ' + cls;
+      var arrow = /^[\u25b2\u25bc]/.test(words) ? words.charAt(0) : '';
+      if (arrow) { var a = text('span', arrow); a.setAttribute('aria-hidden', 'true'); p.appendChild(a); words = words.slice(1); }
+      p.appendChild(document.createTextNode(words));
+      if (sr) p.appendChild(text('span', sr, 'sr'));
+      return p;
+    }
+    function fillPill(id, words, cls, sr) { var box = clearEl(id); if (words) box.appendChild(pill(words, cls, sr)); }
+
+    // Sparkline: a running total over the last 30 days, as a soft filled curve. Decorative: the number beside it says it.
+    var sparkSeq = 0;
+    function spark(box, values, kind) {
+      while (box.firstChild) box.removeChild(box.firstChild);
+      if (!values || values.length < 2) return;
+      var W = 120, H = 30, max = Math.max.apply(null, values) || 1, n = values.length - 1;
+      var root = svg('svg', { viewBox: '0 0 ' + W + ' ' + H, preserveAspectRatio: 'none', 'class': 'spark', 'aria-hidden': 'true', focusable: 'false' }, box);
+      var color = kind === 'k' ? 'var(--chart-asks)' : 'var(--chart-actual)', id = 'sp' + (++sparkSeq);
+      var grad = svg('linearGradient', { id: id, x1: 0, y1: 0, x2: 0, y2: 1 }, svg('defs', {}, root));
+      svg('stop', { offset: '0', 'stop-color': color, 'stop-opacity': .28 }, grad);
+      svg('stop', { offset: '1', 'stop-color': color, 'stop-opacity': 0 }, grad);
+      var d = smoothPath(values.map(function (v, i) { return [W * i / n, H - 3 - (H - 6) * v / max]; }));
+      svg('path', { d: d + ' L' + W + ',' + H + ' L0,' + H + ' Z', fill: 'url(#' + id + ')' }, root);
+      svg('path', { d: d, fill: 'none', stroke: color, 'stroke-width': 2.2, 'vector-effect': 'non-scaling-stroke', 'stroke-linecap': 'round' }, root);
+    }
+    // A running total on a day, from its change points [{ date, <key> }] (null counts are skipped).
+    function totalOn(points, key, day) {
+      var v = 0;
+      (points || []).forEach(function (p) { if (p && p.date <= day && typeof p[key] === 'number') v = p[key]; });
+      return v;
+    }
+    function last30(points, key, today) {
+      var out = [];
+      for (var i = 29; i >= 0; i--) out.push(totalOn(points, key, addDays(today, -i)));
+      return out;
+    }
+
+    // Shine: a soft light runs across a bar twice. With a key, only when the key (the number) changes.
+    function shine(el, key) {
+      if (!el || !motionOk()) return;
+      if (key !== undefined) { if (el.getAttribute('data-shone') === String(key)) return; el.setAttribute('data-shone', String(key)); }
+      el.classList.remove('shine');
+      void el.offsetWidth; // restart the animation
+      el.classList.add('shine');
+      // Done: drop the class, or showing a hidden screen again would replay it (review on #92).
+      el.addEventListener('animationend', function () { el.classList.remove('shine'); }, { once: true });
+    }
+
+    // Milestone dots on a slots meter whose full width is `max`; with labels, each dot's goal and the slots needed.
+    function meterMarks(meter, s, max, labels) {
+      Array.prototype.slice.call(meter.querySelectorAll('.ms-dot, .ms-lab')).forEach(function (el) { meter.removeChild(el); });
+      var lastAt = -1;
+      function lab(at, words, up) {
+        var l = text('span', words, 'ms-lab' + (up ? ' up' : '') + (at > .85 ? ' r' : at < .12 ? ' l' : ''));
+        l.style.left = (100 * at) + '%';
+        meter.appendChild(l);
+      }
+      s.milestones.forEach(function (m) {
+        if (!(m.slots > 0) || m.slots > max) return;
+        var at = m.slots / max, dot = document.createElement('span');
+        dot.className = 'ms-dot';
+        dot.style.left = (100 * at) + '%';
+        meter.appendChild(dot);
+        if (labels && at - lastAt > .22) { lab(at, num(m.slots) + ' by ' + fmtDate(m.date)); lastAt = at; } // close ones keep just the dot
+      });
+      if (labels) lab(s.need / max, num(s.need) + ' needed', true);
     }
 
     /** " by 12 judges" after a slots headline (every registered judge, 0-slot ones too); empty when the count is unknown. */
@@ -1954,7 +2094,7 @@
     function slotsTile(id, credit) {
       var c = credit || {};
       $(id).textContent = num(c.slots || 0);
-      $(id + '-l').textContent = 'slots filled';
+      $(id + '-l').textContent = 'Slots filled';
       goalLine($(id + '-p'), c.slots || 0, 0);
       $(id + '-p').textContent = judgesLine(c.judges || 0);
       $(id + '-p').title = '';
@@ -1966,6 +2106,13 @@
         var who = (j.first_name || 'A judge') + (j.last_initial ? ' ' + j.last_initial + '.' : '');
         box.appendChild(text('p', who + ' is registered but hasn\u2019t signed up for any judging slots yet. You may want to follow up.', 'slot-alert'));
       });
+    }
+
+    // Club goal tiles on the hub: the last 30 days of club asks (once the club board has loaded) and slots filled.
+    function hubSparks() {
+      var today = lastStats ? lastStats.today : null, a = asksInfo();
+      spark($('h-casks-spark'), today && a ? last30(a.days, 'asks', today) : null, 'k');
+      spark($('h-cslots-spark'), today ? last30(lastStats.chart.points, 'slots', today) : null, 'a');
     }
 
     // A parent recruiting as "Me": one card per student in their family, with the same tiles as "You".
@@ -1981,13 +2128,16 @@
         var row = document.createElement('div');
         row.className = 'tiles tiles-2';
         // Asks against the student's goal; slots filled (no personal goal) with the judges they came from.
-        [[st.asks, 'asks', g.asksPerStudent], [st.slots, 'slots filled', 0, judgesLine(st.judges || 0)]].forEach(function (t) {
+        [[st.asks, 'Asks', g.asksPerStudent, '', 'k'], [st.slots, 'Slots filled', 0, judgesLine(st.judges || 0), 'a']].forEach(function (t) {
           var el = document.createElement('div');
-          el.className = 'tile';
-          el.appendChild(text('b', num(t[0] || 0)));
-          el.appendChild(text('span', t[1]));
+          el.className = 'tile ' + t[4];
+          el.appendChild(text('span', t[1], 'lab'));
+          var valRow = document.createElement('div');
+          valRow.className = 'row';
+          valRow.appendChild(text('b', num(t[0] || 0)));
+          el.appendChild(valRow);
           var pct = document.createElement('small');
-          pct.className = 'pct';
+          pct.className = 'sub';
           el.appendChild(pct);
           goalLine(pct, t[0] || 0, t[2]);
           if (t[3]) pct.textContent = t[3];
@@ -2013,11 +2163,12 @@
       $('next-log').hidden = copy[1] === 'Log an invite';
       // Two rows: asks are the personal goal and registered slots are the club's. "Said yes" is only for the recruiter.
       var c = r.club || {};
-      tile('h-asks', h.counts.asks, 'asks', g.asksPerStudent);
+      tile('h-asks', h.counts.asks, 'Asks', g.asksPerStudent);
       slotsTile('h-slots', r.credit);
       $('h-yes').textContent = num(h.counts.said_yes || 0);
-      tile('h-casks', c.asks, 'club asks', c.ask_goal);
-      tile('h-cslots', c.slots, 'slots filled', c.slot_goal);
+      tile('h-casks', c.asks, 'Club asks', c.ask_goal);
+      tile('h-cslots', c.slots, 'Slots filled', c.slot_goal);
+      hubSparks();
       var cj = judgesLine(c.judges);
       if (cj && typeof c.slots === 'number') $('h-cslots-p').appendChild(text('span', cj, 'sub'));
       var ns = $('no-slots');
@@ -4133,12 +4284,19 @@
       $('board-asks').hidden = !a;
       if (!a) return;
       $('board-asks-n').textContent = num(a.total);
-      $('board-asks-of').textContent = (a.total === 1 ? 'club ask' : 'club asks') +
-        (a.goal ? ' \u00b7 Goal ' + num(a.goal) + ' \u00b7 ' + Math.floor(100 * a.total / a.goal) + '%' : '');
-      $('board-asks-bar').parentNode.hidden = !a.goal;
-      $('board-asks-bar').style.width = a.goal ? Math.min(100, 100 * a.total / a.goal) + '%' : '0';
-      $('board-asks-note').textContent = (a.goal ? 'Stretch goal: ' + num(a.stretch) + ' (goal ' + num(a.goal) + ' + ' + countOf(a.parents, 'asks') + ' parents logged). ' : '') +
-        'Students: ' + num(a.students) + ' \u00b7 Parents: ' + num(a.parents);
+      $('board-asks-of').textContent = (a.total === 1 ? 'club ask' : 'club asks') + (a.goal ? ' of ' + num(a.goal) : '');
+      // The bar runs to the stretch goal, with a mark at the goal.
+      var full = a.goal ? Math.max(a.stretch, a.total) : 0;
+      $('board-asks-meter').hidden = !a.goal;
+      $('board-asks-bar').style.width = a.goal ? (100 * a.total / full) + '%' : '0';
+      $('board-asks-goal').style.left = a.goal ? 'calc(' + (100 * a.goal / full) + '% - 1px)' : '0';
+      shine($('board-asks-bar'), a.total);
+      $('board-asks-split').textContent = 'Students ' + num(a.students) + ' \u00b7 Parents ' + num(a.parents);
+      $('board-asks-pct').hidden = !a.goal;
+      $('board-asks-pct').textContent = a.goal ? Math.floor(100 * a.total / a.goal) + '%' : '';
+      $('board-asks-note').textContent = a.goal ? 'Stretch goal: ' + num(a.stretch) + ' (goal ' + num(a.goal) + ' + ' + countOf(a.parents, 'asks') + ' parents logged)' : '';
+      $('board-asks-note').hidden = !a.goal;
+      hubSparks();
     }
 
     // Admins only: every active student and parent, sortable by name, asks, or slots, with the club total.
@@ -4431,44 +4589,40 @@
       var s = state.big.stats;
       var chart = clearEl('big-chart'), ms = clearEl('big-ms'), tiles = clearEl('big-progress-tiles');
       $('big-meter').hidden = !s; // never the last screen's bar under "unavailable"
+      $('big-slots-pct').hidden = true;
       if (!s) { $('big-slots').textContent = '–'; $('big-slots-of').textContent = 'Progress is unavailable right now.'; return; }
       var max = Math.max(s.target, s.need, s.slots);
       $('big-slots').textContent = num(s.slots);
-      $('big-slots-of').textContent = 'of ' + num(s.need) + ' slots' + byJudges(s.judges) + '\u00a0·\u00a0' + Math.floor(100 * s.slots / s.need) + '%';
+      $('big-slots-of').textContent = 'of ' + num(s.need) + ' slots' + byJudges(s.judges);
+      $('big-slots-pct').hidden = false;
+      $('big-slots-pct').textContent = Math.floor(100 * s.slots / s.need) + '%';
       $('big-meter-fill').style.width = (100 * s.slots / max) + '%';
       $('big-meter-need').style.left = 'calc(' + (100 * s.need / max) + '% - 1px)';
-      // Milestone targets marked on the bar.
-      Array.prototype.slice.call($('big-meter').querySelectorAll('.ms-mark')).forEach(function (el) { el.parentNode.removeChild(el); });
-      s.milestones.forEach(function (m) {
-        if (m.slots > max) return;
-        var tick = document.createElement('em'), at = 'calc(' + (100 * m.slots / max) + '% - 1px)';
-        tick.className = 'ms-mark';
-        tick.style.left = at;
-        $('big-meter').appendChild(tick);
-        var lab = text('u', num(m.slots) + ' by ' + fmtDate(m.date), 'ms-mark');
-        lab.style.left = (100 * m.slots / max) + '%';
-        $('big-meter').appendChild(lab);
-      });
+      meterMarks($('big-meter'), s, max, true); // milestone dots with their goals, and the slots needed
+      shine($('big-meter-fill')); // each time Progress shows, with the chart's heartbeat
       var bb = state.big.board, c = s.chart, total = dayIndex(c.start, c.end);
       var askGoal = bb && typeof bb.ask_goal === 'number' && bb.ask_goal > 0 ? bb.ask_goal : null;
       var asks = bb && typeof bb.total_asks === 'number' ? bb.total_asks : null;
-      // Five separate blocks: days to go, slots still needed, pace, club asks, judges.
-      var d = bigDays(s), left = Math.max(0, s.need - s.slots);
-      bigStat(tiles, d[0], d[1], s.phase === 'before' && s.chart ? 'Tournament ' + fmtDate(c.end) : '');
-      bigStat(tiles, num(left), left === 1 ? 'slot still needed' : 'slots still needed',
+      // Five separate blocks, each with its label on top: days to go, slots still needed, pace, club asks, judges.
+      var d = bigDays(s), left = Math.max(0, s.need - s.slots), cap = function (w) { return w.charAt(0).toUpperCase() + w.slice(1); };
+      var wk = bb && bb.week && typeof bb.week.slots === 'number' ? bb.week : null;
+      bigStat(tiles, d[0], cap(d[1]), s.phase === 'before' && s.chart ? 'Tournament ' + fmtDate(c.end) : '');
+      var need = bigStat(tiles, num(left), left === 1 ? 'Slot still needed' : 'Slots still needed',
         left > 0 && s.phase === 'before' && s.daysLeft > 0 ? 'about ' + num(Math.ceil(left / s.daysLeft)) + ' a day' : (left ? '' : 'Need met'), 'k-slots');
-      if (!s.updated || s.pace === null) bigStat(tiles, '–', 'pace starts with the first count', '', 'k-pace');
+      if (total > 0) spark(need.appendChild(document.createElement('div')), last30(c.points, 'slots', s.today), 'a');
+      if (!s.updated || s.pace === null) bigStat(tiles, '–', 'Vs. pace', 'Pace starts with the first count', 'k-pace');
       else {
         var diff = s.slots - Math.round(s.pace);
-        bigStat(tiles, (diff >= 0 ? '+' : '−') + num(Math.abs(diff)), diff >= 0 ? 'ahead of pace' : 'behind pace', 'Pace today: ' + num(Math.round(s.pace)) + ' slots', 'k-pace');
+        bigStat(tiles, (diff >= 0 ? '+' : '\u2212') + num(Math.abs(diff)), 'Vs. pace', 'Pace today: ' + num(Math.round(s.pace)) + ' slots', 'k-pace',
+          pill(diff >= 0 ? '\u25b2 Ahead' : '\u25bc Behind', diff >= 0 ? 'pill-ok' : 'pill-bad'));
       }
       if (asks !== null) {
-        var at = bigStat(tiles, num(asks), askGoal ? 'club asks \u00b7 goal ' + num(askGoal) : 'club asks',
-          askGoal ? Math.floor(100 * asks / askGoal) + '%' + (asks < askGoal ? ' \u00b7 ' + num(askGoal - asks) + ' to go' : ' \u00b7 goal met') : '', 'k-asks');
+        var at = bigStat(tiles, num(asks), askGoal ? 'Club asks \u00b7 goal ' + num(askGoal) : 'Club asks',
+          askGoal ? Math.floor(100 * asks / askGoal) + '%' + (asks < askGoal ? ' \u00b7 ' + num(askGoal - asks) + ' to go' : ' \u00b7 goal met') : '', 'k-asks',
+          wk && wk.asks > 0 ? pill('\u25b2' + num(wk.asks), 'pill-ok', ' new this week') : null);
         if (askGoal) at.insertBefore(miniBar(asks / askGoal), at.lastChild);
       }
-      var wk = bb && bb.week && typeof bb.week.slots === 'number' ? bb.week : null;
-      bigStat(tiles, typeof s.judges === 'number' ? num(s.judges) : '–', s.judges === 1 ? 'judge registered' : 'judges registered',
+      bigStat(tiles, typeof s.judges === 'number' ? num(s.judges) : '–', s.judges === 1 ? 'Judge registered' : 'Judges registered',
         wk && wk.slots > 0 ? '+' + num(wk.slots) + ' slots this week' : '');
       var ap = null;
       if (asks !== null && total > 0) {
@@ -4518,11 +4672,15 @@
       if (!s.milestones.length) ms.appendChild(text('li', 'No milestones yet.', 'empty'));
     }
 
-    function bigStat(box, value, label, note, cls) {
+    function bigStat(box, value, label, note, cls, tag) {
       var t = document.createElement('div');
       t.className = 'big-stat' + (cls ? ' ' + cls : '');
-      t.appendChild(text('b', value));
       t.appendChild(text('span', label));
+      var row = document.createElement('div');
+      row.className = 'row';
+      row.appendChild(text('b', value));
+      if (tag) row.appendChild(tag);
+      t.appendChild(row);
       t.appendChild(text('small', note || ''));
       box.appendChild(t);
       return t;
@@ -4535,6 +4693,7 @@
       var i = document.createElement('i');
       i.style.width = Math.max(0, Math.min(1, frac)) * 100 + '%';
       bar.appendChild(i);
+      shine(i);
       return bar;
     }
 
@@ -5072,27 +5231,41 @@
       $('meter-fill').style.width = (100 * s.slots / max) + '%';
       $('meter-need').style.left = 'calc(' + (100 * s.need / max) + '% - 1px)';
       $('meter-need').hidden = false; // hidden until real numbers arrive
+      meterMarks($('meter'), s, max, true);
+      shine($('meter-fill'), s.slots);
+      $('slots-pct').hidden = false;
+      $('slots-pct').textContent = Math.floor(100 * s.slots / s.need) + '%';
       $('meter').setAttribute('aria-label', num(s.slots) + ' of ' + num(s.need) + ' judge slots filled. Club target ' + num(s.target) + '.');
       $('meter-pct').textContent = Math.floor(100 * s.slots / s.need) + '% of the slots we need';
       $('meter-target').textContent = 'Club target: ' + num(s.target);
       $('updated').textContent = s.updated ? 'Updated ' + fmtDate(s.updated) + '.' : 'First count coming soon.';
       if (s.phase === 'before') {
+        $('t-days-lab').textContent = s.daysLeft === 1 ? 'Day to go' : 'Days to go';
         $('t-days').textContent = num(s.daysLeft);
-        $('t-days-label').textContent = s.daysLeft === 1 ? 'day until the tournament' : 'days until the tournament';
+        $('t-days-label').textContent = 'Tournament ' + fmtDate(s.chart.end);
       } else {
+        $('t-days-lab').textContent = 'Tournament';
         $('t-days').textContent = s.phase === 'during' ? 'Now' : 'Done';
-        $('t-days-label').textContent = s.phase === 'during' ? 'the tournament is this week' : 'the tournament is over';
+        $('t-days-label').textContent = s.phase === 'during' ? 'The tournament is this week' : 'The tournament is over';
       }
       if (!s.updated || s.pace === null) {
         $('t-pace').textContent = '–';
-        $('t-pace-label').textContent = 'pace starts with the first count';
+        fillPill('t-pace-pill', '');
+        $('t-pace-label').textContent = 'Pace starts with the first count';
       } else {
-        var diff = s.slots - s.pace;
-        $('t-pace').textContent = (diff >= 0 ? '▲ ' : '▼ ') + num(Math.abs(diff));
-        $('t-pace-label').textContent = diff >= 0 ? 'slots ahead of pace' : 'slots behind pace';
+        var diff = Math.round(s.slots - s.pace);
+        $('t-pace').textContent = (diff >= 0 ? '+' : '\u2212') + num(Math.abs(diff));
+        fillPill('t-pace-pill', diff >= 0 ? '\u25b2 Ahead' : '\u25bc Behind', diff >= 0 ? 'pill-ok' : 'pill-bad');
+        $('t-pace-label').textContent = 'Pace today: ' + num(Math.round(s.pace));
       }
       $('tile-judges').hidden = s.judges === null;
-      if (s.judges !== null) $('t-judges').textContent = num(s.judges);
+      if (s.judges !== null) {
+        $('t-judges').textContent = num(s.judges);
+        var gain = s.judges - totalOn(s.chart.points, 'judges', addDays(s.today, -7));
+        // Only before the tournament: the chart stops at its first day, so later gains would never age out (review on #92).
+        fillPill('t-judges-pill', gain > 0 && s.phase === 'before' ? '\u25b2' + num(gain) : '', 'pill-ok', ' new in the last 7 days');
+        spark($('t-judges-spark'), last30(s.chart.points, 'judges', s.today), 'a');
+      }
       if (/^https:\/\//.test(s.signupUrl || '')) $('signup').href = s.signupUrl;
       if (s.contactEmail) $('contact').textContent = s.contactEmail;
       if (s.club && s.lead) { state.club = { club: s.club, lead: s.lead }; applyClub(); }
@@ -5101,13 +5274,30 @@
 
       var list = $('milestones');
       while (list.firstChild) list.removeChild(list.firstChild);
-      var STATUS = { met: '✓ Met', upcoming: '○ Coming up', missed: '✕ Missed' };
+      // One card per milestone: its status (or days left), a bar toward it, and how many more slots it needs.
       s.milestones.forEach(function (m) {
-        var li = document.createElement('li');
-        var name = text('span', m.label || Math.round(m.pct * 100) + '% of slots');
-        name.appendChild(text('small', num(m.slots) + ' slots by ' + fmtDate(m.date)));
-        li.appendChild(name);
-        li.appendChild(text('span', STATUS[m.status] || '', 'status st-' + m.status));
+        // A missed milestone is shown as it stood on its date (review on #92).
+        var have = m.status === 'missed' ? totalOn(s.chart.points, 'slots', m.date) : s.slots;
+        var li = document.createElement('li'), more = Math.max(0, m.slots - have), days = dayIndex(s.today, m.date);
+        var top = document.createElement('div');
+        top.className = 'ms-top';
+        top.appendChild(text('b', m.label || Math.round(m.pct * 100) + '% of slots'));
+        top.appendChild(m.status === 'met' ? pill('\u2713 Met', 'pill-ok') : m.status === 'missed' ? pill('\u2715 Missed', 'pill-bad') :
+          pill(days > 0 ? num(days) + (days === 1 ? ' day left' : ' days left') : 'Coming up', 'pill-muted'));
+        li.appendChild(top);
+        var bar = document.createElement('div'), fill = document.createElement('div');
+        bar.className = 'meter';
+        bar.setAttribute('aria-hidden', 'true');
+        fill.className = 'meter-fill';
+        fill.style.width = Math.min(100, m.slots > 0 ? 100 * have / m.slots : 100) + '%';
+        bar.appendChild(fill);
+        li.appendChild(bar);
+        var bot = document.createElement('div');
+        bot.className = 'ms-bot';
+        bot.appendChild(text('span', num(Math.min(have, m.slots)) + ' of ' + num(m.slots) + ' slots by ' + fmtDate(m.date)));
+        bot.appendChild(text('span', m.status === 'met' ? 'Goal met' : m.status === 'missed' ? num(more) + ' short when it passed' :
+          num(more) + ' to go' + (days > 0 && more > 0 ? ' \u00b7 about ' + num(Math.ceil(more / days)) + ' a day' : '')));
+        li.appendChild(bot);
         list.appendChild(li);
       });
       $('milestones-card').hidden = s.milestones.length === 0;
@@ -5115,6 +5305,7 @@
       lastStats = s;
       boardProgress(); // unhide Club progress's section first, so the chart measures its real width
       drawChart(s);
+      hubSparks();
       return true;
     }
 
@@ -5132,8 +5323,15 @@
       var s = lastStats;
       $('board-progress').hidden = !s;
       if (!s) return;
+      var max = Math.max(s.target, s.need, s.slots);
       $('board-slots').textContent = num(s.slots);
-      $('board-slots-of').textContent = 'of ' + num(s.need) + ' judge slots filled' + byJudges(s.judges) + '\u00a0\u00b7\u00a0' + Math.floor(100 * s.slots / s.need) + '%';
+      $('board-slots-of').textContent = 'of ' + num(s.need) + ' slots';
+      $('board-slots-by').textContent = 'filled' + byJudges(s.judges);
+      $('board-slots-pct').textContent = Math.floor(100 * s.slots / s.need) + '%';
+      $('board-meter-fill').style.width = (100 * s.slots / max) + '%';
+      $('board-meter-need').style.left = 'calc(' + (100 * s.need / max) + '% - 1px)';
+      meterMarks($('board-meter'), s, max, false);
+      shine($('board-meter-fill'), s.slots);
     }
 
     function svg(name, attrs, parent) {

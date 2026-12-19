@@ -208,13 +208,13 @@ test('Stats: the first registration after the start gets a 0 point at the start;
   assert.deepEqual(s.chart.points.map((p) => [p.date, p.slots, Boolean(p.step)]), [['2026-11-01', 0, true], ['2026-11-29', 0, true], ['2026-11-30', 3, false]]);
   const snap = build([{ date: '2026-11-05', slots_filled: '9', judges: '4' }], '2026-11-30', { judges: [{ id: 'a', slots: '3', active: 'FALSE' }] });
   assert.equal(snap.slots, 9);
-  assert.deepEqual(snap.chart.points, [{ date: '2026-11-05', slots: 9 }]);
+  assert.deepEqual(snap.chart.points, [{ date: '2026-11-05', slots: 9, judges: 4 }]); // the judges count rides along for the sparkline
 });
 
 test('Stats: after the tournament starts, the judges area still runs to the first tournament day (Gemini review on #69)', () => {
   const s = build([], '2027-01-29', { judges: [{ id: 'a', slots: '30', first_seen_date: '2027-01-15' }] });
   const pts = s.chart.points;
-  assert.deepEqual(pts[pts.length - 1], { date: '2027-01-28', slots: 30, step: true });
+  assert.deepEqual(pts[pts.length - 1], { date: '2027-01-28', slots: 30, judges: 1, step: true });
   assert.ok(pts.every((p) => p.date <= '2027-01-28'));
   assert.equal(s.slots, 30);
 });
