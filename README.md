@@ -15,7 +15,7 @@ recruit community judges for the **Moorhead, MN Qualifier, January 28–30, 2027
 - `docs/HANDOFF.md`: current status, decisions, and next tasks.
 - `docs/branch-protection.md`: GitHub settings the Owner applies.
 - `docs/architecture.md`, `docs/data-model.md`, `docs/no-ai-policy.md`: how the app works and how judge data is protected.
-- `docs/new-club.md`: setting up the hub for another club (its own sheet, Settings, and first admin).
+- `docs/new-club.md`: step-by-step setup of a new copy of the hub for another club, and how to redeploy updates.
 
 ## Develop
 
