@@ -22,6 +22,7 @@
       --error: #a12b2b; --ok: #1d6b45;
       --chart-actual: #1f6fb2; --chart-pace: #b3790a; /* checked with the dataviz palette validator */
       --chart-asks: #9c3f8f; /* signed-in asks line: 5.9:1 on white */
+      --on-chart: #ffffff; /* text on chart-colored tags */
       --up: #1d7a4a; /* big screen "new this week" arrows */
       --display: "Fraunces", Georgia, "Times New Roman", serif;
       --body: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -33,7 +34,7 @@
         --bg: #0f1a27; --surface: #152234; --fg: #eaf1f8; --muted: #a9b7c8; --line: #253549;
         --gold: #e9c46a; --on-gold: #16324f; --blue: #6fb1ee; --on-blue: #0f1a27; --soft: #1a2a3e;
         --error: #ff9b9b; --ok: #7fd3a6;
-        --chart-actual: #4b95dc; --chart-pace: #c08c22; --chart-asks: #d47fc6; --up: #5fd08f;
+        --chart-actual: #4b95dc; --chart-pace: #c08c22; --chart-asks: #d47fc6; --up: #5fd08f; --on-chart: #0f1a27;
         color-scheme: dark;
     }
     @media (prefers-color-scheme: dark) {
@@ -41,7 +42,7 @@
         --bg: #0f1a27; --surface: #152234; --fg: #eaf1f8; --muted: #a9b7c8; --line: #253549;
         --gold: #e9c46a; --on-gold: #16324f; --blue: #6fb1ee; --on-blue: #0f1a27; --soft: #1a2a3e;
         --error: #ff9b9b; --ok: #7fd3a6;
-        --chart-actual: #4b95dc; --chart-pace: #c08c22; --chart-asks: #d47fc6; --up: #5fd08f;
+        --chart-actual: #4b95dc; --chart-pace: #c08c22; --chart-asks: #d47fc6; --up: #5fd08f; --on-chart: #0f1a27;
         color-scheme: dark;
       }
     }
@@ -125,38 +126,61 @@
     .family-card { border: 2px solid var(--line); border-radius: 14px; padding: 12px; }
     .family-card h4 { margin: 0 0 8px; font-size: 17px; }
     .legend { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 14px; color: var(--muted); margin: 0; padding: 0; list-style: none; }
-    .key { display: inline-block; width: 16px; height: 10px; margin-right: 6px; vertical-align: middle; border-radius: 2px; }
-    .key-area { background: var(--chart-actual); }
-    .key-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--chart-pace); }
-    .key-pace { height: 0; border-top: 2px dashed var(--chart-pace); border-radius: 0; }
+    .key { display: inline-block; width: 16px; height: 0; margin-right: 6px; vertical-align: middle; border-top: 2.5px solid; }
+    .key-area { height: 10px; border-radius: 3px; border-top-color: var(--chart-actual); background: color-mix(in srgb, var(--chart-actual) 22%, transparent); }
+    .key-dot { width: 10px; height: 10px; border: 0; border-radius: 50%; background: var(--chart-pace); }
+    .key-pace { border-top: 2px dotted var(--chart-pace); }
+    .key-asks { border-top-color: var(--chart-asks); }
+    .key-goal { border-top: 1.5px dashed var(--muted); opacity: .8; }
+    .chart-head { display: flex; justify-content: space-between; align-items: center; gap: 8px 12px; flex-wrap: wrap; }
+    .chart-head h3 { margin: 0; }
+    /* A two-way switch (Whole season / So far): chips joined in one pill. Keeps 44px targets. */
+    .chips.seg { display: inline-flex; flex-wrap: nowrap; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 999px; background: var(--soft); }
+    .chips.seg legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .chips.seg .chip span { border: 0; min-height: 44px; padding: 0 14px; font-size: 14px; color: var(--muted); background: none; }
+    .chips.seg .chip input:checked + span { background: var(--surface); color: var(--fg); box-shadow: 0 1px 3px rgba(0, 0, 0, .18); }
     .chart-wrap { position: relative; }
-    #chart svg { display: block; max-width: 100%; height: auto; touch-action: pan-y; }
+    #chart svg { display: block; max-width: 100%; height: auto; touch-action: pan-y; overflow: visible; }
     #chart svg:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }
-    #chart text { font: 12px var(--body); fill: var(--muted); font-variant-numeric: tabular-nums; }
-    #chart .c-strong { fill: var(--fg); font-weight: 700; }
-    .c-grid { stroke: var(--line); stroke-width: 1; }
-    .c-ref, .c-today, .c-cross { stroke: var(--muted); stroke-width: 1; }
-    .c-cross { stroke: var(--fg); }
-    .c-area { fill: var(--chart-actual); opacity: .12; }
-    .c-line { fill: none; stroke: var(--chart-actual); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
-    .c-pace { fill: none; stroke: var(--chart-pace); stroke-width: 2; stroke-dasharray: 6 5; }
-    .c-dot { fill: var(--chart-actual); stroke: var(--surface); stroke-width: 2; }
-    .c-mdot { fill: var(--chart-pace); stroke: var(--surface); stroke-width: 2; }
-    .tip { position: absolute; top: 0; pointer-events: none; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font-size: 14px; white-space: nowrap; box-shadow: 0 2px 8px rgba(0, 0, 0, .12); }
-    .tip b { display: block; }
-    .tip .tk { display: inline-block; width: 12px; height: 0; margin-right: 6px; vertical-align: middle; border-top: 2px solid var(--chart-actual); }
-    .tip .tk-pace { border-top: 2px dashed var(--chart-pace); }
-    /* Signed-in only: club asks (on the slots scale), the club ask goal, and the stretch goal (subdued). */
-    .c-asks { fill: none; stroke: var(--chart-asks); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
-    .c-adot { fill: var(--chart-asks); stroke: var(--surface); stroke-width: 2; }
-    .c-agoal { stroke: var(--chart-asks); stroke-width: 1.5; stroke-dasharray: 1 3; stroke-linecap: round; }
-    .c-stretch { stroke: var(--chart-asks); stroke-width: 1.5; stroke-dasharray: 8 6; opacity: .45; }
-    #chart .c-asks-t, .big-chart .c-asks-t { fill: var(--chart-asks); font-weight: 600; }
-    #chart .c-stretch-t { fill: var(--chart-asks); opacity: .65; }
-    .key-asks { height: 0; border-top: 3px solid var(--chart-asks); border-radius: 0; }
-    .key-goal { height: 0; border-top: 2px dotted var(--chart-asks); border-radius: 0; }
-    .key-stretch { height: 0; border-top: 2px dashed var(--chart-asks); opacity: .45; border-radius: 0; }
-    .tip .tk-asks { border-top: 2px solid var(--chart-asks); }
+    #chart text, .big-chart text { font: 12px var(--body); fill: var(--muted); font-variant-numeric: tabular-nums; }
+    .big-chart text { font-size: 14px; }
+    #chart .c-strong, .big-chart .c-strong { fill: var(--fg); font-weight: 700; }
+    /* Burn-up chart (chart card and big screen): faint grid, curved lines with a soft glow, pill tags at line ends. */
+    .c-grid { stroke: var(--line); stroke-width: 1; opacity: .55; }
+    .c-base { stroke: var(--line); stroke-width: 1.5; }
+    .c-ref { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 4 4; opacity: .65; }
+    .c-ref2 { stroke: var(--muted); stroke-width: 1.2; stroke-dasharray: 1 4; stroke-linecap: round; opacity: .65; }
+    .c-today { stroke: var(--muted); stroke-width: 1; opacity: .45; }
+    .c-lead { stroke: var(--muted); stroke-width: 1; opacity: .6; }
+    .c-cross { stroke: var(--fg); stroke-width: 1; opacity: .5; }
+    .c-chip { fill: var(--surface); filter: drop-shadow(0 1px 3px rgba(0, 0, 0, .18)); }
+    .c-line, .c-asks { fill: none; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+    .c-line { stroke: var(--chart-actual); filter: drop-shadow(0 3px 5px color-mix(in srgb, var(--chart-actual) 40%, transparent)); }
+    .c-asks { stroke: var(--chart-asks); filter: drop-shadow(0 3px 5px color-mix(in srgb, var(--chart-asks) 40%, transparent)); }
+    .c-pace { fill: none; stroke: var(--chart-pace); stroke-width: 2; stroke-dasharray: 1 6; stroke-linecap: round; }
+    .c-mdot { fill: var(--chart-pace); stroke: var(--surface); stroke-width: 2.5; }
+    .c-dot { stroke: var(--surface); stroke-width: 2; }
+    .c-dot.a, .c-tag.a { fill: var(--chart-actual); }
+    .c-dot.k, .c-tag.k { fill: var(--chart-asks); }
+    .c-tag { filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .18)); }
+    #chart .c-tag-t, .big-chart .c-tag-t { fill: var(--on-chart); font-weight: 700; }
+    /* Heartbeat: a glowing pulse along each line, then rings from the end dot (SMIL, started by playBeat). */
+    .c-sweep { fill: none; stroke-width: 6; stroke-linecap: round; pointer-events: none; }
+    .c-sweep.a { stroke: color-mix(in srgb, var(--chart-actual) 55%, #fff); filter: drop-shadow(0 0 6px var(--chart-actual)) drop-shadow(0 0 2px #fff); }
+    .c-sweep.k { stroke: color-mix(in srgb, var(--chart-asks) 55%, #fff); filter: drop-shadow(0 0 6px var(--chart-asks)) drop-shadow(0 0 2px #fff); }
+    .c-ring { fill: none; stroke-width: 2.5; pointer-events: none; }
+    .c-ring.a { stroke: var(--chart-actual); }
+    .c-ring.k { stroke: var(--chart-asks); }
+    @media (prefers-reduced-motion: reduce) { .c-sweep, .c-ring { display: none; } }
+    @media (forced-colors: active) { .c-sweep, .c-ring { display: none; } .c-line, .c-asks, .c-tag, .c-chip { filter: none; } }
+    .tip { position: absolute; top: 0; pointer-events: none; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; font-size: 14px; line-height: 1.5; white-space: nowrap; box-shadow: 0 6px 20px rgba(0, 0, 0, .18); }
+    .tip > b { display: block; margin-bottom: 2px; }
+    .tip .tr { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .tip .tr span { display: flex; align-items: center; gap: 6px; color: var(--muted); }
+    .tip .tr b { font-variant-numeric: tabular-nums; }
+    .tip .tk { display: inline-block; width: 12px; height: 0; border-top: 2.5px solid var(--chart-actual); }
+    .tip .tk-pace { border-top: 2px dotted var(--chart-pace); }
+    .tip .tk-asks { border-top-color: var(--chart-asks); }
     #board-asks .hero-num { color: var(--chart-asks); }
     #board-asks .goal-bar { height: 8px; margin: 6px 0 0; }
     #board-asks .goal-bar i { background: var(--chart-asks); }
@@ -166,9 +190,6 @@
     .ppl th button:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
     .ppl tfoot td { font-weight: 700; border-bottom: 0; border-top: 2px solid var(--fg); }
     .ppl .tag { font-size: 12px; font-weight: 700; color: var(--muted); background: var(--soft); border-radius: 999px; padding: 2px 8px; margin-left: 6px; white-space: nowrap; }
-    .big-chart .c-asks { stroke-width: 4; }
-    .big-chart .c-agoal { stroke-width: 2; }
-    .big-chart text { font: 15px var(--body); }
     .big-legend { font-size: .7em; }
     .help-part h3 { margin: 6px 0 0; }
     .help-q { border-top: 1px solid var(--line); }
@@ -347,11 +368,6 @@
     .big-meter i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 999px; background: var(--chart-actual); }
     .big-meter em { position: absolute; top: -.3em; bottom: -.3em; width: 3px; background: var(--fg); }
     .big-chart svg { width: 100%; height: auto; display: block; }
-    .big-chart .c-area { fill: var(--chart-actual); opacity: .25; }
-    .big-chart .c-line { fill: none; stroke: var(--chart-actual); stroke-width: 3; }
-    .big-chart .c-pace { fill: none; stroke: var(--chart-pace); stroke-width: 2; stroke-dasharray: 6 5; }
-    .big-chart .c-mdot { fill: var(--fg); }
-    .big-chart .c-dot { fill: var(--chart-actual); }
     .big-un-head { display: flex; align-items: center; justify-content: space-between; gap: 1em; flex-wrap: wrap; }
     .big-un-head p { margin: 0; font-size: .8em; color: var(--muted); }
     .big-un-head .btn, .big-un-row .btn { width: auto; padding: 0 1.2em; }
@@ -534,14 +550,16 @@
         </section>
 
         <section class="card" id="chart-card" aria-labelledby="h-chart" hidden>
-          <h3 id="h-chart">Slots filled over time</h3>
+          <div class="chart-head">
+            <h3 id="h-chart">Slots filled over time</h3>
+            <fieldset class="chips seg" id="chart-zoom"><legend>Show</legend></fieldset>
+          </div>
           <ul class="legend">
             <li><span class="key key-area"></span>Slots filled</li>
+            <li id="key-asks" hidden><span class="key key-asks"></span>Club asks</li>
             <li><span class="key key-pace"></span><span id="pace-key">Pace to reach the goal</span></li>
             <li><span class="key key-dot"></span>Milestone</li>
-            <li id="key-asks" hidden><span class="key key-asks"></span>Club asks</li>
-            <li id="key-agoal" hidden><span class="key key-goal"></span><span id="key-agoal-t">Club ask goal</span></li>
-            <li id="key-stretch" hidden><span class="key key-stretch"></span><span id="key-stretch-t">Stretch goal</span></li>
+            <li id="key-agoal" hidden><span class="key key-goal"></span><span id="key-agoal-t">Ask goal</span></li>
           </ul>
           <div class="chart-wrap"><div id="chart"></div><div class="tip" id="tip" hidden></div></div>
           <details>
@@ -845,8 +863,8 @@
               <ul class="legend big-legend" id="big-legend" hidden>
                 <li><span class="key key-area"></span>Slots filled</li>
                 <li><span class="key key-asks"></span>Club asks</li>
-                <li><span class="key key-goal"></span>Club ask goal</li>
                 <li><span class="key key-pace"></span>Pace</li>
+                <li><span class="key key-goal"></span>Goals</li>
               </ul>
               <div class="big-chart" id="big-chart"></div></div>
             <div class="big-panel"><h3>Milestones</h3><ul class="big-ms" id="big-ms"></ul></div>
@@ -4466,38 +4484,15 @@
         if (ap[ap.length - 1].date < lastDay) ap.push({ date: lastDay, asks: ap[ap.length - 1].asks });
       }
       $('big-legend').hidden = !ap;
-      $('big-chart-h').textContent = ap ? 'Slots filled and club asks over time' : 'Slots filled over time';
+      $('big-chart-h').textContent = ap ? 'Slots filled and club asks so far' : 'Slots filled so far';
+      // The same chart as the chart card, zoomed in on the season so far so the latest weeks read from the room.
       if (total > 0) {
-        var box = $('big-chart'), W = 600, H = box.clientWidth > 0 && box.clientHeight > 0 ? Math.max(120, Math.min(420, Math.round(W * box.clientHeight / box.clientWidth))) : 240,
-          R = ap ? 54 : 0, peak = Math.max(s.target, s.need, s.slots, c.points.reduce(function (m, p) { return Math.max(m, p.slots); }, 0),
-          ap ? Math.max(askGoal || 0, asks) : 0) * 1.05;
-        var x = function (dt) { return (W - R) * dayIndex(c.start, dt) / total; };
-        var y = function (v) { return H - H * v / peak; };
-        var ya = y; // one scale for slots and asks (Owner, Dec 7 2026)
-        var root = svg('svg', { viewBox: '0 0 ' + W + ' ' + H, role: 'img', 'aria-label': 'Slots filled over time: ' + num(s.slots) + ' of ' + num(s.need) + ', with the pace line.' +
+        var box = $('big-chart'), W = 600, H = box.clientWidth > 0 && box.clientHeight > 0 ? Math.max(160, Math.min(420, Math.round(W * (box.clientHeight - 8) / box.clientWidth))) : 260;
+        var ov = ap ? { points: ap, total: asks, goal: askGoal, stretch: 0 } : null;
+        var root = svg('svg', { viewBox: '0 0 ' + W + ' ' + H, role: 'img', 'aria-label': 'Slots filled so far: ' + num(s.slots) + ' of ' + num(s.need) + ', with the pace line.' +
           (ap ? ' Club asks: ' + num(asks) + (askGoal ? ' of a goal of ' + num(askGoal) : '') + ', on the same scale.' : '') }, chart);
-        if (ap && askGoal) {
-          svg('line', { x1: 0, x2: W - R, y1: ya(askGoal), y2: ya(askGoal), 'class': 'c-agoal' }, root);
-          svgText(root, W - R + 6, ya(askGoal) + 5, num(askGoal), 'start', 'c-asks-t');
-        }
-        svg('polyline', { points: c.pace.map(function (p) { return x(p.date) + ',' + y(p.slots); }).join(' '), 'class': 'c-pace' }, root);
-        if (c.points.length) {
-          var line = c.points.map(function (p) { return x(p.date) + ',' + y(p.slots); });
-          var first = c.points[0].date, last = c.points[c.points.length - 1].date;
-          svg('path', { d: 'M' + x(first) + ',' + H + ' L' + line.join(' L') + ' L' + x(last) + ',' + H + ' Z', 'class': 'c-area' }, root);
-          svg('polyline', { points: line.join(' '), 'class': 'c-line' }, root);
-          var latest = c.points[c.points.length - 1]; // also the only mark when there's just one count so far
-          svg('circle', { cx: x(latest.date), cy: y(latest.slots), r: 6, 'class': 'c-dot' }, root);
-        }
-        s.milestones.forEach(function (m) { svg('circle', { cx: x(m.date), cy: y(m.slots), r: 5, 'class': 'c-mdot' }, root); });
-        if (ap) {
-          svg('polyline', { points: ap.map(function (p) { return x(p.date) + ',' + ya(p.asks); }).join(' '), 'class': 'c-asks' }, root);
-          var aEnd = ap[ap.length - 1];
-          svg('circle', { cx: x(aEnd.date), cy: ya(aEnd.asks), r: 6, 'class': 'c-adot' }, root);
-          // Near the right edge the label sits left of the dot, and it never runs above the top (review on #71).
-          var aFlip = x(aEnd.date) > W - R - 90, aY = ya(aEnd.asks) < 24 ? ya(aEnd.asks) + 22 : ya(aEnd.asks) - 8;
-          svgText(root, x(aEnd.date) + (aFlip ? -10 : 10), aY, num(aEnd.asks) + ' asks', aFlip ? 'end' : 'start', 'c-asks-t');
-        }
+        plotBurnup(root, { s: s, ov: ov, r: burnupRange(s, ov, 'sofar'), W: W, H: H, L: 34, R: 84, T: 30, B: 24, id: 'b', big: true });
+        playBeat(root); // each time Progress shows or refreshes
       }
       // One card per milestone: how many more slots it needs, and about how many a day that is.
       s.milestones.forEach(function (m) {
@@ -5127,6 +5122,7 @@
     // and back to the public page otherwise. Numbers are the public totals (publicStats), loaded on every page load.
     function placeChart(name) {
       var card = $('chart-card');
+      beatKey = null; // opening a screen with the chart plays its heartbeat
       if (name === 'board') { if (card.parentNode !== $('board-chart-slot')) $('board-chart-slot').appendChild(card); }
       else if (card.parentNode !== $('view-public')) $('view-public').insertBefore(card, $('milestones-card'));
       boardProgress();
@@ -5154,9 +5150,206 @@
       return t;
     }
 
-    // Burn-up chart: filled area for slots filled, dashed pace line through the milestones, lines at the need and
-    // the target, a "Today" marker, and a crosshair readout (pointer, or arrow keys when focused).
-    function drawChart(s) {
+    // Monotone cubic curve through points: smooth, and it never dips or overshoots between counts.
+    function smoothPath(xy) {
+      var n = xy.length;
+      if (n < 3) return 'M' + xy.map(function (p) { return p[0] + ',' + p[1]; }).join(' L');
+      var dx = [], m = [], t = [], i;
+      for (i = 0; i < n - 1; i++) { dx[i] = xy[i + 1][0] - xy[i][0]; m[i] = dx[i] ? (xy[i + 1][1] - xy[i][1]) / dx[i] : 0; }
+      t[0] = m[0];
+      t[n - 1] = m[n - 2];
+      for (i = 1; i < n - 1; i++) {
+        if (m[i - 1] * m[i] <= 0 || !dx[i] || !dx[i - 1]) t[i] = 0;
+        else { var w1 = 2 * dx[i] + dx[i - 1], w2 = dx[i] + 2 * dx[i - 1]; t[i] = (w1 + w2) / (w1 / m[i - 1] + w2 / m[i]); }
+      }
+      var d = 'M' + xy[0][0] + ',' + xy[0][1];
+      for (i = 0; i < n - 1; i++) {
+        var h3 = dx[i] / 3;
+        d += ' C' + (xy[i][0] + h3) + ',' + (xy[i][1] + t[i] * h3) + ' ' + (xy[i + 1][0] - h3) + ',' + (xy[i + 1][1] - t[i + 1] * h3) + ' ' + xy[i + 1][0] + ',' + xy[i + 1][1];
+      }
+      return d;
+    }
+
+    function niceStep(max, ticks) {
+      var raw = max / ticks, mag = Math.pow(10, Math.floor(Math.log10(raw))), r = raw / mag;
+      return (r <= 1 ? 1 : r <= 2 ? 2 : r <= 2.5 ? 2.5 : r <= 5 ? 5 : 10) * mag;
+    }
+
+    // The days and values a burn-up shows. "season" runs start to tournament; "sofar" zooms in on the start through four
+    // weeks past today, with the scale fitted to what has happened (Owner, Dec 19 2026).
+    function burnupRange(s, ov, zoom) {
+      var c = s.chart, x0 = c.start, x1 = c.end, peak;
+      if (zoom === 'sofar') {
+        var later = addDays(s.today > c.start ? s.today : c.start, 28);
+        x1 = later < c.end ? later : c.end;
+        peak = Math.max(10, s.slots, Math.round((paceAt(s, s.today < x1 ? s.today : x1) || 0) * 1.25));
+        c.points.forEach(function (p) { if (p.date <= x1) peak = Math.max(peak, p.slots); });
+      } else {
+        peak = c.points.reduce(function (m, p) { return Math.max(m, p.slots); }, Math.max(s.target, s.need, s.slots));
+      }
+      // Club asks share the slots scale (Owner, Dec 7 2026: one scale is easier to read), so it grows to fit them.
+      if (ov) peak = ov.points.reduce(function (m, p) { return Math.max(m, p.asks); }, Math.max(peak, ov.goal || 0, ov.stretch || 0, ov.total));
+      var step = niceStep(peak * 1.04, 3);
+      return { x0: x0, x1: x1, days: Math.max(1, dayIndex(x0, x1)), step: step, yMax: Math.ceil(peak * 1.04 / step) * step, zoom: zoom };
+    }
+
+    // Draws a burn-up into an <svg>: faint gridlines, goal lines named in a column on the right, the pace curve, Today,
+    // milestones, the slots area and line, the asks line, and a tag at each line's end. Shared by the chart card and
+    // the big screen. g: { s, ov, r (burnupRange), W, H, L, R, T, B, id, big }. Returns the x and y scales.
+    function plotBurnup(root, g) {
+      var s = g.s, ov = g.ov, r = g.r, c = s.chart, W = g.W, H = g.H, L = g.L, T = g.T, B = g.B, pw = W - L - g.R, ph = H - T - B;
+      var x = function (d) { return L + pw * dayIndex(r.x0, d) / r.days; }; // not clamped: the clip keeps lines inside
+      var y = function (v) { return T + ph * (1 - v / r.yMax); };
+      // The right-hand column fits the widest goal name (measured, so a phone never cuts one off).
+      var nm = function (v, label) { return (v > r.yMax ? '\u2191 ' : '') + num(v) + label; };
+      var probe = svgText(root, 0, -99, '', 'start', 'c-name'), widest = 0;
+      [r.zoom === 'sofar' ? null : nm(s.target, ' target'), nm(s.need, ' needed'),
+        ov && ov.goal ? 'Ask goal ' + num(ov.goal) : null, ov && ov.stretch > ov.goal ? '\u2191 Stretch ' + num(ov.stretch) : null].forEach(function (t) {
+        if (!t) return;
+        probe.textContent = t;
+        widest = Math.max(widest, probe.getComputedTextLength ? probe.getComputedTextLength() : 0);
+      });
+      root.removeChild(probe);
+      pw = W - L - Math.max(g.R, Math.ceil(widest) + 14);
+      var defs = svg('defs', {}, root);
+      var grad = svg('linearGradient', { id: g.id + '-fill', x1: 0, y1: 0, x2: 0, y2: 1 }, defs);
+      [['0', .42], ['.7', .06], ['1', 0]].forEach(function (st) { svg('stop', { offset: st[0], 'stop-color': 'var(--chart-actual)', 'stop-opacity': st[1] }, grad); });
+      svg('rect', { x: L, y: T - 2, width: pw + 2, height: ph + 4 }, svg('clipPath', { id: g.id + '-clip' }, defs));
+      var clip = 'url(#' + g.id + '-clip)';
+      for (var v = 0; v <= r.yMax + 1e-9; v += r.step) {
+        svg('line', { x1: L, x2: L + pw, y1: y(v), y2: y(v), 'class': v ? 'c-grid' : 'c-base' }, root);
+        svgText(root, L - 6, y(v) + 4, num(Math.round(v)), 'end');
+      }
+      // Dates along the bottom: each month for the season; the 1st and 15th when zoomed in (only the 1st when narrow).
+      var d = r.x0.slice(0, 8) + '01', labels = [];
+      if (d < r.x0) d = addDays(d.slice(0, 8) + '28', 4).slice(0, 8) + '01';
+      for (; d <= r.x1; d = addDays(d.slice(0, 8) + '28', 4).slice(0, 8) + '01') {
+        labels.push(d);
+        var mid = d.slice(0, 8) + '15';
+        if (r.zoom === 'sofar' && pw > 400 && mid >= r.x0 && mid <= r.x1) labels.push(mid);
+      }
+      labels.forEach(function (ld) {
+        var lx = x(ld), anchor = lx - L < 14 ? 'start' : 'middle';
+        svgText(root, lx, H - 8, r.zoom === 'sofar' ? fmtDate(ld) : new Date(utc(ld)).toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' }), anchor);
+      });
+      // Goal lines; their names go in the right-hand column, nudged apart when close, with a short leader line.
+      var names = [];
+      function goal(value, name, cls) {
+        if (value > r.yMax) { names.push({ y: T + 4, t: '\u2191 ' + name }); return; }
+        svg('line', { x1: L, x2: L + pw, y1: y(value), y2: y(value), 'class': cls }, root);
+        names.push({ y: y(value), t: name });
+      }
+      if (r.zoom === 'sofar') goal(s.need, num(s.need) + ' needed', 'c-ref');
+      else { goal(s.target, num(s.target) + ' target', 'c-ref2'); goal(s.need, num(s.need) + ' needed', 'c-ref'); }
+      if (ov && ov.goal) {
+        var stretch = ov.stretch > ov.goal ? ov.stretch : 0;
+        if (stretch && Math.abs(y(stretch) - y(ov.goal)) >= 8) goal(stretch, 'Stretch ' + num(stretch), 'c-ref2');
+        else if (stretch) names.push({ y: y(stretch) - 1, t: 'Stretch ' + num(stretch) });
+        goal(ov.goal, 'Ask goal ' + num(ov.goal), 'c-ref');
+      }
+      names.sort(function (a, b) { return a.y - b.y; });
+      var gap = g.big ? 18 : 15, prev = -1e9, placed = [];
+      names.forEach(function (n) {
+        var ny = Math.max(n.y, prev + gap);
+        prev = ny;
+        placed.push(ny);
+        if (ny - n.y > 2) svg('line', { x1: L + pw + 1, x2: L + pw + 6, y1: n.y, y2: ny, 'class': 'c-lead' }, root);
+        svgText(root, L + pw + 8, ny + 4, n.t, 'start', 'c-name');
+      });
+      // Pace: one smooth curve through the milestones (approximate between them; the readout and table stay exact).
+      svg('path', { d: smoothPath(c.pace.map(function (p) { return [x(p.date), y(p.slots)]; })), 'class': 'c-pace', 'clip-path': clip }, root);
+      if (s.today >= r.x0 && s.today <= r.x1) {
+        var tx = x(s.today);
+        svg('line', { x1: tx, x2: tx, y1: T - 6, y2: T + ph, 'class': 'c-today' }, root);
+        var chip = svg('rect', { y: 1, height: g.big ? 24 : 20, rx: g.big ? 12 : 10, 'class': 'c-chip' }, root);
+        var tt = svgText(root, tx, g.big ? 18 : 15, 'Today', 'middle', 'c-strong');
+        var tw = tt.getComputedTextLength ? tt.getComputedTextLength() + 16 : 50;
+        chip.setAttribute('x', tx - tw / 2);
+        chip.setAttribute('width', tw);
+      }
+      s.milestones.forEach(function (m) {
+        if (m.date > r.x1 || m.slots > r.yMax) return;
+        svg('circle', { cx: x(m.date), cy: y(m.slots), r: g.big ? 6 : 5, 'class': 'c-mdot' }, root);
+        if (!g.big && pw > 380) svgText(root, x(m.date) - 10, y(m.slots) - 10, num(m.slots) + ' by ' + fmtDate(m.date), 'end');
+      });
+      var ends = [], lines = [];
+      if (c.points.length) {
+        var pts = c.points.map(function (p) { return [x(p.date), y(p.slots)]; });
+        var line = smoothPath(pts), last = pts[pts.length - 1];
+        svg('path', { d: line + ' L' + last[0] + ',' + y(0) + ' L' + pts[0][0] + ',' + y(0) + ' Z', fill: 'url(#' + g.id + '-fill)', 'clip-path': clip }, root);
+        svg('path', { d: line, 'class': 'c-line', 'clip-path': clip }, root);
+        lines.push({ d: line, cls: 'a' });
+        ends.push({ x: last[0], y: last[1], t: num(c.points[c.points.length - 1].slots) + ' slots', cls: 'a' });
+      }
+      if (ov) {
+        var apts = ov.points.map(function (p) { return [x(p.date), y(p.asks)]; });
+        var aline = smoothPath(apts), alast = apts[apts.length - 1];
+        svg('path', { d: aline, 'class': 'c-asks', 'clip-path': clip }, root);
+        lines.push({ d: aline, cls: 'k' });
+        ends.push({ x: alast[0], y: alast[1], t: num(ov.points[ov.points.length - 1].asks) + ' asks', cls: 'k' });
+      }
+      // End dots, then a tag for each; tags never overlap each other or leave the plot.
+      var tagH = g.big ? 26 : 22, lo = T + ph - tagH / 2 - 2, hi = T + tagH / 2;
+      ends.forEach(function (e) { e.ty = e.y; });
+      ends.slice().sort(function (a, b) { return a.ty - b.ty; }).reverse().forEach(function (e, i, arr) {
+        e.ty = Math.max(hi, Math.min(e.ty, i ? arr[i - 1].ty - tagH - 4 : lo));
+      });
+      ends.forEach(function (e) {
+        svg('circle', { cx: e.x, cy: e.y, r: g.big ? 6 : 5, 'class': 'c-dot ' + e.cls }, root);
+        var tag = svg('rect', { y: e.ty - tagH / 2, height: tagH, rx: tagH / 2, 'class': 'c-tag ' + e.cls }, root);
+        var t = svgText(root, 0, e.ty + (g.big ? 5 : 4), e.t, 'middle', 'c-tag-t');
+        var w = (t.getComputedTextLength ? t.getComputedTextLength() : e.t.length * 7) + 16;
+        // A tag may run into the names column where no name is beside it; otherwise it sits left of the dot.
+        var right = e.x + 10 + w, clash = placed.some(function (ny) { return Math.abs(ny - e.ty) < tagH / 2 + 8; });
+        var left = right > W - 2 || (right > L + pw + 4 && clash) ? e.x - 10 - w : e.x + 10;
+        tag.setAttribute('x', left);
+        tag.setAttribute('width', w);
+        t.setAttribute('x', left + w / 2);
+      });
+      heartbeat(root, lines, ends, g.big);
+      return { x: x, y: y, pw: pw, ph: ph };
+    }
+
+    // Heartbeat (Owner, Dec 19 2026): a glowing pulse runs left to right along each line, then each end dot beats. It
+    // plays twice (about 3 seconds, under WCAG's 5-second limit) when a chart opens or its numbers change, and never
+    // for reduced motion or high-contrast mode. playBeat starts it.
+    var BEAT_S = 1.6;
+    function motionOk() {
+      return !(window.matchMedia && (matchMedia('(prefers-reduced-motion: reduce)').matches || matchMedia('(forced-colors: active)').matches));
+    }
+    function heartbeat(root, lines, ends, big) {
+      if (!motionOk()) return;
+      var anim = function (el, attr, values, keyTimes, delay) {
+        svg('animate', { attributeName: attr, values: values, keyTimes: keyTimes, dur: BEAT_S + 's', begin: 'indefinite', repeatCount: 2, 'data-beat': delay || 0 }, el);
+      };
+      lines.forEach(function (l, i) {
+        var p = svg('path', { d: l.d, 'class': 'c-sweep ' + l.cls, opacity: 0 }, root);
+        var len = p.getTotalLength ? p.getTotalLength() : 0;
+        if (!len) { root.removeChild(p); return; }
+        var seg = Math.max(30, len * 0.18);
+        p.setAttribute('stroke-dasharray', seg + ' ' + (len + seg));
+        anim(p, 'stroke-dashoffset', seg + ';' + (-len) + ';' + (-len), '0;0.55;1', i * 0.2);
+        anim(p, 'opacity', '0;1;1;0;0', '0;0.08;0.47;0.55;1', i * 0.2);
+      });
+      ends.forEach(function (e, i) {
+        var r0 = big ? 6 : 5, r1 = big ? 24 : 18;
+        [0, 0.14].forEach(function (off) {
+          var ring = svg('circle', { cx: e.x, cy: e.y, r: r0, 'class': 'c-ring ' + e.cls, opacity: 0 }, root);
+          anim(ring, 'r', r0 + ';' + r0 + ';' + r1 + ';' + r1, '0;' + (0.55 + off) + ';' + (0.8 + off) + ';1', i * 0.2);
+          anim(ring, 'opacity', '0;0;.6;0;0', '0;' + (0.55 + off) + ';' + (0.57 + off) + ';' + (0.82 + off) + ';1', i * 0.2);
+        });
+      });
+    }
+    function playBeat(root) {
+      Array.prototype.forEach.call(root.querySelectorAll('animate[data-beat]'), function (a) {
+        try { a.beginElementAt(Number(a.getAttribute('data-beat')) || 0); } catch (e) { /* no SMIL: the chart just stays still */ }
+      });
+    }
+
+    // Burn-up chart card (public page and Club progress), with a crosshair readout (pointer, or arrow keys when focused).
+    // quiet: a redraw for the same numbers (resize), which doesn't replay the heartbeat.
+    var beatKey = null;
+    function drawChart(s, quiet) {
       var box = $('chart');
       while (box.firstChild) box.removeChild(box.firstChild);
       $('tip').hidden = true;
@@ -5164,91 +5357,47 @@
       var total = dayIndex(c.start, c.end);
       $('chart-card').hidden = !(total > 0);
       var ov = total > 0 ? asksOverlay(s) : null;
-      ['key-asks', 'key-agoal', 'key-stretch'].forEach(function (id) { $(id).hidden = !ov; });
+      ['key-asks', 'key-agoal'].forEach(function (id) { $(id).hidden = !ov; });
       $('h-chart').textContent = ov ? 'Slots filled and asks over time' : 'Slots filled over time';
       if (ov) {
         $('key-agoal').hidden = !ov.goal;
-        $('key-agoal-t').textContent = ov.goal ? 'Club ask goal ' + num(ov.goal) : '';
-        $('key-stretch').hidden = !(ov.stretch > ov.goal);
-        $('key-stretch-t').textContent = ov.stretch ? 'Stretch goal ' + num(ov.stretch) : '';
+        $('key-agoal-t').textContent = ov.goal ? (ov.stretch > ov.goal ? 'Ask goal and stretch goal' : 'Ask goal') : '';
       }
       fillChartTable(s, ov);
       if (!(total > 0)) return;
-      var W = Math.max(280, box.clientWidth || 600);
-      var H = ov ? 260 : 250, L = 38, R = 14, T = 30, B = 26;
-      var peak = c.points.reduce(function (m, p) { return Math.max(m, p.slots); }, Math.max(s.target, s.need, s.slots));
-      // Club asks share the slots scale (Owner, Dec 7 2026: one scale is easier to read), so it grows to fit them.
-      if (ov) peak = ov.points.reduce(function (m, p) { return Math.max(m, p.asks); }, Math.max(peak, ov.goal || 0, ov.stretch || 0, ov.total));
-      var yMax = Math.ceil(peak * 1.05 / 50) * 50; // room for an earlier count higher than today's
-      var step = yMax <= 600 ? 100 : Math.ceil(yMax / 500) * 100;
-      var x = function (d) { return L + (W - L - R) * dayIndex(c.start, d) / total; };
-      var y = function (v) { return T + (H - T - B) * (1 - v / yMax); };
-      var ya = y;
-      var summary = 'Chart of judge slots filled over time. ' + (s.updated ? num(s.slots) + ' filled as of ' + fmtDate(s.updated) + '. ' : 'No counts yet. ') +
+      var zoom = chipValue('chartzoom') === 'sofar' ? 'sofar' : 'season';
+      var W = Math.max(280, box.clientWidth || 600), narrow = W < 400;
+      var g = { s: s, ov: ov, W: W, H: narrow ? 250 : 290, L: 34, R: narrow ? 64 : 92, T: 28, B: 26, id: 'c' };
+      g.r = burnupRange(s, ov, zoom);
+      var summary = 'Chart of judge slots filled ' + (zoom === 'sofar' ? 'so far' : 'over time') + '. ' +
+        (s.updated ? num(s.slots) + ' filled as of ' + fmtDate(s.updated) + '. ' : 'No counts yet. ') +
         'Pace line rises to ' + num(s.need) + ' by ' + fmtDate(c.end) + '. ' +
         (ov ? 'Club asks, on the same scale: ' + num(ov.total) + (ov.goal ? ', toward a goal of ' + num(ov.goal) + (ov.stretch > ov.goal ? ' and a stretch goal of ' + num(ov.stretch) : '') : '') + '. ' : '') +
         'The table below has the numbers.';
-      var root = svg('svg', { width: W, height: H, viewBox: '0 0 ' + W + ' ' + H, role: 'img', 'aria-label': summary, tabindex: '0' }, box);
-
-      for (var v = 0; v <= yMax; v += step) {
-        svg('line', { x1: L, x2: W - R, y1: y(v), y2: y(v), 'class': 'c-grid' }, root);
-        svgText(root, L - 6, y(v) + 4, num(v), 'end');
-      }
-      var d = c.start.slice(0, 8) + '01';
-      if (d < c.start) d = addDays(d.slice(0, 8) + '28', 4).slice(0, 8) + '01';
-      for (; d <= c.end; d = addDays(d.slice(0, 8) + '28', 4).slice(0, 8) + '01') {
-        svgText(root, x(d), H - 8, new Date(utc(d)).toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' }), 'middle');
-      }
-      svg('line', { x1: L, x2: W - R, y1: y(s.target), y2: y(s.target), 'class': 'c-ref' }, root);
-      svgText(root, W - R, y(s.target) - 5, num(s.target) + ' target', 'end');
-      svg('line', { x1: L, x2: W - R, y1: y(s.need), y2: y(s.need), 'class': 'c-ref' }, root);
-      // With the asks goal labels on the left, "needed" moves to the right edge.
-      if (ov) svgText(root, W - R - 4, y(s.need) + 15, num(s.need) + ' needed', 'end');
-      else svgText(root, L + 6, y(s.need) + 15, num(s.need) + ' needed');
-      if (ov && ov.goal) {
-        svg('line', { x1: L, x2: W - R, y1: ya(ov.goal), y2: ya(ov.goal), 'class': 'c-agoal' }, root);
-        svgText(root, L + 6, ya(ov.goal) + 14, num(ov.goal) + ' ask goal', 'start', 'c-asks-t');
-      }
-      if (ov && ov.stretch > ov.goal) {
-        svg('line', { x1: L, x2: W - R, y1: ya(ov.stretch), y2: ya(ov.stretch), 'class': 'c-stretch' }, root);
-        svgText(root, L + 6, ya(ov.stretch) - 5, num(ov.stretch) + ' stretch goal', 'start', 'c-stretch-t');
-      }
-
-      svg('polyline', { points: c.pace.map(function (p) { return x(p.date) + ',' + y(p.slots); }).join(' '), 'class': 'c-pace' }, root);
-      s.milestones.forEach(function (m) {
-        svg('circle', { cx: x(m.date), cy: y(m.slots), r: 4, 'class': 'c-mdot' }, root);
-      });
-
-      var pts = c.points;
-      if (pts.length) {
-        var line = pts.map(function (p) { return x(p.date) + ',' + y(p.slots); });
-        svg('path', { d: 'M' + x(pts[0].date) + ',' + y(0) + ' L' + line.join(' L') + ' L' + x(pts[pts.length - 1].date) + ',' + y(0) + ' Z', 'class': 'c-area' }, root);
-        svg('polyline', { points: line.join(' '), 'class': 'c-line' }, root);
-        var lastPt = pts[pts.length - 1];
-        svg('circle', { cx: x(lastPt.date), cy: y(lastPt.slots), r: 4, 'class': 'c-dot' }, root);
-        svgText(root, x(lastPt.date), y(lastPt.slots) - 9, num(lastPt.slots), 'middle', 'c-strong');
-      }
-      if (ov) {
-        var aLine = ov.points.map(function (p) { return x(p.date) + ',' + ya(p.asks); });
-        svg('polyline', { points: aLine.join(' '), 'class': 'c-asks' }, root);
-        var aLast = ov.points[ov.points.length - 1];
-        svg('circle', { cx: x(aLast.date), cy: ya(aLast.asks), r: 4, 'class': 'c-adot' }, root);
-        var aRight = x(aLast.date) > W - R - 70; // near the right edge, the label sits to the left of the dot
-        svgText(root, x(aLast.date) + (aRight ? -8 : 8), ya(aLast.asks) - 6, num(aLast.asks) + ' asks', aRight ? 'end' : 'start', 'c-asks-t');
-      }
-      if (s.today >= c.start && s.today <= c.end) {
-        svg('line', { x1: x(s.today), x2: x(s.today), y1: T - 12, y2: H - B, 'class': 'c-today' }, root);
-        svgText(root, x(s.today), T - 16, 'Today', 'middle');
-      }
+      var root = svg('svg', { width: W, height: g.H, viewBox: '0 0 ' + W + ' ' + g.H, role: 'img', 'aria-label': summary, tabindex: '0', 'data-zoom': zoom, 'class': narrow ? 'narrow' : '' }, box);
+      var sc = plotBurnup(root, g);
+      var key = $('chart-card').parentNode.id + '|' + zoom + '|' + s.slots + '|' + (ov ? ov.total : '-');
+      if (!quiet && key !== beatKey) playBeat(root);
+      beatKey = key;
 
       // Crosshair readout. Values also appear in the table, so the tooltip never hides anything.
+      var L = g.L, H = g.H, T = g.T, B = g.B, days = g.r.days;
       var cross = svg('line', { y1: T, y2: H - B, 'class': 'c-cross', visibility: 'hidden' }, root);
       var hit = svg('rect', { x: L, y: T, width: W - L, height: H - T - B, fill: 'transparent' }, root); // reaches the edge
-      var focusDay = Math.max(0, Math.min(total, dayIndex(c.start, s.today)));
+      var focusDay = Math.max(0, Math.min(days, dayIndex(g.r.x0, s.today)));
+      function row(value, label, key) {
+        var r1 = document.createElement('div');
+        r1.className = 'tr';
+        var name = text('span', label);
+        name.insertBefore(text('i', '', 'tk ' + key), name.firstChild);
+        r1.appendChild(name);
+        r1.appendChild(text('b', value));
+        return r1;
+      }
       function showDay(i) {
-        focusDay = Math.max(0, Math.min(total, i));
-        var date = addDays(c.start, focusDay);
-        var px = x(date);
+        focusDay = Math.max(0, Math.min(days, i));
+        var date = addDays(g.r.x0, focusDay);
+        var px = sc.x(date);
         cross.setAttribute('x1', px);
         cross.setAttribute('x2', px);
         cross.setAttribute('visibility', 'visible');
@@ -5256,19 +5405,9 @@
         while (tip.firstChild) tip.removeChild(tip.firstChild);
         tip.appendChild(text('b', fmtDate(date)));
         var have = slotsAt(s, date);
-        if (have !== null) {
-          var r1 = text('div', ' ' + num(have) + ' slots filled');
-          r1.insertBefore(text('span', '', 'tk'), r1.firstChild);
-          tip.appendChild(r1);
-        }
-        if (ov && date <= ov.points[ov.points.length - 1].date) {
-          var ra = text('div', ' ' + num(asksOn(ov.points, date)) + ' club asks');
-          ra.insertBefore(text('span', '', 'tk tk-asks'), ra.firstChild);
-          tip.appendChild(ra);
-        }
-        var r2 = text('div', ' ' + num(Math.round(paceAt(s, date))) + ' pace');
-        r2.insertBefore(text('span', '', 'tk tk-pace'), r2.firstChild);
-        tip.appendChild(r2);
+        if (have !== null) tip.appendChild(row(num(have), 'Slots filled', 'tk-area'));
+        if (ov && date <= ov.points[ov.points.length - 1].date) tip.appendChild(row(num(asksOn(ov.points, date)), 'Club asks', 'tk-asks'));
+        tip.appendChild(row(num(Math.round(paceAt(s, date))), 'Pace', 'tk-pace'));
         s.milestones.forEach(function (m) {
           if (m.date === date) tip.appendChild(text('div', 'Milestone: ' + num(m.slots) + ' slots (' + Math.round(m.pct * 100) + '%)'));
         });
@@ -5283,7 +5422,7 @@
       function dayAt(e) {
         var rect = root.getBoundingClientRect();
         var vx = (e.clientX - rect.left) * W / (rect.width || W);
-        return Math.round((vx - L) / (W - L - R) * total);
+        return Math.round((vx - L) / sc.pw * days);
       }
       // Mouse: follows the pointer. Touch: a tap or drag shows the readout, which stays until a tap elsewhere.
       hit.addEventListener('pointermove', function (e) { showDay(dayAt(e)); });
@@ -5355,10 +5494,15 @@
     }
     document.addEventListener('pointerdown', function (e) { if (!$('chart').contains(e.target)) hideReadout(); });
 
+    // Whole season (default) or So far: zooms the chart in on the start through four weeks past today (Owner, Dec 19 2026).
+    fillChips('chart-zoom', [{ id: 'season', label: 'Whole season' }, { id: 'sofar', label: 'So far' }], 'chartzoom');
+    setChip('chartzoom', 'season');
+    $('chart-zoom').addEventListener('change', function () { if (lastStats) drawChart(lastStats); });
+
     var resizeTimer = null;
     window.addEventListener('resize', function () {
       clearTimeout(resizeTimer);
-      resizeTimer = setTimeout(function () { if (lastStats) drawChart(lastStats); }, 150);
+      resizeTimer = setTimeout(function () { if (lastStats) drawChart(lastStats, true); }, 150);
     });
 
     // Paints the last numbers this device saw right away, then asks the server for fresh ones.
