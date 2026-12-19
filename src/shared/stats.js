@@ -85,12 +85,18 @@ var Stats = (function () {
    * it at the latest total (a helper point), rather than stopping at the last registration.
    */
   function chartPoints(points, end, fromJudges) {
+    // The judges count rides along where it's known, for the judges sparkline (Owner, Dec 19 2026).
     var kept = points.filter(function (p) { return p.date <= end; }).map(function (p) {
-      return p.step ? { date: p.date, slots: p.slots, step: true } : { date: p.date, slots: p.slots };
+      var k = { date: p.date, slots: p.slots };
+      if (typeof p.judges === 'number') k.judges = p.judges;
+      if (p.step) k.step = true;
+      return k;
     });
     var lastKept = kept[kept.length - 1];
     if (fromJudges && lastKept && lastKept.date < end && points[points.length - 1].date > end) {
-      kept.push({ date: end, slots: lastKept.slots, step: true });
+      var tail = { date: end, slots: lastKept.slots, step: true };
+      if (typeof lastKept.judges === 'number') tail = { date: end, slots: lastKept.slots, judges: lastKept.judges, step: true };
+      kept.push(tail);
     }
     return kept;
   }

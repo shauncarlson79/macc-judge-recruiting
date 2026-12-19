@@ -761,7 +761,7 @@ async function signIn(page, email) {
   check(!(await page.isHidden('#family-wrap')) && /Sam Evans/.test(await page.textContent('#family-cards')), 'admin: parent view has no family cards');
   // Issue 57 and 59: Sam's card shows asks and slots filled, and a follow-up note for a judge with no slots yet.
   const famText = await page.textContent('#family-cards');
-  check(/slots filled/.test(famText) && /from 2 judges/.test(famText) && /Barbara L\. is registered but hasn.t signed up/.test(famText), `admin: family card slots or 0-slot note missing ${famText}`);
+  check(/slots filled/i.test(famText) && /from 2 judges/.test(famText) && /Barbara L\. is registered but hasn.t signed up/.test(famText), `admin: family card slots or 0-slot note missing ${famText}`);
   check(await page.isHidden('#change-person'), 'admin: parent view offers the family switch');
   await page.click('#viewas-back');
   await page.waitForSelector('#view-admin:not([hidden])');
@@ -1020,16 +1020,16 @@ async function signIn(page, email) {
   check(/Your goals/.test(await page.textContent('#h-you-tiles')) && /Club goals/.test(await page.textContent('#h-club-tiles')), 'hub: goal headings missing');
   check(await page.locator('#h-asks-p .goal-bar').count() === 1 && /Goal/.test(await page.textContent('#h-asks-p')), 'hub: goal bar or line missing');
   // Issue 59: the second tiles are slots filled (with the judges they came from); the club's has a goal bar.
-  check(/slots filled/.test(await page.textContent('#h-slots-l')) && /from \d+ judges?/.test(await page.textContent('#h-slots-p')), 'hub: slots tile missing');
+  check(/slots filled/i.test(await page.textContent('#h-slots-l')) && /from \d+ judges?/.test(await page.textContent('#h-slots-p')), 'hub: slots tile missing');
   check(await page.locator('#h-cslots-p .goal-bar').count() === 1 && /Goal: 380/.test(await page.textContent('#h-cslots-p')), 'hub: club slots goal missing');
   await page.click('#go-board');
   await page.waitForSelector('#view-board:not([hidden])');
   // Overall progress at the top: the public chart card moves here, and back to the public page afterward.
-  check(!(await page.isHidden('#board-progress')) && /judge slots filled by \d+ judges?\s·\s\d+%/.test(await page.textContent('#board-progress')), 'board: overall progress missing');
+  check(!(await page.isHidden('#board-progress')) && /of \d+ slots\s*filled by \d+ judges?\s*\d+%/.test(await page.textContent('#board-progress')), 'board: overall progress missing');
   check(await page.locator('#board-chart-slot #chart svg').count() === 1, 'board: burn-up chart missing');
   // Signed in: club asks (students and parents) with the goal and stretch goal, and the asks line on its own scale.
   // Members never get every person's numbers (admins only).
-  check(/club asks? \u00b7 Goal \d+/.test(await page.textContent('#board-asks')) && /Stretch goal: \d+/.test(await page.textContent('#board-asks-note')), 'board: club asks or stretch goal missing');
+  check(/club asks? of \d+/.test(await page.textContent('#board-asks')) && /^\d+%$/.test(await page.textContent('#board-asks-pct')) && /Stretch goal: \d+/.test(await page.textContent('#board-asks-note')), 'board: club asks or stretch goal missing');
   check(await page.locator('#chart .c-asks').count() === 1 && await page.isVisible('#key-asks') && (await page.getAttribute('#chart-th-asks', 'hidden')) === null, 'board: asks line, key, or table column missing');
   check(await page.isHidden('#board-people-wrap'), 'board: a member sees everyone\u2019s asks and slots');
   check(await page.isHidden('#act-wrap'), 'board: a member sees activity by person');
@@ -1701,7 +1701,7 @@ for (const theme of ['light', 'dark']) {
   await page.click('#go-big');
   await tick();
   check(await page.isVisible('#view-big') && /Judge slots filled/.test(await page.textContent('#h-big')), 'big admin: did not open on Progress');
-  check(/of 356 slots by \d+ judges?\s·\s\d+%/.test(await page.textContent('#big-slots-of')) && await page.locator('#big-chart svg').count() === 1, 'big admin: progress numbers or chart missing');
+  check(/of 356 slots by \d+ judges?/.test(await page.textContent('#big-slots-of')) && /^\d+%$/.test(await page.textContent('#big-slots-pct')) && await page.locator('#big-chart svg').count() === 1, 'big admin: progress numbers or chart missing');
   check(await page.locator('#big-ms li').count() >= 1, 'big admin: milestones missing');
   check(/more slots? needed/.test(await page.textContent('#big-ms')) && /a day/.test(await page.textContent('#big-ms')), 'big admin: milestone cards do not say how many more slots are needed');
   check(await page.locator('#big-progress-tiles .big-stat').count() === 5, 'big admin: progress should show 5 separate stat blocks');
