@@ -493,9 +493,9 @@
 <body>
   <header class="band">
     <div class="wrap">
-      <span class="eyebrow">Moorhead, MN Qualifier</span>
+      <span class="eyebrow" id="band-tournament"><?= tournament ?></span>
       <h1 id="club-title"><?= clubShort ?>Judge Recruiting Hub</h1>
-      <span>January 28–30, 2027 · Salem Church, 1111 30th Ave S, Moorhead, MN</span>
+      <span id="band-when"><?= tournamentWhen ?></span>
     </div>
   </header>
   <main>
@@ -510,9 +510,9 @@
         <section class="card" aria-labelledby="h-public">
           <h2 id="h-public" tabindex="-1">We need community judges</h2>
           <div aria-live="polite">
-            <p class="hero"><span class="hero-num" id="slots-now">–</span> <span class="hero-of">of <span id="slots-need">356</span> judge slots filled</span></p>
-            <div class="meter" id="meter" role="img" aria-label="Judge slots filled"><div class="meter-fill" id="meter-fill" style="width:0"></div><div class="meter-need" id="meter-need" style="left:93.7%"></div></div>
-            <div class="meter-labels"><span id="meter-pct">Loading progress…</span><span id="meter-target">Club target: 380</span></div>
+            <p class="hero"><span class="hero-num" id="slots-now">–</span> <span class="hero-of">of <span id="slots-need">–</span> judge slots filled</span></p>
+            <div class="meter" id="meter" role="img" aria-label="Judge slots filled"><div class="meter-fill" id="meter-fill" style="width:0"></div><div class="meter-need" id="meter-need" hidden></div></div>
+            <div class="meter-labels"><span id="meter-pct">Loading progress…</span><span id="meter-target">Club target: –</span></div>
           </div>
           <div class="tiles">
             <div class="tile"><b id="t-days">–</b><span id="t-days-label">days until the tournament</span></div>
@@ -527,7 +527,7 @@
             <li>About 3 hours per round</li>
           </ul>
           <a class="link" href="https://ncfca.org/judge/" target="_blank" rel="noopener">More about judging at ncfca.org</a>
-          <a class="btn btn-primary" id="signup" href="https://myplace.ncfca.org/set-judge-tournament/8a24785a-bcc8-46d5-bbc3-20280e5df119" target="_blank" rel="noopener">Sign up to judge</a>
+          <a class="btn btn-primary" id="signup" href="<?= signupUrl ?>" target="_blank" rel="noopener">Sign up to judge</a>
           <a class="btn btn-secondary" href="https://ncfca.org/judge/judge-registration/" target="_blank" rel="noopener">How judge sign-up works</a>
           <a class="btn btn-secondary" href="https://www.youtube.com/watch?v=ocRlhRJk9i0" target="_blank" rel="noopener">Watch the 2-minute preview</a>
           <p class="note">Questions? <span class="contact" id="contact">your club&rsquo;s judge recruitment lead</span></p>
@@ -537,7 +537,7 @@
           <h3 id="h-chart">Slots filled over time</h3>
           <ul class="legend">
             <li><span class="key key-area"></span>Slots filled</li>
-            <li><span class="key key-pace"></span><span id="pace-key">Pace to reach 356 by Jan 28</span></li>
+            <li><span class="key key-pace"></span><span id="pace-key">Pace to reach the goal</span></li>
             <li><span class="key key-dot"></span>Milestone</li>
             <li id="key-asks" hidden><span class="key key-asks"></span>Club asks</li>
             <li id="key-agoal" hidden><span class="key key-goal"></span><span id="key-agoal-t">Club ask goal</span></li>
@@ -4586,7 +4586,8 @@
       $('big-board').hidden = mode !== 'board';
       $('big-un').hidden = mode !== 'unassigned';
       var title = { club: 'Who’s bringing in judges', progress: 'Judge slots filled', board: 'Leaderboard', unassigned: 'Unassigned judges' };
-      var eyebrow = { club: 'Moorhead Qualifier · Club progress', progress: 'Moorhead Qualifier · Overall progress', board: 'Recruiting competition', unassigned: 'Registered judges · Who referred them?' };
+      var tour = $('band-tournament').textContent.trim(); // the tournament name from Settings
+      var eyebrow = { club: (tour ? tour + ' · ' : '') + 'Club progress', progress: (tour ? tour + ' · ' : '') + 'Overall progress', board: 'Recruiting competition', unassigned: 'Registered judges · Who referred them?' };
       $('h-big').textContent = title[mode];
       $('big-eyebrow').textContent = eyebrow[mode];
       var bits = [];
@@ -5044,6 +5045,22 @@
       }
     }
 
+    // The header's tournament line, from Settings (publicStats tournament): "January 28–30, 2027 · <venue>".
+    var MONTH = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+    function tourDates(start, end) {
+      var a = /^(\d{4})-(\d{2})-(\d{2})$/.exec(start || ''), b = /^(\d{4})-(\d{2})-(\d{2})$/.exec(end || '');
+      if (!a || !MONTH[a[2] - 1]) return '';
+      var day = function (m) { return MONTH[m[2] - 1] + ' ' + Number(m[3]); };
+      if (!b || !MONTH[b[2] - 1] || b[0] <= a[0]) return day(a) + ', ' + a[1];
+      if (a[1] !== b[1]) return day(a) + ', ' + a[1] + '\u2013' + day(b) + ', ' + b[1];
+      return day(a) + '\u2013' + (a[2] === b[2] ? Number(b[3]) : day(b)) + ', ' + b[1];
+    }
+    function applyTournament(t) {
+      if (typeof t.name === 'string' && t.name.trim()) $('band-tournament').textContent = t.name.trim();
+      var when = [tourDates(t.start, t.end), typeof t.venue === 'string' ? t.venue.trim() : ''].filter(Boolean).join(' \u00b7 ');
+      if (when) $('band-when').textContent = when;
+    }
+
     // Numbers from the server or this device's saved copy; anything not shaped like publicStats is refused.
     function validStats(s) {
       var isDate = function (d) { return typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d); };
@@ -5059,6 +5076,7 @@
       $('slots-need').textContent = num(s.need);
       $('meter-fill').style.width = (100 * s.slots / max) + '%';
       $('meter-need').style.left = 'calc(' + (100 * s.need / max) + '% - 1px)';
+      $('meter-need').hidden = false; // hidden until real numbers arrive
       $('meter').setAttribute('aria-label', num(s.slots) + ' of ' + num(s.need) + ' judge slots filled. Club target ' + num(s.target) + '.');
       $('meter-pct').textContent = Math.floor(100 * s.slots / s.need) + '% of the slots we need';
       $('meter-target').textContent = 'Club target: ' + num(s.target);
@@ -5083,6 +5101,7 @@
       if (/^https:\/\//.test(s.signupUrl || '')) $('signup').href = s.signupUrl;
       if (s.contactEmail) $('contact').textContent = s.contactEmail;
       if (s.club && s.lead) { state.club = { club: s.club, lead: s.lead }; applyClub(); }
+      if (s.tournament) applyTournament(s.tournament);
       $('pace-key').textContent = 'Pace to reach ' + num(s.need) + ' by ' + fmtDate(s.chart.end);
 
       var list = $('milestones');

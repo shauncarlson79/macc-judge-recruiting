@@ -12,7 +12,9 @@ import { readFileSync } from 'node:fs';
 
 const port = Number(process.env.PORT) || 8080;
 const escape = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const vars = { version: 'dev', clubShort: 'MACC ' }; // main.js doGet fills clubShort from Settings
+// main.js doGet fills these from Settings.
+const vars = { version: 'dev', clubShort: 'MACC ', tournament: 'Moorhead, MN Qualifier', tournamentWhen: 'January 28\u201330, 2027 \u00b7 Salem Church',
+  signupUrl: 'https://myplace.ncfca.org/set-judge-tournament/8a24785a-bcc8-46d5-bbc3-20280e5df119' };
 
 const SHARED = ['src/shared/goals.js', 'src/shared/stats.js', 'src/shared/access.js', 'src/shared/invites.js', 'src/shared/content.js', 'src/shared/guide-library.js', 'src/shared/roster.js', 'src/shared/orgs.js', 'src/shared/board.js', 'src/shared/schema.js', 'src/shared/settings.js', 'src/shared/library.js', 'src/shared/judges.js'].map((f) => readFileSync(f, 'utf8')).join('\n');
 
