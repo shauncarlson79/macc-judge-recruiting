@@ -186,6 +186,13 @@
     .key-goal { border-top: 1.5px dashed var(--muted); opacity: .8; }
     .chart-head { display: flex; justify-content: space-between; align-items: center; gap: 8px 12px; flex-wrap: wrap; }
     .chart-head h3 { margin: 0; }
+    /* A view's title with a small action button on its right (Club progress: Big screen). */
+    .view-head { display: flex; justify-content: space-between; align-items: center; gap: 8px 12px; flex-wrap: wrap; }
+    .btn.btn-action { width: auto; min-height: 44px; padding: 0 14px; font-size: 15px; gap: 8px; border-radius: 10px; }
+    /* Monitor icon drawn in CSS, so the button's words stay plain text (the help test reads them). */
+    .btn-tv::before { content: ""; width: 16px; height: 16px; flex: none; background: currentColor;
+      -webkit-mask: var(--tv-icon) center / contain no-repeat; mask: var(--tv-icon) center / contain no-repeat;
+      --tv-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='2' y='3' width='20' height='14' rx='2'/%3E%3Cpath d='M8 21h8M12 17v4'/%3E%3C/svg%3E"); }
     /* A two-way switch (Whole season / So far): chips joined in one pill. Keeps 44px targets. */
     .chips.seg { display: inline-flex; flex-wrap: nowrap; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 999px; background: var(--soft); }
     .chips.seg legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -737,7 +744,7 @@
         <button type="button" class="btn btn-secondary" id="admin-help">How to use the hub</button>
         <p class="msg" id="msg-admin" role="status" aria-live="polite"></p>
         <button type="button" class="btn btn-primary" id="admin-recruit-as">Recruit as…</button>
-        <button type="button" class="btn btn-secondary" id="admin-board">Club progress &amp; big screen</button>
+        <button type="button" class="btn btn-secondary" id="admin-board">Club progress</button>
         <button type="button" class="btn btn-secondary" id="admin-orgs">Churches &amp; organizations</button>
         <button type="button" class="btn btn-secondary" id="admin-guide">Scripts &amp; emails</button>
         <button type="button" class="btn btn-secondary" id="go-roster">Club roster</button>
@@ -880,7 +887,9 @@
       <!-- Club progress (members): slots filled toward the club goal, standings by asks or by slots, and asks per week.
            Self-reported "said yes" is never shown here (issue 59). -->
       <section class="card" id="view-board" aria-labelledby="h-board" hidden>
-        <h2 id="h-board" tabindex="-1">Club progress</h2>
+        <!-- Title left, a small Big screen action button right (Owner, Dec 20 2026). -->
+        <div class="view-head"><h2 id="h-board" tabindex="-1">Club progress</h2>
+          <button type="button" class="btn btn-secondary btn-action btn-tv" id="go-big">Big screen</button></div>
         <!-- Overall progress toward the slots we need: the public numbers and the public chart card, moved here while shown. -->
         <div class="two-col">
         <section class="stack sub-card" id="board-progress" aria-label="Overall progress" hidden>
@@ -942,7 +951,6 @@
         </section>
         <section class="stack" aria-labelledby="h-board-weeks"><div class="chart-head"><h3 id="h-board-weeks">Club asks each week</h3><span id="board-weeks-pill"></span></div><div id="board-weeks"></div>
           <details id="board-weeks-more"><summary>Show the numbers</summary><dl class="summary" id="board-weeks-table"></dl></details></section>
-        <button type="button" class="btn btn-secondary" id="go-big">Big screen</button>
         <button type="button" class="btn btn-secondary" id="board-back">Back</button>
       </section>
 
