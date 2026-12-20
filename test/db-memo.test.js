@@ -227,3 +227,16 @@ test('Db.update: a write that fails leaves the in-memory copy as the sheet is', 
     assert.deepEqual(names(Db.readTable('Families')), ['Alpha']);
   });
 });
+
+test('Db.appendRows: many rows in one write, formula-safe, kept in step with this request\u2019s reads', () => {
+  const { env, Db, raw } = setup();
+  Db.append('Families', { id: 'f1', name: 'Alpha', active: 'TRUE' });
+  assert.equal(Db.appendRows('Families', [{ id: 'f2', name: '=Beta', active: 'TRUE', extra: 'x' }, { id: 'f3', name: 'Gamma' }]), 2);
+  assert.deepEqual(names(Db.readTable('Families')), ['Alpha', '=Beta', 'Gamma']);
+  assert.equal(raw.cell(3, 2), "'=Beta"); // stored as text, never a formula
+  assert.equal(raw.cell(4, 3), '');
+  const fmts = raw.formats.filter((f) => f.row === 3);
+  assert.deepEqual(fmts.map((f) => [f.numRows, f.f]), [[2, '@']]);
+  assert.equal(Db.appendRows('Families', []), 0);
+  assert.equal(env.lock.held, false);
+});

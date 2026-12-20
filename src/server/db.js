@@ -206,6 +206,28 @@ var Db = (function () {
   }
 
   /**
+   * Appends many rows in one write (bulk imports), so the lock is held briefly and the rows land together or not at
+   * all. Same rules as append: unknown keys are ignored, missing keys become blank, cells are plain text.
+   */
+  function appendRows(name, objs) {
+    if (!objs || !objs.length) return 0;
+    return locked(function () {
+      var sh = sheet(name);
+      var grid = memo.grids[name] || null;
+      var headers = grid ? gridHeaders(grid) : headersOf(sh);
+      if (headers.length === 0) throw new Error('The "' + name + '" tab has no header row. Run setup() from the Apps Script editor.');
+      var rows = objs.map(function (obj) { return headers.map(function (h) { return toCell(obj[h]); }); });
+      delete memo.tables[name];
+      lookupWritten(name);
+      var range = sh.getRange((grid ? grid.length : sh.getLastRow()) + 1, 1, rows.length, headers.length);
+      range.setNumberFormat('@');
+      range.setValues(rows);
+      if (grid) rows.forEach(function (r) { grid.push(r.slice()); });
+      return rows.length;
+    });
+  }
+
+  /**
    * Updates the first row whose keyField equals keyValue (every matching row with opts.all).
    * opts.where adds more columns that must match too (for tabs keyed by two columns, like UserScripts).
    * Returns false if no row matched.
@@ -287,6 +309,7 @@ var Db = (function () {
     withLock: withLock,
     readTable: readTable,
     append: append,
+    appendRows: appendRows,
     update: update,
     config: config,
     clearConfigCache: clearConfigCache,
