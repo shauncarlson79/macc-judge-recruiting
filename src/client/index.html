@@ -413,6 +413,20 @@
     .lb-bars .bar, .lb-bars .lb-head .bar { display: block; }
     .lb-head .bar { visibility: hidden; }
     #big-lb.one { grid-template-columns: 1fr; }
+    /* Members' big screen: the top 10 in one list, names never cut off (they wrap; the tie note sits beside or below).
+       Bars only from 1600px wide, where there's room for them and the names. */
+    #big-club .lb .n { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.15; overflow-wrap: break-word; }
+    #big-club-students .lb { gap: .2em; }
+    #big-club-students .lb li { padding: .14em .7em; }
+    #big-club-students .lb-bars li, #big-club-students .lb-bars .lb-head { grid-template-columns: 2.4em minmax(0, 1fr) 3.6em 3.6em; column-gap: .8em; }
+    #big-club-students .lb-bars .bar { display: none; }
+    @media (min-width: 1600px) {
+      #big-club-students .lb-bars li, #big-club-students .lb-bars .lb-head { grid-template-columns: 2.4em minmax(0, 2.2fr) minmax(0, 1fr) 3.6em 3.6em; }
+      #big-club-students .lb-bars .bar { display: block; }
+    }
+    #big-club-families .lb li, #big-club-families .lb-head { grid-template-columns: 2em minmax(0, 1fr) 3.4em 3.4em; gap: .45em; }
+    #big-club-families .lb .tied { display: block; margin-left: 0; }
+    @media (min-width: 801px) { #big-club .big-cols { grid-template-columns: 1.6fr 1fr; } }
     .lb .v, .lb-head .v { order: 3; }
     .lb .s, .lb-head .s { order: 4; }
     .lb li { background: var(--soft); border-radius: .5em; padding: .3em .7em; }
@@ -951,7 +965,7 @@
         <div class="stack" id="big-club" hidden>
           <div class="big-tiles" id="big-club-tiles"></div>
           <div class="big-cols">
-            <div class="big-panel"><h3>Top 10 students</h3><div class="big-two" id="big-club-students"></div></div>
+            <div class="big-panel"><h3>Top 10 students</h3><div id="big-club-students"></div></div>
             <div class="big-panel"><h3>Top 5 families</h3><div id="big-club-families"></div></div>
           </div>
         </div>
@@ -4641,15 +4655,6 @@
       return { asked: asked, waiting: typeof b.students_waiting === 'number' ? b.students_waiting : rows.length - asked.length };
     }
 
-    // One column, or two side by side once there's more than one person to show; the "getting started" line goes last.
-    function bigColumns(box, rows, b, label, goldTo, waiting) {
-      var half = rows.length > 1 ? Math.ceil(rows.length / 2) : rows.length;
-      var cols = [bigList(rows.slice(0, half), b, label, goldTo)];
-      if (rows.length > 1) cols.push(bigList(rows.slice(half), b, label, goldTo));
-      moreLine(cols[cols.length - 1], waiting);
-      cols.forEach(function (c) { box.appendChild(c); });
-    }
-
     function moreLine(box, n) {
       if (n > 0) box.appendChild(text('p', '…and ' + num(n) + ' more getting started', 'big-more'));
     }
@@ -4669,7 +4674,10 @@
       var d = bigDays(s);
       bigTile(tiles, d[0], d[1]);
       var st = splitAsked(((b.students[by] || {}).top || []).slice(0, 10), b);
-      bigColumns(clearEl('big-club-students'), st.asked, b, 'Name', 1, st.waiting, false);
+      // One list of 10 so every name shows in full (Owner, Dec 19 2026); the "getting started" line goes last.
+      var list = bigList(st.asked, b, 'Name', 1, true);
+      moreLine(list, st.waiting);
+      clearEl('big-club-students').appendChild(list);
       var fams = clearEl('big-club-families');
       fams.appendChild(bigList(((b.families[by] || {}).top || []).slice(0, 5).filter(isActiveRow), b, 'Family', 1));
     }
