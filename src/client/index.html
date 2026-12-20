@@ -414,6 +414,11 @@
     .skel { background: color-mix(in srgb, var(--line) 70%, transparent); border-radius: 16px; }
     .skel-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
     #hub-skel { display: grid; gap: 12px; }
+    /* Big screen (loading review, Dec 20 2026): "Opening…" on the button, "Updating…" under the title, a first-load note */
+    #go-big.opening { cursor: progress; opacity: .75; }
+    #big-upd { margin: .45em 0 0; font-size: 15px; }
+    .big-load { display: flex; align-items: center; justify-content: center; min-height: 50vh; }
+    .big-load .save-pill { font-size: 22px; padding: 12px 22px; }
     #view-welcome.opening #go-log, #view-welcome.opening #go-guide, #view-welcome.opening #go-orgs, #view-welcome.opening #go-board { display: none; }
     #view-welcome.opening:not(.trouble) .links { display: none; }
     /* Roster import: rows read from a sheet (not buttons), and the skipped / to-fix lists */
@@ -1014,7 +1019,8 @@
            overall progress and the full competition leaderboard. Refreshes every 5 minutes while open. -->
       <section class="big" id="view-big" aria-labelledby="h-big" hidden>
         <div class="big-top">
-          <div><p class="big-eyebrow" id="big-eyebrow"></p><h2 id="h-big" tabindex="-1">Club progress</h2></div>
+          <div><p class="big-eyebrow" id="big-eyebrow"></p><h2 id="h-big" tabindex="-1">Club progress</h2>
+            <p class="save-pill" id="big-upd" role="status" hidden><span class="spin" aria-hidden="true"></span>Updating…</p></div>
           <p class="big-stamp" id="big-stamp" aria-live="polite"></p>
         </div>
         <!-- After the title, so Tab from the title reaches them; they float top-right on a big screen. -->
@@ -1026,6 +1032,7 @@
           <button type="button" class="btn btn-secondary" id="big-close">Close</button>
         </div>
         <p class="msg" id="msg-big" role="status" aria-live="polite"></p>
+        <div class="big-load" id="big-load" hidden><p class="save-pill" role="status"><span class="spin" aria-hidden="true"></span>Loading the big screen…</p></div>
         <div class="stack" id="big-club" hidden>
           <div class="big-tiles" id="big-club-tiles"></div>
           <div class="big-cols">
@@ -1634,6 +1641,8 @@
       while (list.firstChild) list.removeChild(list.firstChild);
       $('h-welcome').textContent = 'Welcome';
       $('view-welcome').classList.remove('opening', 'trouble'); // the opening frame, if it was still showing
+      hubWait(null);
+      hubMemo = Object.create(null); // no one's hub outlives the sign-in
       $('hub-skel').hidden = true;
       $('open-retry').hidden = true;
       $('recruiting-as').textContent = '';
@@ -1836,8 +1845,12 @@
 
     /** Fresh hub data from a save: an older background refresh still in flight must not replace it. */
     // Also notes when, so going back to the hub right after a save doesn't fetch the same data again.
-    var hubFreshAt = 0;
-    function setHub(r) { hubSeq++; state.hub = r; hubFreshAt = Date.now(); }
+    var hubFreshAt = 0, hubFreshId = '';
+    function setHub(r) { hubSeq++; state.hub = r; hubFreshAt = Date.now(); hubFreshId = r && r.actor ? r.actor.id : ''; rememberHub(r); }
+    // Each student's last hub, kept in this page's memory for the visit (never stored on the device), so switching back
+    // to someone shows their hub at once while a fresh copy loads quietly (loading review, Dec 20 2026).
+    var hubMemo = Object.create(null);
+    function rememberHub(r) { if (r && r.actor && r.actor.id) hubMemo[r.actor.id] = r; }
     // A call that doesn't hold up the screen: no buttons wait and no message shows. Its answer is dropped if the person
     // signed out (or someone else signed in) meanwhile. Used to warm up screens and refresh ones shown from memory.
     var quietSeq = 0;
@@ -1846,7 +1859,8 @@
     var ver = { orgs: 0, board: 0 };
     // The list as the server sent it, with org saves still on their way put on top (instant org saves).
     function setOrgs(r) { ver.orgs++; orgBase = r; state.orgs = withOrgJobs(r); }
-    function setBoard(r) { ver.board++; state.board = r; }
+    var boardAt = 0; // when the club board copy came, for the big screen's "Updated" time when it opens from it
+    function setBoard(r) { ver.board++; state.board = r; boardAt = Date.now(); }
     function quietCall(fn, args, onOk, key) {
       var mine = quietSeq, token = store.get(TOKEN_KEY), v = key ? ver[key] : 0;
       if (!token) return;
@@ -1885,7 +1899,7 @@
       delete r.hub;
     }
 
-    function hubIsFresh() { return hubIsCurrent() && Date.now() - hubFreshAt < 30000; }
+    function hubIsFresh() { return hubIsCurrent() && state.hub.actor.id === hubFreshId && Date.now() - hubFreshAt < 30000; }
 
     // push='replace' on page load, so a reload doesn't add a second back-button step and Back still has one to return to.
     function signedIn(result, push) {
@@ -1951,8 +1965,9 @@
       $('recruiting-as').textContent = actor ? 'Recruiting as: ' + fullName(actor) : '';
       $('change-person').hidden = as || state.actors.length <= 1;
       say('msg-welcome', '');
+      if (!hubIsCurrent() && actor && hubMemo[actor.id]) state.hub = hubMemo[actor.id]; // shown at once, refreshed below
       if (hubIsCurrent()) renderHub(state.hub);
-      else $('hub').hidden = true;
+      else { $('hub').hidden = true; hubWait(actor); }
       doneJob = null; // "Got it!" is left behind, so its save shows here (also after the browser's Back)
       show('welcome', push);
       renderJobs(); // after show(): a save still on its way, or one that failed
@@ -2119,6 +2134,34 @@
 
     // ---- The student's hub: next step, counts vs. goals, and their people. Refreshed from hubData. ----
     // A background refresh: it doesn't disable buttons, and an answer for someone no longer shown is dropped.
+    // While a hub is on its way and none is on screen: "Loading Robin's hub…" with grey blocks, and after 8 seconds
+    // "Still loading…" (loading review, Dec 20 2026). hubWait(null) ends it.
+    var hubWaiting = '', hubWaitTimer = null;
+    function hubWait(actor) {
+      clearTimeout(hubWaitTimer);
+      hubWaitTimer = null;
+      if (!actor) {
+        if (!hubWaiting) return;
+        hubWaiting = '';
+        $('hub-skel').hidden = true;
+        if ($('msg-welcome').classList.contains('save-pill') && !jobs.some(function (j) { return j.status === 'saving'; })) say('msg-welcome', '');
+        return;
+      }
+      var name = actor.first_name || 'your';
+      var whose = actor.first_name ? name + '’s' : name;
+      hubWaiting = 'Loading ' + whose + ' hub…';
+      $('hub-skel').hidden = false;
+      hubWaitNote();
+      hubWaitTimer = setTimeout(function () {
+        if (!hubWaiting) return;
+        hubWaiting = 'Still loading ' + whose + ' hub… This can take a few seconds when there are a lot of asks.';
+        hubWaitNote();
+      }, 8000);
+    }
+    function hubWaitNote() {
+      if (hubWaiting && !jobs.some(function (j) { return j.status === 'saving'; })) setPill($('msg-welcome'), true, hubWaiting); // a save's own note comes first
+    }
+
     var hubSeq = 0;
     function loadHub() {
       var actor = currentActor() || state.actors[0];
@@ -2133,15 +2176,17 @@
           if (authFailed(r)) return;
           if (hubIsCurrent() && savingFor(actor.id)) return; // a save started meanwhile
           // Say so unless this student's hub is already on screen (a quiet refresh that failed).
-          if (!r.ok) { if (!hubIsCurrent()) say('msg-welcome', r.message || 'Your hub didn’t load. Please try again.', 'error'); return; }
+          if (!r.ok) { if (!hubIsCurrent()) { hubWait(null); say('msg-welcome', r.message || 'Your hub didn’t load. Please try again.', 'error'); } return; }
           var shown = currentActor() || state.actors[0];
           if (!shown || shown.id !== actor.id) return;
           withPending(r); // an update still on its way, or kept after it failed, stays on screen
           state.hub = r;
+          rememberHub(r);
+          hubWait(null); // here too, in case the hub isn't drawn now (another screen is open; review of PR 104)
           if (!$('view-welcome').hidden) renderHub(r);
         })
         .withFailureHandler(function () {
-          if (mine === hubSeq && state.me && !hubIsCurrent()) say('msg-welcome', 'We could not reach the hub. Check your connection.', 'error');
+          if (mine === hubSeq && state.me && !hubIsCurrent()) { hubWait(null); say('msg-welcome', 'We could not reach the hub. Check your connection.', 'error'); }
         })
         .hubData(store.get(TOKEN_KEY), actor.id);
     }
@@ -2165,26 +2210,39 @@
     }
     function slotsLabel(n) { return n + (n === 1 ? ' slot' : ' slots'); }
 
+    // A long list draws its first rows at once and the rest just after, so the hub shows without waiting on every row
+    // (loading review, Dec 20 2026). A newer draw of the same list, or a different hub, drops the rest.
+    var LIST_FIRST = 40, listSeq = 0;
     function fillList(id, people, emptyText) {
-      var list = $(id);
+      var list = $(id), seq = String(++listSeq), hub = state.hub;
+      list.dataset.draw = seq;
       while (list.firstChild) list.removeChild(list.firstChild);
       if (!people.length && emptyText) { var li0 = text('li', emptyText, 'empty'); list.appendChild(li0); return; }
-      people.forEach(function (p) {
-        var li = document.createElement('li');
-        var b = document.createElement('button');
-        b.type = 'button';
-        b.className = 'prow';
-        b.appendChild(text('span', p.first_name + ' ' + p.last_name));
-        var sm = text('small', stageLabel(p));
-        var slots = slotCount(p);
-        if (slots !== null) { sm.appendChild(document.createTextNode(' · ')); sm.appendChild(text('span', slotsLabel(slots), slots ? '' : 'slots-zero')); }
-        sm.appendChild(document.createTextNode((p.last_contact ? ' · ' + fmtDate(p.last_contact) : '') +
-          (p.counts_toward_goal === false ? ' · doesn\u2019t count toward your goal' : '') + creditNote(p)));
-        b.appendChild(sm);
-        b.addEventListener('click', function () { cancelCalls(); showPerson(p.id, true); }); // drop a pending "Log an invite" load
-        li.appendChild(b);
-        list.appendChild(li);
-      });
+      people.slice(0, LIST_FIRST).forEach(function (p) { list.appendChild(hubRow(p)); });
+      if (people.length <= LIST_FIRST) return;
+      setTimeout(function () {
+        if (list.dataset.draw !== seq || state.hub !== hub) return;
+        var rest = document.createDocumentFragment();
+        people.slice(LIST_FIRST).forEach(function (p) { rest.appendChild(hubRow(p)); });
+        list.appendChild(rest);
+        if (pending.welcome) setBusy('welcome', true); // rows drawn now wait too while this screen waits on a call
+      }, 16);
+    }
+    function hubRow(p) {
+      var li = document.createElement('li');
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'prow';
+      b.appendChild(text('span', p.first_name + ' ' + p.last_name));
+      var sm = text('small', stageLabel(p));
+      var slots = slotCount(p);
+      if (slots !== null) { sm.appendChild(document.createTextNode(' · ')); sm.appendChild(text('span', slotsLabel(slots), slots ? '' : 'slots-zero')); }
+      sm.appendChild(document.createTextNode((p.last_contact ? ' · ' + fmtDate(p.last_contact) : '') +
+        (p.counts_toward_goal === false ? ' · doesn\u2019t count toward your goal' : '') + creditNote(p)));
+      b.appendChild(sm);
+      b.addEventListener('click', function () { cancelCalls(); showPerson(p.id, true); }); // drop a pending "Log an invite" load
+      li.appendChild(b);
+      return li;
     }
 
     var NEXT = {
@@ -2414,6 +2472,7 @@
     }
 
     function renderHub(r) {
+      hubWait(null);
       var h = r.hub, g = h.goals || {};
       var n = h.next.count === 1 ? '1 person' : num(h.next.count) + ' people';
       var copy = NEXT[h.next.kind] || NEXT.ask;
@@ -5122,6 +5181,9 @@
 
     function stopBig() {
       bigSeq++; // answers still on the way are dropped
+      bigButton(false);
+      $('big-load').hidden = true; // a first load left behind never shows over the next open (review of PR 104)
+      $('big-upd').hidden = true;
       Object.keys(bigTimers).forEach(function (k) { clearInterval(bigTimers[k]); clearTimeout(bigTimers[k]); bigTimers[k] = null; });
       try { if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(function () {}); } catch (e) { /* not supported */ }
     }
@@ -5407,11 +5469,7 @@
       $('big-progress').hidden = mode !== 'progress';
       $('big-board').hidden = mode !== 'board';
       $('big-un').hidden = mode !== 'unassigned';
-      var title = { club: 'Who’s bringing in judges', progress: 'Judge slots filled', board: 'Leaderboard', unassigned: 'Unassigned judges' };
-      var tour = $('band-tournament').textContent.trim(); // the tournament name from Settings
-      var eyebrow = { club: (tour ? tour + ' · ' : '') + 'Club progress', progress: (tour ? tour + ' · ' : '') + 'Overall progress', board: 'Recruiting competition', unassigned: 'Registered judges · Who referred them?' };
-      $('h-big').textContent = title[mode];
-      $('big-eyebrow').textContent = eyebrow[mode];
+      bigTitles(mode);
       var bits = [];
       if (mode !== 'progress' && mode !== 'unassigned') bits.push(b.slots_ready ? 'Ranked by ' + (bigRank() === 'slots' ? 'slots filled, then asks' : 'asks, then slots') : 'Ranked by asks · slots show after the first NCFCA sign-up import');
       if (mode === 'board' || mode === 'club') bits.push('\u25b2 = new in the last 7 days');
@@ -5422,24 +5480,36 @@
       drawBigPlay();
     }
 
+    function bigTitles(mode) {
+      var title = { club: 'Who’s bringing in judges', progress: 'Judge slots filled', board: 'Leaderboard', unassigned: 'Unassigned judges' };
+      var tour = $('band-tournament').textContent.trim(); // the tournament name from Settings
+      var eyebrow = { club: (tour ? tour + ' · ' : '') + 'Club progress', progress: (tour ? tour + ' · ' : '') + 'Overall progress', board: 'Recruiting competition', unassigned: 'Registered judges · Who referred them?' };
+      $('h-big').textContent = title[mode];
+      $('big-eyebrow').textContent = eyebrow[mode];
+    }
+
     // Fetches the board and the public numbers together; the screen draws once both have answered.
+    // first: nothing is drawn yet (the screen shows "Loading the big screen…"); otherwise it refreshes what's shown.
     function loadBig(first, keepMsg) { // keepMsg: leave a Saved message on screen unless the refresh failed
       var mine = ++bigSeq, got = { board: null, stats: undefined };
       var done = function () {
         if (mine !== bigSeq || !got.board || got.stats === undefined) return;
+        $('big-upd').hidden = true;
+        $('big-load').hidden = true;
         if (authFailed(got.board)) return;
         if (!got.board.ok) {
-          if (first) { say('msg-board', got.board.message || 'The big screen didn’t load. Please try again.', 'error'); return; }
+          if (first) { say('msg-big', got.board.message || 'The big screen didn’t load. Please try again.', 'error'); return; }
           say('msg-big', 'Couldn’t refresh. Showing the last numbers.', 'error');
           return;
         }
+        setBoard(got.board); // Club progress shows this fresher copy next time too
         var stats = got.stats || (state.big && state.big.stats) || null;
         state.big = { board: got.board, stats: stats, mode: state.big ? state.big.mode : (bigAdmin() ? 'progress' : 'club'),
           turns: state.big ? state.big.turns : false, shown: state.big ? state.big.shown : BIG_STEP, at: Date.now() };
         // The board refreshed but the progress numbers didn't: say so, so a fresh time never sits on stale numbers.
-        if (!first && !got.stats) say('msg-big', 'Couldn\u2019t refresh the progress numbers. Showing the last ones.', 'error');
+        // Only when there are last ones to show; with none, the panel itself says unavailable (review of PR 104).
+        if (!first && !got.stats && stats) say('msg-big', 'Couldn\u2019t refresh the progress numbers. Showing the last ones.', 'error');
         else if (!keepMsg) say('msg-big', '');
-        if (first) show('big', true); // shown first, so the leaderboard can measure itself for scrolling
         renderBig();
         if (first) { bigIdle(); startBigTimers(); }
       };
@@ -5485,10 +5555,50 @@
       setChip('bigrank', 'slots');
       if (admin) setChip('bigshow', 'progress');
       state.big = null;
+      // The button says "Opening…" at once and further taps do nothing; the screen opens on the next frame
+      // (loading review, Dec 20 2026). Leaving meanwhile (Back) drops it.
+      bigButton(true);
+      var mine = bigSeq;
+      requestAnimationFrame(function () { setTimeout(function () { if (mine === bigSeq && bigOpening) openBig(admin); }, 0); });
+    }
+    // Opens from the Club progress copy already loaded and says "Updating…" while fresh numbers come; with no copy,
+    // it opens to "Loading the big screen…".
+    function openBig(admin) {
+      var mode = admin ? 'progress' : 'club', copy = state.board && state.board.ok ? state.board : null;
+      say('msg-big', '');
+      if (copy) {
+        state.big = { board: copy, stats: lastStats, mode: mode, turns: false, shown: BIG_STEP, at: boardAt || Date.now() };
+        show('big', true); // shown first, so the leaderboard can measure itself for scrolling
+        bigButton(false);
+        renderBig();
+        bigIdle();
+        startBigTimers();
+        $('big-upd').hidden = false;
+        loadBig(false);
+        return;
+      }
+      ['big-club', 'big-progress', 'big-board', 'big-un', 'big-rank'].forEach(function (id) { $(id).hidden = true; });
+      bigTitles(mode);
+      $('big-stamp').textContent = '';
+      $('big-upd').hidden = true;
+      $('big-load').hidden = false;
+      show('big', true);
+      bigButton(false);
+      bigIdle();
       loadBig(true);
     }
+    var bigOpening = false;
+    function bigButton(opening) {
+      bigOpening = opening;
+      var b = $('go-big');
+      b.classList.toggle('opening', opening);
+      if (opening) b.setAttribute('aria-busy', 'true'); else b.removeAttribute('aria-busy');
+      while (b.firstChild) b.removeChild(b.firstChild);
+      if (opening) { var sp = document.createElement('span'); sp.className = 'spin'; sp.setAttribute('aria-hidden', 'true'); b.appendChild(sp); }
+      b.appendChild(document.createTextNode(opening ? 'Opening…' : 'Big screen'));
+    }
 
-    $('go-big').addEventListener('click', showBig);
+    $('go-big').addEventListener('click', function () { if (!bigOpening) showBig(); }); // a second tap while it opens does nothing
     $('big-show').addEventListener('change', function () {
       if (!state.big) return;
       var v = chipValue('bigshow');
@@ -5710,9 +5820,11 @@
     // Only for the student on screen: a save credited to someone else leaves this hub alone (it loads when shown).
     function useSavedHub(r) {
       var shown = currentActor() || state.actors[0];
-      if (!r.actor || !shown || r.actor.id !== shown.id) return;
+      if (!r.actor) return;
+      if (!shown || r.actor.id !== shown.id) { if (hubMemo[r.actor.id]) { withPending(r); rememberHub(r); } return; } // fresher for next time
       withPending(r);
       setHub(r);
+      hubWait(null);
       if (!$('view-welcome').hidden && hubIsCurrent()) renderHub(state.hub);
     }
     /** Puts every update still on its way (or kept after it failed) on top of a fresh hub, each on top of what's saved now. */
@@ -5809,7 +5921,8 @@
         var j = saving[0];
         setPill(msg, true, saving.length > 1 ? 'Saving ' + saving.length + ' changes\u2026' :
           j.kind === 'person' ? 'Saving ' + j.first + '\u2019s update\u2026' : 'Saving ' + j.name + '\u2026');
-      } else if (msg.classList.contains('save-pill')) say('msg-welcome', '');
+      } else if (hubWaiting) hubWaitNote(); // the hub is still on its way
+      else if (msg.classList.contains('save-pill')) say('msg-welcome', '');
       renderDone();
     }
 
@@ -6043,7 +6156,14 @@
     function utc(iso) { return Date.parse(iso + 'T00:00:00Z'); }
     function dayIndex(from, to) { return Math.round((utc(to) - utc(from)) / DAY); }
     function addDays(iso, n) { return new Date(utc(iso) + n * DAY).toISOString().slice(0, 10); }
-    function fmtDate(iso) { return new Date(utc(iso)).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }); }
+    // One formatter, and each date worked out once: a hub with hundreds of people formats the same few dates over and
+    // over, and building a new formatter each time was a third of the hub's drawing time (loading review, Dec 20 2026).
+    var DATE_FMT = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }), dateMemo = Object.create(null);
+    function fmtDate(iso) {
+      var key = String(iso);
+      if (!(key in dateMemo)) { var t = utc(iso); dateMemo[key] = isNaN(t) ? 'Invalid Date' : DATE_FMT.format(new Date(t)); } // same as before for a bad date
+      return dateMemo[key];
+    }
     function num(n) { return Number(n).toLocaleString('en-US'); }
     function todayCentral() {
       try {
