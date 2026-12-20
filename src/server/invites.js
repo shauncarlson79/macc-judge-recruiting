@@ -205,6 +205,14 @@ var InvitesApi = (function () {
     };
     // A parent recruiting as themselves (or an admin seeing the app as that parent) also sees each of their family's
     // students against the same goals.
+    // An admin may move an ask to any active student or parent: the list for the person page, grouped by family.
+    if (isAdmin(s.me)) {
+      var famNames = {};
+      Db.readTable('Families').forEach(function (f) { famNames[tid(f.id)] = String(f.name || '').trim(); });
+      out.credit_choices = Judges.referrers(s.roster).map(function (p) {
+        return { id: p.id, name: p.name, role: p.role, family: famNames[p.family_id] || '' };
+      });
+    }
     // Their asks show in the lists too, each with whose it is, so the parent can follow up without switching.
     if (actor && actor.role === 'parent') {
       out.family = familyStats(s, actorId, lk, goals, cfg, reg);
@@ -312,7 +320,15 @@ var InvitesApi = (function () {
       follow = Invites.validateFollowUp(c.follow_up, lk.methods, todayFor(cfg), cfg.recruiting_start);
       if (!follow.ok) return follow;
     }
-    if (!status && !follow && !notes) return refuse('Nothing to save.');
+    // Moving the ask to someone else (Owner, Dec 20 2026): an active student or parent this person may act for, so a
+    // parent within their family and an admin to anyone. Never an admin, and never anyone a student picks but themselves.
+    var credit = null;
+    if (c.credit_to !== undefined) {
+      var want = typeof c.credit_to === 'string' ? c.credit_to.trim() : '';
+      credit = Judges.referrers(g.s.roster).filter(function (p) { return p.id === want; })[0] || null;
+      if (!credit || !Access.canActFor(g.s.me, g.s.roster, want)) return refuse('Pick someone from the list to move this ask to.');
+    }
+    if (!status && !follow && !notes && !credit) return refuse('Nothing to save.');
     var remembered = false;
     var done;
     try {
@@ -327,11 +343,20 @@ var InvitesApi = (function () {
         if (status && status.id !== String(row.status_id || '').trim() && stageOf(lk.statuses, row.status_id) === 'registered' && !isAdmin(g.s.me)) {
           return refuse('The club confirmed this person registered, so only the club can change where things stand.');
         }
+        var from = tid(row.credited_to_id);
+        var moving = credit && credit.id !== from ? credit : null;
+        // Once the club links an ask to a registered judge, only the club moves it (the judge's slots move with it).
+        if (moving && stageOf(lk.statuses, row.status_id) === 'registered' && !isAdmin(g.s.me)) {
+          return refuse('The club linked this person to a registered judge, so only the club can change who gets credit.');
+        }
+        if (!status && !follow && !notes && !moving) return { ok: true }; // already credited to that person
         var now = new Date(authNow_()).toISOString();
         var patch = { updated_at: now };
         if (status) patch.status_id = status.id;
         if (notes) patch.notes = notes.value;
+        if (moving) patch.credited_to_id = moving.id;
         if (!Db.update('Invites', 'id', wanted, patch)) return refuse('That invite wasn\u2019t found.');
+        var judgesMoved = moving ? JudgesApi.moveCredit(row.id, from, moving.id, g.s.me.id, now) : 0;
         if (follow) {
           Db.append('Contacts', {
             id: 'ct-' + Utilities.getUuid(), invite_id: row.id, method_id: follow.value.method_id,
@@ -342,7 +367,8 @@ var InvitesApi = (function () {
         Db.append('AuditLog', {
           at: now, actor_id: g.s.me.id, action: 'invite_update', table: 'Invites', row_id: row.id,
           // Names the change only, never the note's words.
-          summary: [status ? 'Status ' + status.id : '', notes ? 'Note edited' : '', follow ? 'Follow-up ' + follow.value.method_id : ''].filter(String).join(', ')
+          summary: [status ? 'Status ' + status.id : '', notes ? 'Note edited' : '', follow ? 'Follow-up ' + follow.value.method_id : '',
+            moving ? 'Credit moved from ' + from + ' to ' + moving.id + (judgesMoved ? ' with ' + judgesMoved + ' judge(s)' : '') : ''].filter(String).join(', ')
         });
         SpreadsheetApp.flush(); // saved to the sheet before the id is kept (see logInvite)
         rememberRequest(rk, { ok: true });

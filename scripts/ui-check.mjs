@@ -672,11 +672,67 @@ async function signIn(page, email) {
   await page.click('#list-wait .prow:has-text("Ben")');
   await page.waitForSelector('#view-person:not([hidden])');
   check(/Sent the link/.test(await page.textContent('#person-history')), 'family asks: the follow-up was not saved to Sam\u2019s ask');
-  await page.click('#person-back');
+  // Change who gets credit (Owner, Dec 20 2026): Sam's ask moves to Sky from the Me view.
+  check(/Credited to Sam Evans/.test(await page.textContent('#person-credit-text')), 'move credit: the person page does not say whose ask it is');
+  check(await page.isHidden('#person-credit-pick'), 'move credit: the choices opened before Change');
+  await page.click('#person-credit-change');
+  const opts = await page.locator('#person-credit-pick .chip').allTextContents();
+  check(JSON.stringify(opts) === '["Pat Evans (me)","Sam Evans","Sky Evans"]', `move credit: choices were ${opts}`);
+  check(await page.isChecked('#person-credit-pick input[value="s1"]'), 'move credit: Sam was not picked to start');
+  await page.click('#person-credit-pick label.chip:has-text("Sky Evans")');
+  check(/move Ben Family and every contact so far to Sky Evans/.test(await page.textContent('#person-credit-note')), 'move credit: no note about the move');
+  await audit(page, 'move credit');
+  await page.click('#form-person button[type=submit]');
   await page.waitForSelector('#hub:not([hidden])');
+  await page.waitForTimeout(900);
+  check(/Moved Ben Family to Sky Evans/.test(await page.textContent('#msg-welcome')), 'move credit: no "Moved" message');
+  await page.click('#list-who label.chip:has-text("Everyone")');
+  const moved = await page.locator('#list-wait .prow > span').allTextContents();
+  check(moved.some((t) => /Ben Family\s*Sky/.test(t)), `move credit: Ben is not tagged Sky (${moved})`);
+  check(/^Sky \(1\)$/.test((await page.locator('#list-who .chip:has-text("Sky")').textContent()).trim()), 'move credit: the Sky filter count did not go up');
   await page.click('#sign-out');
   await page.waitForSelector('#view-public:not([hidden])');
   check(await page.locator('#list-who .chip').count() === 0, 'sign-out left the family filter in the page');
+  await page.close();
+}
+{
+  // An admin (Recruit as) moves an ask to anyone in the club, from a list grouped by family (Owner, Dec 20 2026).
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await page.goto(base);
+  await signIn(page, 'admin@example.com');
+  await page.waitForSelector('#view-admin:not([hidden])');
+  await page.click('#admin-recruit-as');
+  await page.waitForSelector('#view-picker:not([hidden])');
+  await page.click('.person:has-text("Sam")');
+  await page.waitForSelector('#hub:not([hidden])');
+  await page.click('#go-log');
+  await page.waitForSelector('#view-log1:not([hidden])');
+  await page.fill('#log-first', 'Cal');
+  await page.fill('#log-last', 'Admin');
+  await page.click('#form-log1 button[type=submit]');
+  await page.click('#log-rel label.chip >> nth=0');
+  await page.click('#log-type label.chip:has-text("Community")');
+  await page.click('#form-log2 button[type=submit]');
+  await page.click('#log-method label.chip >> nth=0');
+  await page.click('#form-log3 button[type=submit]');
+  await page.waitForSelector('#view-log4:not([hidden])');
+  await page.click('#form-log4 button[type=submit]');
+  await page.waitForSelector('#view-logdone:not([hidden])');
+  await page.click('#log-done');
+  await page.waitForSelector('#hub:not([hidden])');
+  await page.waitForTimeout(600);
+  await page.click('#list-wait .prow:has-text("Cal")');
+  await page.waitForSelector('#view-person:not([hidden])');
+  await page.click('#person-credit-change');
+  const groups = await page.locator('#person-credit-sel optgroup').evaluateAll((g) => g.map((x) => x.label));
+  check(groups.indexOf('Evans family') >= 0 && groups.indexOf('Smith family') >= 0, `admin move: groups were ${groups}`);
+  check(await page.inputValue('#person-credit-sel') === 's1', 'admin move: Sam was not picked to start');
+  await page.selectOption('#person-credit-sel', 's9');
+  await page.click('#form-person button[type=submit]');
+  await page.waitForSelector('#hub:not([hidden])');
+  await page.waitForTimeout(900);
+  check(/Moved Cal Admin to Robin Smith/.test(await page.textContent('#msg-welcome')), 'admin move: no "Moved" message');
+  check(!(await page.textContent('#list-wait')).includes('Cal Admin'), 'admin move: the ask stayed on Sam\u2019s hub');
   await page.close();
 }
 {

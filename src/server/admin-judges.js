@@ -434,10 +434,33 @@ var JudgesApi = (function () {
     return done.ok ? finish() : done;
   }
 
+  /**
+   * An ask moved to someone else (InvitesApi.updateInvite, Owner, Dec 20 2026): every judge credited to the ask's old
+   * owner through that ask moves with it, as a manual credit by whoever moved it. Call under the lock. Not
+   * browser-callable. Returns how many judges moved.
+   */
+  function moveCredit(inviteId, fromId, toId, me, now) {
+    var iid = trimmed(inviteId), from = trimmed(fromId), to = trimmed(toId);
+    if (!iid || !to) return 0;
+    var moved = Db.readTable('Matches').filter(function (m) {
+      return trimmed(m.invite_id) === iid && trimmed(m.credited_to_id) === from && trimmed(m.registered_judge_id);
+    });
+    if (!moved.length) return 0;
+    var names = Object.create(null);
+    Judges.referrers(Db.readTable('Roster')).forEach(function (p) { names[p.id] = p.name; });
+    moved.forEach(function (m) {
+      var jid = trimmed(m.registered_judge_id);
+      Db.update('Matches', 'registered_judge_id', jid, { credited_to_id: to, method: 'manual', decided_by_id: me, decided_at: now }, { all: true });
+      Db.update('RegisteredJudges', 'id', jid, { referred_by_text: names[to] || '', updated_at: now });
+    });
+    CACHES.forEach(function (k) { CacheService.getScriptCache().remove(k); });
+    return moved.length;
+  }
+
   return {
     judgeReview: judgeReview,
     judgesData: judgesData, judgeSave: judgeSave, judgeRemove: judgeRemove, judgesAssign: judgesAssign,
-    judgesRefresh: judgesRefresh, scheduled: scheduled, applyRefresh: applyRefresh
+    judgesRefresh: judgesRefresh, scheduled: scheduled, applyRefresh: applyRefresh, moveCredit: moveCredit
   };
 })();
 
