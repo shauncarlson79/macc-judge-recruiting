@@ -1,6 +1,6 @@
 'use strict';
 // Per-request memo in src/server/db.js (PR #38, Gemini review): reads are reused within one request and always
-// dropped by a write, by a lock boundary, and by clearConfigCache().
+// dropped by a write, when the lock begins, and by clearConfigCache(). Reads made under the lock outlive it (Dec 20 2026).
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createEnv } = require('./helpers/fake-apps-script.js');
@@ -99,7 +99,7 @@ test('Db memo: append and update drop the cached tab, also inside an outer lock'
   assert.deepEqual(names(Db.readTable('Families')), ['Gamma'], 'update outside a lock');
 });
 
-test('Db memo: withLock forgets reads on entry and exit, nested or not', () => {
+test('Db memo: withLock forgets reads on entry, nested or not', () => {
   const { Db, raw } = setup();
   Db.append('Families', { id: 'f1', name: 'Alpha', active: 'TRUE' });
   Db.readTable('Families');
@@ -239,4 +239,40 @@ test('Db.appendRows: many rows in one write, formula-safe, kept in step with thi
   assert.deepEqual(fmts.map((f) => [f.numRows, f.f]), [[2, '@']]);
   assert.equal(Db.appendRows('Families', []), 0);
   assert.equal(env.lock.held, false);
+});
+
+// Speed review (Dec 20 2026): a save doesn't read again, after the lock, the tabs it just read and wrote under it.
+test('Db memo: tabs read under the lock are kept after it, with this request\u2019s own writes', () => {
+  const { env, Db } = setup();
+  Db.append('Roster', { id: 'r1', email: 'one@example.com', first_name: 'One', role: 'student', active: 'TRUE' });
+  Db.forgetAll();
+  const sheet = env.spreadsheet.getSheetByName('Roster');
+  Db.withLock(() => {
+    Db.readTable('Roster');
+    Db.append('Roster', { id: 'r2', email: 'two@example.com', first_name: 'Two', role: 'student', active: 'TRUE' });
+    Db.update('Roster', 'id', 'r1', { first_name: 'Uno' });
+  });
+  let reads = 0;
+  const real = sheet.getDataRange.bind(sheet);
+  sheet.getDataRange = () => { reads++; return real(); };
+  assert.deepEqual(Array.from(Db.readTable('Roster'), (r) => r.first_name), ['Uno', 'Two'], 'the lock\u2019s copy, with both writes');
+  assert.equal(reads, 0, 'not read again after the lock');
+  Db.withLock(() => { Db.readTable('Roster'); });
+  assert.equal(reads, 1, 'the next lock reads it fresh');
+});
+
+test('Db memo: after code outside Db touched the sheet under the lock, everything is read again', () => {
+  const { env, Db } = setup();
+  Db.append('Roster', { id: 'r1', email: 'one@example.com', first_name: 'One', role: 'student', active: 'TRUE' });
+  Db.forgetAll();
+  Db.withLock(() => {
+    Db.readTable('Roster');
+    Db.open().getSheetByName('Roster').getRange(2, 3, 1, 1).setValues([['Written straight']]); // as setup() writes
+  });
+  assert.deepEqual(Array.from(Db.readTable('Roster'), (r) => r.first_name), ['Written straight']);
+  Db.withLock(() => {
+    Db.readTable('Roster');
+    Db.sheet('Roster').getRange(2, 3, 1, 1).setValues([['Again']]);
+  });
+  assert.deepEqual(Array.from(Db.readTable('Roster'), (r) => r.first_name), ['Again']);
 });
