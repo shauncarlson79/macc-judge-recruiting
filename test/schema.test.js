@@ -163,7 +163,7 @@ test('public surface: only the reviewed functions can be called from a browser',
   // Adding to this list is a security review item: every entry must check the session or return public data only.
   assert.deepEqual(callable.sort(), ['clubBoard', 'dailyRegisteredRefresh', 'doGet', 'health', 'helpPage', 'hubData', 'judgeRemove', 'judgeReview', 'judgeSave', 'judgesAssign', 'judgesData', 'judgesRefresh', 'libraryData', 'librarySave', 'logInvite', 'memberContent', 'memberWarmup',
     'myScriptSave', 'orgData', 'orgSave', 'publicStats',
-    'requestCode', 'rosterData', 'rosterSave', 'settingsData', 'settingsSave', 'setup', 'signOut', 'updateInvite',
+    'requestCode', 'rosterData', 'rosterImportAdd', 'rosterImportCheck', 'rosterSave', 'rosterTemplate', 'settingsData', 'settingsSave', 'setup', 'signOut', 'updateInvite',
     'verifyCode', 'whoAmI']);
 });
 

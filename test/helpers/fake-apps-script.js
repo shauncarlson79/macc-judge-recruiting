@@ -28,10 +28,13 @@ class FakeRange {
   }
   setValue(v) { this.sheet.write(this.row, this.col, v); return this; }
   setNumberFormat(f) { this.sheet.formats.push({ row: this.row, col: this.col, numRows: this.numRows, numCols: this.numCols, f }); return this; }
+  setFontWeight(w) { this.sheet.styles.push({ row: this.row, col: this.col, w }); return this; }
+  setNote(n) { this.sheet.notes.push({ row: this.row, col: this.col, n }); return this; }
+  setDataValidation(v) { this.sheet.validations.push({ row: this.row, col: this.col, numRows: this.numRows, v }); return this; }
 }
 
 class FakeSheet {
-  constructor(name) { this.name = name; this.rows = []; this.frozen = 0; this.formats = []; this.formulas = []; }
+  constructor(name) { this.name = name; this.rows = []; this.frozen = 0; this.formats = []; this.formulas = []; this.styles = []; this.notes = []; this.validations = []; }
   cell(r, c) { return (this.rows[r - 1] && this.rows[r - 1][c - 1] !== undefined) ? this.rows[r - 1][c - 1] : ''; }
   write(r, c, v) {
     if (v instanceof Date || typeof v === 'boolean') { this.ensure(r); this.rows[r - 1][c - 1] = v; return; } // pasted values
@@ -59,20 +62,58 @@ class FakeSheet {
 }
 
 class FakeSpreadsheet {
-  constructor() { this.sheets = new Map(); }
+  constructor(name = 'Tracker', id = 'fake-file') { this.sheets = new Map(); this.name = name; this.id = id; this.editors = []; this.failShare = false; }
   getSheetByName(n) { return this.sheets.get(n) || null; }
   insertSheet(n) { const s = new FakeSheet(n); this.sheets.set(n, s); return s; }
+  getSheets() { return [...this.sheets.values()]; }
+  getName() { return this.name; }
+  getUrl() { return `https://docs.google.com/spreadsheets/d/${this.id}/edit`; }
+  addEditor(email) { if (this.failShare) throw new Error('Invalid email'); this.editors.push(email); return this; }
 }
 
-function createEnv({ trackerId = 'fake-tracker', spreadsheet = new FakeSpreadsheet() } = {}) {
+/** A sheet someone else made, with one tab holding these values (row 1 = column names). */
+function sheetFile(values, name = 'Club roster', id) {
+  const ss = new FakeSpreadsheet(name, id);
+  const tab = ss.insertSheet('Sheet1');
+  values.forEach((line, r) => line.forEach((v, c) => { if (v !== '' && v !== undefined) tab.write(r + 1, c + 1, v); }));
+  return ss;
+}
+
+// files: other spreadsheets by id (for the roster import). With files given, an id that is neither the tracker nor
+// one of them can't be opened, as when a sheet isn't shared with the hub's account.
+function createEnv({ trackerId = 'fake-tracker', spreadsheet = new FakeSpreadsheet(), files = null } = {}) {
   const props = new Map(trackerId ? [['TRACKER_ID', trackerId]] : []);
   const events = []; // order of lock and flush calls
   const cache = new Map();
   const lock = { waits: 0, releases: 0, held: false };
   const opened = [];
   const mail = []; // emails handed to MailApp
+  const created = []; // spreadsheets made with SpreadsheetApp.create
   const globals = {
-    SpreadsheetApp: { openById: (id) => { opened.push(id); return spreadsheet; }, flush: () => { events.push('flush'); } },
+    SpreadsheetApp: {
+      openById: (id) => {
+        opened.push(id);
+        if (files && files.has(id)) return files.get(id);
+        if (files && id !== props.get('TRACKER_ID')) throw new Error('You do not have permission to access the requested document.');
+        return spreadsheet;
+      },
+      flush: () => { events.push('flush'); },
+      create: (name) => {
+        const ss = new FakeSpreadsheet(name, 'made' + String(created.length).padStart(20, '0'));
+        ss.insertSheet('Sheet1');
+        created.push(ss);
+        return ss;
+      },
+      newDataValidation: () => {
+        const rule = {};
+        const b = {
+          requireValueInList: (list, dropdown) => { rule.list = list.slice(); rule.dropdown = dropdown; return b; },
+          setAllowInvalid: (x) => { rule.allowInvalid = x; return b; },
+          build: () => rule,
+        };
+        return b;
+      },
+    },
     PropertiesService: {
       getScriptProperties: () => ({
         getProperty: (k) => (props.has(k) ? props.get(k) : null),
@@ -138,7 +179,7 @@ function createEnv({ trackerId = 'fake-tracker', spreadsheet = new FakeSpreadshe
   }
   // Runs setup() the way the Owner does: set the one-time ALLOW_SETUP flag first.
   const runSetup = () => { props.set('ALLOW_SETUP', 'yes'); return context.setup(); };
-  return { context, spreadsheet, props, cache, lock, opened, events, runSetup, mail };
+  return { context, spreadsheet, props, cache, lock, opened, events, runSetup, mail, created };
 }
 
-module.exports = { createEnv, FakeSpreadsheet };
+module.exports = { createEnv, FakeSpreadsheet, sheetFile };
