@@ -299,7 +299,11 @@
     .board .bar i { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, color-mix(in srgb, var(--chart-asks) 50%, var(--surface)), var(--chart-asks)); }
     .board .bar.a i { background: linear-gradient(90deg, color-mix(in srgb, var(--chart-actual) 50%, var(--surface)), var(--chart-actual)); }
     @media (max-width: 380px) { .board li { grid-template-columns: 32px minmax(0, 1fr); } .board .vals { grid-column: 2; text-align: left; } }
-    @media (forced-colors: active) { .board .bar i { background: CanvasText; } .board .badge.g { border: 2px solid CanvasText; } }
+    /* High contrast: the gradients drop out, so the bars use the system text color (matching each variant's selector). */
+    @media (forced-colors: active) {
+      .board .bar i, .board .bar.a i, .lb .bar i, .lb-asks .bar i { background: CanvasText; }
+      .board .badge.g { border: 2px solid CanvasText; }
+    }
     .srow { display: flex; gap: 6px; align-items: stretch; }
     .srow .prow { flex: 1; min-width: 0; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; }
     .srow .prow span { max-width: 100%; overflow-wrap: break-word; }
@@ -341,7 +345,7 @@
     .w-col { fill: color-mix(in srgb, var(--chart-asks) 35%, var(--surface)); }
     .w-col.now { fill: url(#wk-now); filter: drop-shadow(0 3px 6px color-mix(in srgb, var(--chart-asks) 40%, transparent)); }
     .w-zero { fill: var(--line); }
-    @media (forced-colors: active) { .w-col { fill: CanvasText; } .w-col.now { filter: none; } }
+    @media (forced-colors: active) { .w-col, .w-col.now { fill: CanvasText; } .w-col.now { filter: none; } }
     .next-card { background: var(--soft); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 8px; }
     .next-card .eyebrow { color: var(--muted); }
     .next-card p { margin: 0; }
@@ -4307,6 +4311,11 @@
         svg('line', { x1: L, x2: L + pw, y1: y(v), y2: y(v), 'class': v ? 'c-grid' : 'c-base' }, root);
         svgText(root, L - 6, y(v) + 4, num(v), 'end');
       }
+      // One busiest week gets a number: the latest one before this week, unless it sits right beside this week at about
+      // the same height, where the two numbers would overlap (review on #93).
+      var peak = -1;
+      weeks.forEach(function (w, i) { if (i < n - 1 && w.asks === max && max > 0) peak = i; });
+      if (peak === n - 2 && Math.abs(y(weeks[peak].asks) - y(weeks[n - 1].asks)) < 16) peak = -1;
       var band = pw / n, bw = Math.max(3, Math.min(24, band * .6)), every = Math.max(1, Math.ceil(n / 6)), base = T + ph;
       weeks.forEach(function (w, i) {
         var cx = L + band * i + band / 2, last = i === n - 1, x = cx - bw / 2, col;
@@ -4316,7 +4325,7 @@
             ' Q' + (x + bw) + ',' + top + ' ' + (x + bw) + ',' + (top + r) + ' V' + base + ' Z', 'class': 'w-col' + (last ? ' now' : '') }, root);
         } else col = svg('rect', { x: x, y: base - 2, width: bw, height: 2, rx: 1, 'class': 'w-zero' }, root);
         svg('title', {}, col).textContent = 'Week of ' + fmtDate(w.start) + ': ' + countOf(w.asks, 'asks');
-        if (w.asks > 0 && (last || w.asks === max)) svgText(root, cx, y(w.asks) - 6, num(w.asks), 'middle', 'c-strong');
+        if (w.asks > 0 && (last || i === peak)) svgText(root, cx, y(w.asks) - 6, num(w.asks), 'middle', 'c-strong');
         // Date labels on every few weeks (always the last); labels near an edge line up with it instead of being cut off.
         if (last || (i % every === 0 && n - 1 - i >= Math.max(2, every))) {
           var words = last ? 'This week' : fmtDate(w.start), anchor = 'middle', lx = cx;
