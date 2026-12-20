@@ -2185,6 +2185,149 @@ for (const [width, theme] of [[390, 'light'], [390, 'dark'], [1280, 'light'], [1
   await page.close();
 }
 
+{
+  // Instant saves (Dec 20 2026): Log an invite and the person page move on at once and save in the background.
+  // A save that fails stays on screen with Try again; a repeat after a lost answer never saves twice.
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(base);
+  await signIn(page, 'student@example.com');
+  await page.waitForSelector('#hub:not([hidden])');
+  const asks = async () => Number(await page.textContent('#h-asks'));
+  const named = async (name) => page.locator(`#hub .prow:has-text("${name}")`).count();
+  const preview = (k, v) => page.evaluate(([k, v]) => { window[k] = v; }, [k, v]);
+  const logOne = async (first, last) => {
+    await page.click('#go-log');
+    await page.waitForSelector('#view-log1:not([hidden])');
+    await page.fill('#log-first', first);
+    await page.fill('#log-last', last);
+    await page.click('#form-log1 button[type=submit]');
+    await page.click('#log-rel label.chip >> nth=0');
+    await page.click('#log-type label.chip:has-text("Community")');
+    await page.click('#form-log2 button[type=submit]');
+    await page.click('#log-method label.chip >> nth=0');
+    await page.click('#form-log3 button[type=submit]');
+    await page.click('#form-log4 button[type=submit]');
+    await page.waitForSelector('#view-logdone:not([hidden])');
+  };
+  const leaveWarns = () => page.evaluate(() => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; });
+  const start = await asks();
+  // Slow save: "Got it!" and the Saving pill show at once, then "Saved!".
+  await preview('previewSlow', ['logInvite']);
+  await logOne('Ada', 'Quick');
+  check(await page.textContent('#h-logdone') === 'Got it!', 'instant: no "Got it!" while saving');
+  check(/Saving to the club/.test(await page.textContent('#done-pill')) && await page.locator('#done-pill .spin').count() === 1, 'instant: no Saving pill');
+  check(/Ada Quick is logged for Robin Smith\./.test(await page.textContent('#done-text')), 'instant: wrong text while saving');
+  check(await leaveWarns(), 'instant: leaving the page while a save is on its way did not warn');
+  await page.waitForFunction(() => document.getElementById('h-logdone').textContent === 'Saved!', null, { timeout: 6000 });
+  check(/Saved/.test(await page.textContent('#done-pill')) && await page.locator('#done-pill .spin').count() === 0, 'instant: pill did not turn to Saved');
+  check(!(await leaveWarns()), 'instant: leaving warned with nothing left to save');
+  await preview('previewSlow', null);
+  await page.click('#log-done');
+  await page.waitForSelector('#hub:not([hidden])');
+  check(await asks() === start + 1 && await named('Ada Quick') === 1, 'instant: the slow save is not in the hub once');
+  // Failed save: red box on the done screen; Try again saves it.
+  await preview('previewFail', ['logInvite']);
+  await logOne('Bea', 'Offline');
+  await page.waitForSelector('#done-fail:not([hidden])');
+  check(await page.textContent('#h-logdone') === 'Not saved yet', 'instant: failed heading');
+  check(/didn\u2019t save, so Bea Offline isn\u2019t logged yet/.test(await page.textContent('#done-fail')), 'instant: failed box text');
+  check(await page.isHidden('#log-done') && await page.isHidden('#done-text'), 'instant: Done still shown on a failed save');
+  check(await leaveWarns(), 'instant: leaving with a failed save did not warn');
+  await audit(page, 'instant failed save');
+  await preview('previewFail', null);
+  await preview('previewLost', ['logInvite']); // this try saves, but the answer never arrives
+  await page.click('#done-fail button:has-text("Try again")');
+  await page.waitForFunction(() => /isn\u2019t logged yet/.test(document.getElementById('done-fail').textContent) && !document.getElementById('done-fail').hidden);
+  await preview('previewLost', null);
+  await page.click('#done-fail button:has-text("Try again")');
+  await page.waitForFunction(() => document.getElementById('h-logdone').textContent === 'Saved!');
+  await page.click('#log-done');
+  await page.waitForSelector('#hub:not([hidden])');
+  check(await named('Bea Offline') === 1 && await asks() === start + 2, 'instant: Try again after a lost answer saved twice');
+  // Back to edit: the draft comes back on the last step and saves from there.
+  await preview('previewFail', ['logInvite']);
+  await logOne('Cy', 'Edit');
+  await page.waitForSelector('#done-fail:not([hidden])');
+  await page.click('#done-fail button:has-text("Back to edit")');
+  await page.waitForSelector('#view-log4:not([hidden])');
+  check(/Cy Edit/.test(await page.textContent('#log-summary')), 'instant: Back to edit lost the draft');
+  await preview('previewFail', null);
+  await page.click('#form-log4 button[type=submit]');
+  await page.waitForFunction(() => document.getElementById('h-logdone').textContent === 'Saved!');
+  await page.click('#log-done');
+  await page.waitForSelector('#hub:not([hidden])');
+  check(await named('Cy Edit') === 1, 'instant: Back to edit then Save did not save once');
+  // Leaving "Got it!" while saving: the hub shows the pill, then the red box if it fails.
+  await preview('previewSlow', ['logInvite']);
+  await preview('previewFail', ['logInvite']);
+  await logOne('Di', 'Later');
+  await page.click('#log-done');
+  await page.waitForSelector('#hub:not([hidden])');
+  check(/Saving Di Later/.test(await page.textContent('#msg-welcome')), 'instant: no Saving pill on the hub');
+  await page.waitForSelector('#hub-fail:not([hidden])', { timeout: 6000 });
+  check(/Di Later isn\u2019t logged yet/.test(await page.textContent('#hub-fail')), 'instant: no failed box on the hub');
+  await preview('previewSlow', null);
+  await preview('previewFail', null);
+  await page.click('#hub-fail button:has-text("Try again")');
+  await page.waitForFunction(() => /Saved\. Di Later is logged/.test(document.getElementById('msg-welcome').textContent));
+  check(await page.isHidden('#hub-fail') && await named('Di Later') === 1, 'instant: hub Try again did not save');
+  // Person page: the hub shows the change at once; a failed save keeps it with Try again; a repeat adds no second follow-up.
+  await preview('previewSlow', ['updateInvite']);
+  await page.click('#hub .prow:has-text("Ada Quick")');
+  await page.waitForSelector('#view-person:not([hidden])');
+  await page.click('#person-status label.chip:has-text("Said yes")');
+  await page.click('#form-person button[type=submit]');
+  await page.waitForSelector('#view-welcome:not([hidden])');
+  check(/Saving Ada\u2019s update/.test(await page.textContent('#msg-welcome')), 'instant: no Saving pill for a person update');
+  check(await page.locator('#list-yes .prow:has-text("Ada Quick")').count() === 1, 'instant: the update did not show at once');
+  await page.waitForFunction(() => /Saved\. Ada\u2019s update/.test(document.getElementById('msg-welcome').textContent), null, { timeout: 6000 });
+  await preview('previewSlow', null);
+  await preview('previewLost', ['updateInvite']);
+  await page.click('#hub .prow:has-text("Ada Quick")');
+  await page.waitForSelector('#view-person:not([hidden])');
+  await page.click('#person-method label.chip:has-text("Text")');
+  await page.fill('#person-note', 'Sent the link');
+  await page.click('#form-person button[type=submit]');
+  await page.waitForSelector('#hub-fail:not([hidden])');
+  check(/Ada\u2019s update didn\u2019t save/.test(await page.textContent('#hub-fail')), 'instant: no failed box for a person update');
+  check(await page.locator('#list-yes .prow:has-text("Ada Quick")').count() === 1, 'instant: a failed update was not kept on screen');
+  await preview('previewLost', null);
+  await page.click('#hub-fail button:has-text("Try again")');
+  await page.waitForFunction(() => /Saved\. Ada\u2019s update/.test(document.getElementById('msg-welcome').textContent));
+  await page.click('#hub .prow:has-text("Ada Quick")');
+  await page.waitForSelector('#view-person:not([hidden])');
+  check(await page.locator('#person-history li:has-text("Sent the link")').count() === 1, 'instant: Try again after a lost answer added a second follow-up');
+  // "Open <name>" on a failed update reopens the page with the change filled in.
+  await page.click('#person-back');
+  await preview('previewFail', ['updateInvite']);
+  await page.click('#hub .prow:has-text("Ada Quick")');
+  await page.waitForSelector('#view-person:not([hidden])');
+  await page.fill('#person-notes', 'Call after 6');
+  await page.click('#form-person button[type=submit]');
+  await page.waitForSelector('#hub-fail:not([hidden])');
+  await page.click('#hub-fail button:has-text("Open Ada")');
+  await page.waitForSelector('#view-person:not([hidden])');
+  check(await page.inputValue('#person-notes') === 'Call after 6', 'instant: Open did not refill the change');
+  await preview('previewFail', null);
+  await page.click('#form-person button[type=submit]');
+  await page.waitForFunction(() => /Saved\. Ada\u2019s update/.test(document.getElementById('msg-welcome').textContent));
+  check(await page.isHidden('#hub-fail'), 'instant: the failed box stayed after saving');
+  // Sign-out drops everything waiting, and a late answer changes nothing.
+  await preview('previewSlow', ['logInvite']);
+  await preview('previewFail', ['logInvite']);
+  await logOne('Ed', 'Gone');
+  await page.click('#log-done');
+  await page.waitForSelector('#hub:not([hidden])');
+  await page.click('#sign-out');
+  check(!(await leaveWarns()), 'instant: a save outlived sign-out');
+  await page.waitForTimeout(3300);
+  check(await page.isHidden('#hub-fail') && !/Ed Gone/.test(await page.textContent('body')), 'instant: a late answer showed after sign-out');
+  check(errors.length === 0, `instant saves: errors ${JSON.stringify(errors)}`);
+  await page.close();
+}
+
 await browser.close();
 
 if (problems.length) {
