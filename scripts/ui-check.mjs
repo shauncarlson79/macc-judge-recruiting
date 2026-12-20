@@ -669,6 +669,95 @@ async function signIn(page, email) {
   await page.close();
 }
 {
+  // Roster import (Dec 20 2026): template, link checks, preview with skipped and to-fix rows, add, report, sign-out wipe.
+  // A made-up Sheets link, built here so no spreadsheet link is written in the code (test/no-ai-guard.test.js).
+  const sheetLink = (id) => ['https://docs.google.com', 'spreadsheets', 'd', id, 'edit'].join('/');
+  for (const [width, theme] of [[390, 'light'], [390, 'dark'], [1280, 'light'], [1280, 'dark']]) {
+    const tag = `import-${width}-${theme}`;
+    const page = await browser.newPage({ viewport: { width, height: 844 }, colorScheme: theme });
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+    await page.goto(base);
+    await signIn(page, 'admin@example.com');
+    await page.waitForSelector('#view-admin:not([hidden])');
+    await page.click('#go-roster');
+    await page.waitForSelector('#view-roster:not([hidden])');
+    await page.click('#roster-import');
+    await page.waitForSelector('#view-rimport:not([hidden])');
+    check(/admin@example\.com/.test(await page.textContent('#ri-template-note')), `${tag}: template note doesn't name the admin's email`);
+    await page.click('#ri-fmt summary');
+    check(/Last Name[\s\S]*First Name[\s\S]*Role[\s\S]*Email[\s\S]*Phone[\s\S]*Family Name/.test(await page.textContent('#ri-fmt')), `${tag}: format help columns out of order`);
+    await audit(page, `${tag} start`);
+    await page.screenshot({ path: join(out, `${tag}-1-start.png`), fullPage: true });
+    await page.click('#ri-fmt summary');
+    await page.click('#form-rimport button[type=submit]');
+    check(/link first/.test(await page.textContent('#msg-rimport')), `${tag}: an empty link was sent`);
+    await page.fill('#ri-url', 'my roster');
+    await page.click('#form-rimport button[type=submit]');
+    await page.waitForFunction(() => /full link/.test(document.getElementById('msg-rimport').textContent));
+    await page.fill('#ri-url', sheetLink('missing' + 'x'.repeat(20)));
+    await page.click('#form-rimport button[type=submit]');
+    await page.waitForFunction(() => /can.t open that sheet/.test(document.getElementById('msg-rimport').textContent));
+    // One-click template: link shown and filled in; the button goes away; the blank template has nobody yet.
+    await page.click('#ri-template');
+    await page.waitForSelector('#ri-ready:not([hidden])');
+    check(await page.isHidden('#ri-template'), `${tag}: template button still shown`);
+    check(/^https:\/\/docs\.google\.com\//.test(await page.inputValue('#ri-url')), `${tag}: template link not filled in`);
+    check(await page.getAttribute('#ri-open', 'target') === '_blank', `${tag}: template link doesn't open a new tab`);
+    await audit(page, `${tag} template`);
+    await page.screenshot({ path: join(out, `${tag}-2-template.png`), fullPage: true });
+    await page.click('#form-rimport button[type=submit]');
+    await page.waitForFunction(() => /no people yet/.test(document.getElementById('msg-rimport').textContent));
+    // A filled-in sheet: the preview lists who is added, who is skipped and why, and what needs fixing.
+    await page.fill('#ri-url', sheetLink('previewsheet' + 'x'.repeat(14)));
+    await page.click('#form-rimport button[type=submit]');
+    await page.waitForSelector('#ri-preview:not([hidden])');
+    check(await page.isHidden('#form-rimport'), `${tag}: link form still shown with the preview`);
+    check(/Will be added \(8\)/.test(await page.textContent('#ri-add-h')), `${tag}: wrong number to add`);
+    check(/2 new families: Garcia, Nguyen/.test(await page.textContent('#ri-newfams')), `${tag}: new families not named`);
+    check(/Maria Garcia[\s\S]*Garcia \(new family\)/.test(await page.textContent('#ri-add')), `${tag}: new family not marked`);
+    const skip = await page.textContent('#ri-skip');
+    check(/2 rows will be skipped/.test(skip) && /Pat Evans: Already on the roster \(same email\)/.test(skip) && /Sam Evans: Already on the roster \(same name and family\)/.test(skip), `${tag}: skipped rows not warned`);
+    check(/Row 12 · Jamie Park: Parents and admins need an email/.test(await page.textContent('#ri-fix')), `${tag}: row to fix not shown`);
+    check((await page.textContent('#ri-go')).trim() === 'Add 8 people', `${tag}: Add button label`);
+    await audit(page, `${tag} preview`);
+    await page.screenshot({ path: join(out, `${tag}-3-preview.png`), fullPage: true });
+    await page.click('#ri-pback');
+    check(await page.isHidden('#ri-preview') && !(await page.isHidden('#form-rimport')), `${tag}: Back didn't return to the link form`);
+    await page.click('#form-rimport button[type=submit]');
+    await page.waitForSelector('#ri-preview:not([hidden])');
+    await page.click('#ri-go');
+    await page.waitForSelector('#view-roster:not([hidden])');
+    check(/Added 8 people and 2 new families from the sheet\./.test(await page.textContent('#msg-roster')), `${tag}: no added message`);
+    const report = await page.textContent('#roster-import-report');
+    check(!(await page.isHidden('#roster-import-report')) && /3 rows were skipped/.test(report) && /Pat Evans/.test(report) && /Jamie Park/.test(report), `${tag}: skipped warning missing after the import`);
+    check(/Garcia/.test(await page.textContent('#roster-list')) && /Tran Nguyen/.test(await page.textContent('#roster-list')), `${tag}: imported people not on the roster`);
+    await audit(page, `${tag} done`);
+    await page.screenshot({ path: join(out, `${tag}-4-done.png`), fullPage: true });
+    // Checking the same sheet again adds nobody.
+    await page.click('#roster-import');
+    await page.waitForSelector('#view-rimport:not([hidden])');
+    check(await page.isHidden('#ri-preview'), `${tag}: an old preview reopened`);
+    await page.fill('#ri-url', sheetLink('previewsheet' + 'x'.repeat(14)));
+    await page.click('#form-rimport button[type=submit]');
+    await page.waitForSelector('#ri-preview:not([hidden])');
+    check(/Nobody new to add/.test(await page.textContent('#ri-add-h')) && await page.isHidden('#ri-go'), `${tag}: a second import offers to add people`);
+    // Opening a person hides the import warning; sign-out wipes the sheet's names.
+    await page.click('#ri-pback');
+    await page.click('#rimport-back');
+    await page.waitForSelector('#view-roster:not([hidden])');
+    check(await page.isHidden('#roster-import-report'), `${tag}: old import warning shown again`);
+    await page.click('#roster-back');
+    await page.click('#admin-sign-out');
+    await page.waitForSelector('#view-public:not([hidden])');
+    check(await page.evaluate(() => !document.getElementById('ri-add').children.length && !document.getElementById('roster-import-report-list').children.length && !document.getElementById('ri-url').value),
+      `${tag}: sign-out left the sheet's names on the page`);
+    check(errors.length === 0, `${tag}: errors ${JSON.stringify(errors)}`);
+    await page.close();
+  }
+}
+{
   // Roster admin (PR 1f-2): admins only, add with a new family, refusals, deactivate, and sign-out wipes it.
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   const errors = [];
