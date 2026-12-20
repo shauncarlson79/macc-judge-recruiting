@@ -584,12 +584,14 @@ async function signIn(page, email) {
   await page.click('#log-method label.chip:has-text("Email")');
   await page.click('#form-log3 button[type=submit]');
   await page.waitForSelector('#view-log4:not([hidden])');
-  await page.selectOption('#log-credit', 's2');
+  // Recruiting as Sam, the credit box is on top of step 4 with Sam already picked.
+  check(await page.isVisible('#log-credit') && await page.isChecked('#log-credit input[value="s1"]'), 'wizard: recruiting as a student did not pick them for credit');
+  await page.click('#log-credit label.chip:has-text("Sky Evans")');
   await page.fill('#log-notes', 'Coworker');
   await page.click('[data-log-back="3"]');
   await page.click('#form-log3 button[type=submit]');
   await page.waitForSelector('#view-log4:not([hidden])');
-  check(await page.inputValue('#log-credit') === 's2', 'wizard: credit went back after Back');
+  check(await page.isChecked('#log-credit input[value="s2"]'), 'wizard: credit went back after Back');
   check(await page.inputValue('#log-notes') === 'Coworker', 'wizard: note lost after Back');
   await page.click('#form-log4 button[type=submit]');
   await page.waitForSelector('#view-logdone:not([hidden])');
@@ -607,9 +609,50 @@ async function signIn(page, email) {
   await page.click('#sign-out');
   await page.waitForSelector('#view-public:not([hidden])');
   check((await page.textContent('#log-summary')) === '', 'sign-out left the invite summary in the page');
-  check(await page.locator('#log-credit option').count() === 0, 'sign-out left family names in the credit list');
+  check(await page.locator('#log-credit .chip').count() === 0, 'sign-out left family names in the credit list');
   check((await page.textContent('#done-text')) === '', 'sign-out left the saved message in the page');
   check(await page.inputValue('#log-email') === '', 'sign-out left the invitee email in the page');
+  await page.close();
+}
+{
+  // Parent recruiting as "Me" (Owner, Dec 20 2026): nobody is picked for credit, so Save asks first; Log another keeps the pick.
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await page.goto(base);
+  await signIn(page, 'parent@example.com');
+  await page.waitForSelector('#view-picker:not([hidden])');
+  await page.click('.person >> nth=0');
+  await page.waitForSelector('#view-welcome:not([hidden])');
+  const toStep4 = async (first) => {
+    await page.fill('#log-first', first);
+    await page.fill('#log-last', 'Credit');
+    await page.click('#form-log1 button[type=submit]');
+    await page.click('#log-rel label.chip >> nth=0');
+    await page.click('#log-type label.chip:has-text("Community")');
+    await page.click('#form-log2 button[type=submit]');
+    await page.click('#log-method label.chip >> nth=0');
+    await page.click('#form-log3 button[type=submit]');
+    await page.waitForSelector('#view-log4:not([hidden])');
+  };
+  await page.click('#go-log');
+  await page.waitForSelector('#view-log1:not([hidden])');
+  await toStep4('Uma');
+  const names = await page.locator('#log-credit .chip').allTextContents();
+  check(JSON.stringify(names) === '["Pat Evans (me)","Sam Evans","Sky Evans"]', `credit: parent's choices were ${names}`);
+  check(await page.locator('#log-credit input:checked').count() === 0, 'credit: recruiting as Me picked someone already');
+  await page.click('#form-log4 button[type=submit]');
+  await page.waitForTimeout(300);
+  check(await page.isVisible('#view-log4') && /Pick who gets credit/.test(await page.textContent('#msg-credit')), 'credit: Save went through with nobody picked');
+  check(await page.evaluate(() => document.activeElement && document.activeElement.name === 'credit'), 'credit: focus did not move to the credit choices');
+  await page.click('#log-credit label.chip:has-text("Sam Evans")');
+  check((await page.textContent('#msg-credit')) === '', 'credit: the message stayed after a pick');
+  await audit(page, 'credit box');
+  await page.click('#form-log4 button[type=submit]');
+  await page.waitForSelector('#view-logdone:not([hidden])');
+  check(/for Sam Evans/.test(await page.textContent('#done-text')), 'credit: saved for the wrong person');
+  await page.click('#log-another');
+  await page.waitForSelector('#view-log1:not([hidden])');
+  await toStep4('Vic');
+  check(await page.isChecked('#log-credit input[value="s1"]'), 'credit: Log another lost the last pick');
   await page.close();
 }
 {
@@ -631,6 +674,8 @@ async function signIn(page, email) {
     await page.click('#log-method label.chip >> nth=0');
     await page.click('#form-log3 button[type=submit]');
     await page.waitForSelector('#view-log4:not([hidden])');
+    // Recruiting as Me, nobody is picked for credit (PR 105): credit the parent.
+    if (await page.isVisible('#log-credit') && await page.locator('#log-credit input:checked').count() === 0) await page.click('#log-credit label.chip:has-text("(me)")');
     await page.click('#form-log4 button[type=submit]');
     await page.waitForSelector('#view-logdone:not([hidden])');
     await page.click('#log-done');
@@ -1418,8 +1463,8 @@ async function signIn(page, email) {
   await page.click('#go-log');
   await page.waitForSelector('#view-log1:not([hidden])');
   // Seen as a student, invites are credited to that student only, never to the admin.
-  const credits = await page.locator('#log-credit option').evaluateAll((o) => o.map((x) => x.value));
-  check(JSON.stringify(credits) === '["s1"]' && await page.locator('#log-credit-field').isHidden(), `admin: student view offers other credits ${credits}`);
+  const credits = await page.locator('#log-credit input').evaluateAll((o) => o.map((x) => x.value));
+  check(JSON.stringify(credits) === '["s1"]' && await page.locator('#log-credit').isHidden(), `admin: student view offers other credits ${credits}`);
   await page.fill('#log-first', 'Maria');
   await page.fill('#log-last', 'Lopez');
   await page.click('#form-log1 button[type=submit]');
@@ -2496,7 +2541,7 @@ for (const [width, theme] of [[390, 'light'], [390, 'dark'], [1280, 'light'], [1
     await page.click('#form-log2 button[type=submit]');
     await page.click('#log-method label.chip >> nth=0');
     await page.click('#form-log3 button[type=submit]');
-    if (credit) await page.selectOption('#log-credit', { label: credit });
+    if (credit) await page.click(`#log-credit label.chip:has-text("${credit}")`);
     await page.click('#form-log4 button[type=submit]');
     await page.waitForSelector('#view-logdone:not([hidden])');
   };
