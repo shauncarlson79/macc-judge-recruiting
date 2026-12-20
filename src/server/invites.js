@@ -10,6 +10,13 @@
  *   Registered is the club's to set (an admin now; Phase 3 matching later): members can't pick it, and once an
  *   invite is Registered they can add follow-ups but not change where it stands.
  *
+ * Instant saves (Dec 20 2026): the page moves on before the answer comes back and may send the same save again after a
+ * dropped connection. Each save may carry a one-time request id (8-64 letters, digits, or dashes); a repeat of one
+ * this person's save already used answers as that save did, without writing again. Ids are kept in the script cache
+ * for 6 hours. A new ask's id is kept once its rows are written, before the lock is let go, and dropped again if the
+ * save then fails, so a lost save is never reported as saved; if a repeat slips past the cache, the duplicate-person
+ * warning still stops it.
+ *
  * Contact details go only to people allowed to act for that student and are never written to the AuditLog.
  * Browser-callable: hubData, logInvite, updateInvite (pinned by test/schema.test.js).
  */
@@ -17,6 +24,26 @@ var InvitesApi = (function () {
   'use strict';
 
   function refuse(message) { return { ok: false, message: message }; }
+
+  var REQUEST_PREFIX = 'req:v1:';
+  var REQUEST_SECONDS = 6 * 60 * 60;
+
+  /** The cache key for this person's request id: '' when none was sent, null when it isn't a valid id. */
+  function requestKey(me, requestId) {
+    if (requestId === undefined || requestId === null || requestId === '') return '';
+    if (typeof requestId !== 'string' || !/^[A-Za-z0-9-]{8,64}$/.test(requestId)) return null;
+    return REQUEST_PREFIX + Auth.sha256Hex(String(me.id) + ':' + requestId); // never matches another person's id
+  }
+  function requestDone(key) {
+    if (!key) return null;
+    try { var hit = CacheService.getScriptCache().get(key); return hit ? JSON.parse(hit) : null; } catch (e) { return null; }
+  }
+  function rememberRequest(key, answer) {
+    if (key) { try { CacheService.getScriptCache().put(key, JSON.stringify(answer), REQUEST_SECONDS); } catch (e) { /* best effort */ } }
+  }
+  function forgetRequest(key) {
+    if (key) { try { CacheService.getScriptCache().remove(key); } catch (e) { /* best effort */ } }
+  }
 
   function isAdmin(me) { return !!me && me.role === 'admin'; }
   // Hand-edited cells can carry stray spaces or capitals, so match loosely: the Registered checks must fail closed.
@@ -161,43 +188,59 @@ var InvitesApi = (function () {
     return build(s, actorId);
   }
 
-  function logInvite(token, actorId, entry, confirmDuplicate) {
+  function logInvite(token, actorId, entry, confirmDuplicate, requestId) {
     var g = gate(token, actorId);
     if (g.error) return g.error;
+    var rk = requestKey(g.s.me, requestId);
+    if (rk === null) return refuse('That didn\u2019t save. Please try again.');
     var cfg = Db.config().values;
     var checked = Invites.validateNew(entry, lookups(), todayFor(cfg), cfg.recruiting_start);
     if (!checked.ok) return checked;
     var v = checked.value;
-    var saved = Db.withLock(function () {
-      var dup = Invites.findDuplicate(v, Db.readTable('Invites'), cfg.timezone);
-      if (dup && confirmDuplicate !== true) return { ok: false, duplicate: { date: dup.date } };
-      var now = new Date(authNow_()).toISOString();
-      var id = 'inv-' + Utilities.getUuid();
-      Db.append('Invites', {
-        id: id, first_name: v.first_name, last_name: v.last_name, email: v.email, phone: v.phone,
-        judge_type_id: v.judge_type_id, relationship_id: v.relationship_id, status_id: v.status_id,
-        credited_to_id: actorId, entered_by_id: g.s.me.id, finals_candidate: '', notes: v.notes, created_at: now, updated_at: now
+    var remembered = false;
+    var saved;
+    try {
+      saved = Db.withLock(function () {
+        var again = requestDone(rk); // this save already went through (a repeat after a dropped connection)
+        if (again && again.id) return { ok: true, id: again.id, registered: again.registered === true };
+        var dup = Invites.findDuplicate(v, Db.readTable('Invites'), cfg.timezone);
+        if (dup && confirmDuplicate !== true) return { ok: false, duplicate: { date: dup.date } };
+        var now = new Date(authNow_()).toISOString();
+        var id = 'inv-' + Utilities.getUuid();
+        Db.append('Invites', {
+          id: id, first_name: v.first_name, last_name: v.last_name, email: v.email, phone: v.phone,
+          judge_type_id: v.judge_type_id, relationship_id: v.relationship_id, status_id: v.status_id,
+          credited_to_id: actorId, entered_by_id: g.s.me.id, finals_candidate: '', notes: v.notes, created_at: now, updated_at: now
+        });
+        Db.append('Contacts', {
+          id: 'ct-' + Utilities.getUuid(), invite_id: id, method_id: v.method_id, contact_date: v.contact_date,
+          outcome: '', follow_up_date: '', entered_by_id: g.s.me.id, created_at: now
+        });
+        Db.append('AuditLog', {
+          at: now, actor_id: g.s.me.id, action: 'invite_log', table: 'Invites', row_id: id,
+          summary: 'Invite logged for ' + actorId + (dup ? ' (confirmed after duplicate warning)' : '')
+        });
+        // Already on the Registered judges list? Mark and link them now, as the daily refresh would (never changes who a
+        // judge is credited to). The recruiter hears whether this ask was marked Registered, and the hub's credit_notes
+        // say "another family" or "not decided yet", never who.
+        var hits = Judges.judgesFor(v, Db.readTable('RegisteredJudges'));
+        var registered = false;
+        if (hits.length) {
+          var only = {};
+          hits.forEach(function (h) { only[h] = true; });
+          registered = JudgesApi.applyRefresh(only, '', now).marked.indexOf(id) >= 0;
+        }
+        // Saved to the sheet first, then kept before the lock is let go, so a repeat waiting on the lock finds it and a
+        // failed save is never kept (review of PR 100).
+        SpreadsheetApp.flush();
+        rememberRequest(rk, { id: id, registered: registered });
+        remembered = true;
+        return { ok: true, id: id, registered: registered };
       });
-      Db.append('Contacts', {
-        id: 'ct-' + Utilities.getUuid(), invite_id: id, method_id: v.method_id, contact_date: v.contact_date,
-        outcome: '', follow_up_date: '', entered_by_id: g.s.me.id, created_at: now
-      });
-      Db.append('AuditLog', {
-        at: now, actor_id: g.s.me.id, action: 'invite_log', table: 'Invites', row_id: id,
-        summary: 'Invite logged for ' + actorId + (dup ? ' (confirmed after duplicate warning)' : '')
-      });
-      // Already on the Registered judges list? Mark and link them now, as the daily refresh would (never changes who a
-      // judge is credited to). The recruiter hears whether this ask was marked Registered, and the hub's credit_notes
-      // say "another family" or "not decided yet", never who.
-      var hits = Judges.judgesFor(v, Db.readTable('RegisteredJudges'));
-      var registered = false;
-      if (hits.length) {
-        var only = {};
-        hits.forEach(function (h) { only[h] = true; });
-        registered = JudgesApi.applyRefresh(only, '', now).marked.indexOf(id) >= 0;
-      }
-      return { ok: true, id: id, registered: registered };
-    });
+    } catch (e) {
+      if (remembered) forgetRequest(rk); // the save didn't go through after all (the flush failed): not done
+      throw e;
+    }
     if (!saved.ok) return saved;
     if (saved.registered) ['public-stats:v1', 'club-board:v1'].forEach(function (k) { CacheService.getScriptCache().remove(k); });
     var out = build(g.s, actorId);
@@ -206,9 +249,11 @@ var InvitesApi = (function () {
     return out;
   }
 
-  function updateInvite(token, actorId, inviteId, change) {
+  function updateInvite(token, actorId, inviteId, change, requestId) {
     var g = gate(token, actorId);
     if (g.error) return g.error;
+    var rk = requestKey(g.s.me, requestId);
+    if (rk === null) return refuse('That didn\u2019t save. Please try again.');
     if (typeof inviteId !== 'string' || !inviteId.trim()) return refuse('That invite wasn\u2019t found.');
     var wanted = inviteId.trim();
     var c = change && typeof change === 'object' ? change : {};
@@ -232,33 +277,46 @@ var InvitesApi = (function () {
       if (!follow.ok) return follow;
     }
     if (!status && !follow && !notes) return refuse('Nothing to save.');
-    var done = Db.withLock(function () {
-      // The first row whose trimmed id matches is the one Db.update changes, so check that same row.
-      var row = Db.readTable('Invites').filter(function (r) { return String(r.id).trim() === wanted; })[0];
-      // Only an invite credited to this student; anything else looks the same as a missing one.
-      if (!row || row.credited_to_id !== actorId) return refuse('That invite wasn\u2019t found.');
-      if (status && status.id !== String(row.status_id || '').trim() && stageOf(lk.statuses, row.status_id) === 'registered' && !isAdmin(g.s.me)) {
-        return refuse('The club confirmed this person registered, so only the club can change where things stand.');
-      }
-      var now = new Date(authNow_()).toISOString();
-      var patch = { updated_at: now };
-      if (status) patch.status_id = status.id;
-      if (notes) patch.notes = notes.value;
-      if (!Db.update('Invites', 'id', wanted, patch)) return refuse('That invite wasn\u2019t found.');
-      if (follow) {
-        Db.append('Contacts', {
-          id: 'ct-' + Utilities.getUuid(), invite_id: row.id, method_id: follow.value.method_id,
-          contact_date: follow.value.contact_date, outcome: follow.value.outcome, follow_up_date: '',
-          entered_by_id: g.s.me.id, created_at: now
+    var remembered = false;
+    var done;
+    try {
+      done = Db.withLock(function () {
+        // A repeat of a save that went through (a follow-up must not be added twice). Kept under the lock, so a repeat
+        // that waited for this lock sees it.
+        if (requestDone(rk)) return { ok: true };
+        // The first row whose trimmed id matches is the one Db.update changes, so check that same row.
+        var row = Db.readTable('Invites').filter(function (r) { return String(r.id).trim() === wanted; })[0];
+        // Only an invite credited to this student; anything else looks the same as a missing one.
+        if (!row || row.credited_to_id !== actorId) return refuse('That invite wasn\u2019t found.');
+        if (status && status.id !== String(row.status_id || '').trim() && stageOf(lk.statuses, row.status_id) === 'registered' && !isAdmin(g.s.me)) {
+          return refuse('The club confirmed this person registered, so only the club can change where things stand.');
+        }
+        var now = new Date(authNow_()).toISOString();
+        var patch = { updated_at: now };
+        if (status) patch.status_id = status.id;
+        if (notes) patch.notes = notes.value;
+        if (!Db.update('Invites', 'id', wanted, patch)) return refuse('That invite wasn\u2019t found.');
+        if (follow) {
+          Db.append('Contacts', {
+            id: 'ct-' + Utilities.getUuid(), invite_id: row.id, method_id: follow.value.method_id,
+            contact_date: follow.value.contact_date, outcome: follow.value.outcome, follow_up_date: '',
+            entered_by_id: g.s.me.id, created_at: now
+          });
+        }
+        Db.append('AuditLog', {
+          at: now, actor_id: g.s.me.id, action: 'invite_update', table: 'Invites', row_id: row.id,
+          // Names the change only, never the note's words.
+          summary: [status ? 'Status ' + status.id : '', notes ? 'Note edited' : '', follow ? 'Follow-up ' + follow.value.method_id : ''].filter(String).join(', ')
         });
-      }
-      Db.append('AuditLog', {
-        at: now, actor_id: g.s.me.id, action: 'invite_update', table: 'Invites', row_id: row.id,
-        // Names the change only, never the note's words.
-        summary: [status ? 'Status ' + status.id : '', notes ? 'Note edited' : '', follow ? 'Follow-up ' + follow.value.method_id : ''].filter(String).join(', ')
+        SpreadsheetApp.flush(); // saved to the sheet before the id is kept (see logInvite)
+        rememberRequest(rk, { ok: true });
+        remembered = true;
+        return { ok: true };
       });
-      return { ok: true };
-    });
+    } catch (e) {
+      if (remembered) forgetRequest(rk); // the save didn't go through after all (the flush failed): not done
+      throw e;
+    }
     return done.ok ? build(g.s, actorId) : done;
   }
 
@@ -272,9 +330,9 @@ var InvitesApi = (function () {
 
 // Browser-callable entry points (google.script.run). Keep this list in sync with test/schema.test.js.
 function hubData(token, actorId) { return publicCall_(function () { return InvitesApi.hubData(token, actorId); }); }
-function logInvite(token, actorId, entry, confirmDuplicate) {
-  return publicCall_(function () { return InvitesApi.logInvite(token, actorId, entry, confirmDuplicate); });
+function logInvite(token, actorId, entry, confirmDuplicate, requestId) {
+  return publicCall_(function () { return InvitesApi.logInvite(token, actorId, entry, confirmDuplicate, requestId); });
 }
-function updateInvite(token, actorId, inviteId, change) {
-  return publicCall_(function () { return InvitesApi.updateInvite(token, actorId, inviteId, change); });
+function updateInvite(token, actorId, inviteId, change, requestId) {
+  return publicCall_(function () { return InvitesApi.updateInvite(token, actorId, inviteId, change, requestId); });
 }

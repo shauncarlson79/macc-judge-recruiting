@@ -588,9 +588,11 @@ const FAKE_SERVER = `
       if (token !== TOKEN) return { ok: false, signedIn: false };
       return mayAct(token, actorId) ? JSON.parse(JSON.stringify(hubFor(actorId))) : { ok: false, message: 'You can’t log invites for that person.' };
     },
-    logInvite: function (token, actorId, entry, confirmDuplicate) {
+    logInvite: function (token, actorId, entry, confirmDuplicate, requestId) {
       if (token !== TOKEN) return { ok: false, signedIn: false };
       if (!mayAct(token, actorId)) return { ok: false, message: 'You can’t log invites for that person.' };
+      // A repeated request id answers as the first save did, without saving again (src/server/invites.js).
+      if (requestId && doneRequests[requestId]) { var again = JSON.parse(JSON.stringify(hubFor(actorId))); again.saved = doneRequests[requestId]; again.already_registered = false; return again; }
       var v = Invites.validateNew(entry, LOOKUPS, TODAY, CONFIG.recruiting_start);
       if (!v.ok) return v;
       var dup = Invites.findDuplicate(v.value, invites);
@@ -603,14 +605,16 @@ const FAKE_SERVER = `
       var only = {};
       Judges.judgesFor(v.value, judgeRows).forEach(function (h) { only[h] = true; });
       var reg = Object.keys(only).length ? applyRefresh(only).marked.indexOf(id) >= 0 : false;
+      if (requestId) doneRequests[requestId] = id;
       var out = JSON.parse(JSON.stringify(hubFor(actorId)));
       out.saved = id;
       out.already_registered = reg;
       return out;
     },
-    updateInvite: function (token, actorId, inviteId, change) {
+    updateInvite: function (token, actorId, inviteId, change, requestId) {
       if (token !== TOKEN) return { ok: false, signedIn: false };
       if (!mayAct(token, actorId)) return { ok: false, message: 'You can’t log invites for that person.' };
+      if (requestId && doneRequests[requestId]) return JSON.parse(JSON.stringify(hubFor(actorId))); // a repeat: saved already
       var row = invites.filter(function (r) { return r.id === inviteId && r.credited_to_id === actorId; })[0];
       if (!row) return { ok: false, message: 'That invite wasn’t found.' };
       // Registered is the club's to set (same rule as src/server/invites.js).
@@ -626,6 +630,7 @@ const FAKE_SERVER = `
       if (n) row.notes = n.value;
       if (change.status_id) row.status_id = change.status_id;
       if (f) contacts.push({ invite_id: inviteId, contact_date: f.value.contact_date, method_id: f.value.method_id, outcome: f.value.outcome });
+      if (requestId) doneRequests[requestId] = true;
       return JSON.parse(JSON.stringify(hubFor(actorId)));
     },
     judgesData: function (token) {
@@ -679,6 +684,14 @@ const FAKE_SERVER = `
       return judgesChanged();
     }
   };
+  // Instant saves: ?slow makes the two saves take 3 seconds and ?fail makes them fail to reach the server, so the
+  // "Saving…" and "didn't save" states can be seen. ui-check sets window.previewFail (no answer, nothing saved) or
+  // window.previewLost (saved, but the answer is lost) to a list of function names.
+  var SAVES = ['logInvite', 'updateInvite'];
+  var doneRequests = {};
+  if (/[?&]slow(?:[=&]|$)/.test(location.search)) window.previewSlow = SAVES;
+  if (/[?&]fail(?:[=&]|$)/.test(location.search)) window.previewFail = SAVES;
+  function listed(list, name) { return !!list && list.indexOf(name) >= 0; }
   function runner(success, failure) {
     var r = {
       withSuccessHandler: function (f) { return runner(f, failure); },
@@ -690,7 +703,13 @@ const FAKE_SERVER = `
         // ui-check can set window.previewDelay to make the next calls slow and test overlapping requests, and
         // window.previewAnswerEarly to have a slow call answer with the data as it was when asked (as a server does).
         var early = window.previewAnswerEarly, answer = early ? JSON.parse(JSON.stringify(handlers[name].apply(null, args))) : null;
-        setTimeout(function () { if (success) success(early ? answer : handlers[name].apply(null, args)); }, window.previewDelay || 250);
+        var wait = listed(window.previewSlow, name) ? 3000 : window.previewDelay || 250;
+        if (listed(window.previewFail, name) || listed(window.previewLost, name)) {
+          var lost = listed(window.previewLost, name);
+          setTimeout(function () { if (lost) handlers[name].apply(null, args); if (failure) failure(new Error('offline')); }, wait);
+          return;
+        }
+        setTimeout(function () { if (success) success(early ? answer : handlers[name].apply(null, args)); }, wait);
       };
     });
     return r;
