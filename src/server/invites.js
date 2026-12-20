@@ -230,7 +230,9 @@ var InvitesApi = (function () {
           hits.forEach(function (h) { only[h] = true; });
           registered = JudgesApi.applyRefresh(only, '', now).marked.indexOf(id) >= 0;
         }
-        // Kept before the lock is let go, so a repeat waiting on the lock finds it (review of PR 100).
+        // Saved to the sheet first, then kept before the lock is let go, so a repeat waiting on the lock finds it and a
+        // failed save is never kept (review of PR 100).
+        SpreadsheetApp.flush();
         rememberRequest(rk, { id: id, registered: registered });
         remembered = true;
         return { ok: true, id: id, registered: registered };
@@ -306,6 +308,7 @@ var InvitesApi = (function () {
           // Names the change only, never the note's words.
           summary: [status ? 'Status ' + status.id : '', notes ? 'Note edited' : '', follow ? 'Follow-up ' + follow.value.method_id : ''].filter(String).join(', ')
         });
+        SpreadsheetApp.flush(); // saved to the sheet before the id is kept (see logInvite)
         rememberRequest(rk, { ok: true });
         remembered = true;
         return { ok: true };

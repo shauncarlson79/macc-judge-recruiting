@@ -2392,18 +2392,53 @@ for (const [width, theme] of [[390, 'light'], [390, 'dark'], [1280, 'light'], [1
   await preview('previewFail', null);
   await page.click('#hub-fail button:has-text("Try again")');
   await page.waitForFunction(() => /Saved\. Ivy\u2019s update/.test(document.getElementById('msg-welcome').textContent));
-  // Two quick updates to one person: the first fails, the second saves; Open goes back to what's saved, with the first change.
+  // Two quick updates to one person: the first (a note) is slow and fails, the second (where things stand) saves.
+  // Open brings back only the note, over what's saved now, so saving it can't undo the second update.
+  const histLen = async () => { await page.click('#hub .prow:has-text("Ivy Mine")'); await page.waitForSelector('#view-person:not([hidden])'); const n = await page.locator('#person-history li').count(); await page.click('#person-back'); return n; };
+  const contacts = await histLen();
+  await preview('previewSlow', ['updateInvite']);
   await preview('previewFail', ['updateInvite']);
   await page.click('#hub .prow:has-text("Ivy Mine")');
   await page.waitForSelector('#view-person:not([hidden])');
   await page.fill('#person-notes', 'First change');
   await page.click('#form-person button[type=submit]');
-  await page.waitForSelector('#hub-fail:not([hidden])');
+  await page.waitForSelector('#view-welcome:not([hidden])');
+  await preview('previewSlow', null);
   await preview('previewFail', null);
+  await page.click('#hub .prow:has-text("Ivy Mine")');
+  await page.waitForSelector('#view-person:not([hidden])');
+  await page.click('#person-status label.chip:has-text("Interested")');
+  await page.click('#form-person button[type=submit]');
+  await page.waitForSelector('#hub-fail:not([hidden])', { timeout: 6000 });
   await page.click('#hub-fail button:has-text("Open Ivy")');
   await page.waitForSelector('#view-person:not([hidden])');
   check(await page.inputValue('#person-notes') === 'First change', 'instant review: Open lost the change');
+  check(await page.isChecked('#person-status input[value="st-interested"]'), 'instant review: Open brought back an older status over a newer saved one');
+  await page.click('#form-person button[type=submit]');
+  await page.waitForFunction(() => /Saved\. Ivy\u2019s update/.test(document.getElementById('msg-welcome').textContent));
+  check(await page.locator('#list-wait .prow:has-text("Ivy Mine")').count() === 1, 'instant review: the second update was undone');
+  check(await histLen() === contacts, 'instant review: overlapping updates changed the follow-up history');
+  // Both fail: a follow-up (slow), then a note. Opening the note's update shows the follow-up once, not twice.
+  await preview('previewSlow', ['updateInvite']);
+  await preview('previewFail', ['updateInvite']);
+  await page.click('#hub .prow:has-text("Ivy Mine")');
+  await page.waitForSelector('#view-person:not([hidden])');
+  await page.click('#person-method label.chip:has-text("Text")');
+  await page.click('#form-person button[type=submit]');
+  await page.waitForSelector('#view-welcome:not([hidden])');
+  await preview('previewSlow', null);
+  await page.click('#hub .prow:has-text("Ivy Mine")');
+  await page.waitForSelector('#view-person:not([hidden])');
+  await page.fill('#person-notes', 'Second note');
+  await page.click('#form-person button[type=submit]');
+  await page.waitForFunction(() => document.querySelectorAll('#hub-fail .save-fail').length === 2, null, { timeout: 6000 });
+  await page.click('#hub-fail .save-fail >> nth=1 >> button:has-text("Open Ivy")');
+  await page.waitForSelector('#view-person:not([hidden])');
+  check(await page.locator('#person-history li').count() === contacts + 1, 'instant review: an earlier update showed twice after Open');
+  await preview('previewFail', null);
   await page.click('#person-back');
+  await page.click('#hub-fail button:has-text("Try again")');
+  await page.waitForFunction(() => /Saved\. Ivy\u2019s update/.test(document.getElementById('msg-welcome').textContent));
   // Leaving a failed "Got it!" with the browser's Back shows the red box on the hub.
   await preview('previewFail', ['logInvite']);
   await logOne('Jo', 'Back');

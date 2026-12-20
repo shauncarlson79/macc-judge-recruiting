@@ -2523,9 +2523,11 @@
       }
       // Instant save: the hub shows the change at once and the save goes in the background (see sendJob).
       var key = JSON.stringify([state.hub.actor.id, p.id, change]);
+      // What's saved for this person: an earlier update still on its way (or failed) already shows on p, so use its copy.
+      var prior = jobs.filter(function (j) { return j.kind === 'person' && j.actorId === state.hub.actor.id && j.personId === p.id; })[0];
       var job = {
         kind: 'person', actorId: state.hub.actor.id, personId: p.id, first: p.first_name, change: change, key: key,
-        requestId: requestIdFor(key), before: JSON.parse(JSON.stringify(p)), tries: 0, status: 'saving',
+        requestId: requestIdFor(key), before: JSON.parse(JSON.stringify(prior ? prior.before : p)), tries: 0, status: 'saving',
         form: { status: status, notes: $('person-notes').value, method: method, date: $('person-date').value, note: $('person-note').value }
       };
       jobs.push(job);
@@ -2560,12 +2562,11 @@
       jobs.forEach(function (j) { if (j.kind === 'person' && j.actorId === job.actorId && j.personId === job.personId) applyChange(state.hub, j); });
       renderJobs();
       showPerson(job.personId, true, true);
-      var f = job.form;
-      if (f.status && !$('person-status').hidden) setChip('pstatus', f.status);
-      $('person-notes').value = f.notes;
-      setChip('pmethod', f.method);
-      if (f.method) $('person-date').value = f.date;
-      $('person-note').value = f.note;
+      // Only what this update changed: everything else shows as saved now, so Save can't undo a newer change.
+      var f = job.form, c = job.change;
+      if (c.status_id && !$('person-status').hidden) setChip('pstatus', f.status);
+      if (c.notes !== undefined) $('person-notes').value = f.notes;
+      if (c.follow_up) { setChip('pmethod', f.method); $('person-date').value = f.date; $('person-note').value = f.note; }
       if (job.message) say('msg-person', job.message, 'error');
     }
     $('person-back').addEventListener('click', function () { cancelCalls(); showWelcome(true); });
@@ -5644,6 +5645,8 @@
           dropJob(job);
           retryIds[job.key] = job.requestId;
           fxStop();
+          fx.last = job.fxLast;
+          if (job.fxShown) document.body.setAttribute('data-fx', job.fxShown); else document.body.removeAttribute('data-fx');
           draft = job.draft;
           showStep(4, true);
           showDup(job.dupDate);
@@ -5710,6 +5713,8 @@
       }
       show('logdone', true);
       renderDone();
+      job.fxLast = fx.last; // a duplicate warning takes this celebration back, so the next one still differs
+      job.fxShown = document.body.getAttribute('data-fx');
       celebrate($('h-logdone'));
       sendJob(job);
     }

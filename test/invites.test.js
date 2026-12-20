@@ -429,6 +429,14 @@ test('logInvite: the request id is kept before the lock is let go, and dropped i
   assert.equal(env.context.logInvite(parent, 'r-s1', ENTRY, false, 'lock-order-0001').ok, true);
   assert.equal(heldWhenDone, true, 'kept while the lock was still held');
   Db.withLock = plainLock;
+  // Saved to the sheet before the id is kept: a flush that fails never leaves the id behind for a waiting repeat.
+  const flush0 = env.context.SpreadsheetApp.flush;
+  let keptAtFirstFlush = null;
+  env.context.SpreadsheetApp.flush = () => { if (keptAtFirstFlush === null) keptAtFirstFlush = kept(); };
+  env.cache.clear();
+  assert.equal(env.context.logInvite(parent, 'r-s1', { ...ENTRY, first_name: 'Cy', last_name: 'Order', email: '', phone: '' }, false, 'lock-order-0003').ok, true);
+  env.context.SpreadsheetApp.flush = flush0;
+  assert.equal(keptAtFirstFlush, false, 'the sheet was saved before the id was kept');
   env.cache.clear();
   const flush = env.context.SpreadsheetApp.flush;
   env.context.SpreadsheetApp.flush = () => { throw new Error('Service error'); };
