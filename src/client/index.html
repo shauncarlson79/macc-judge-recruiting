@@ -26,6 +26,7 @@
       --track-a: #dbe8f5; --track-k: #f0dfee; --ok-bg: #e3f3ea; --bad-bg: #fbe9e9; /* meter tracks and pill fills */
       --shadow: 0 1px 2px rgba(22, 50, 79, .04), 0 8px 24px rgba(22, 50, 79, .08);
       --up: #1d7a4a; /* big screen "new this week" arrows */
+      --glow-mix: 80%; --glow-core: transparent; /* heartbeat pulse: line color mixed with white, and a white core (dark only) */
       --display: "Fraunces", Georgia, "Times New Roman", serif;
       --body: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     }
@@ -38,6 +39,7 @@
         --error: #ff9b9b; --ok: #7fd3a6;
         --chart-actual: #4b95dc; --chart-pace: #c08c22; --chart-asks: #d47fc6; --up: #5fd08f; --on-chart: #0f1a27;
         --track-a: #1f3550; --track-k: #3a2540; --ok-bg: #173a2b; --bad-bg: #3a1f25; --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 6px 18px rgba(0, 0, 0, .25);
+        --glow-mix: 45%; --glow-core: #fff;
         color-scheme: dark;
     }
     @media (prefers-color-scheme: dark) {
@@ -47,6 +49,7 @@
         --error: #ff9b9b; --ok: #7fd3a6;
         --chart-actual: #4b95dc; --chart-pace: #c08c22; --chart-asks: #d47fc6; --up: #5fd08f; --on-chart: #0f1a27;
         --track-a: #1f3550; --track-k: #3a2540; --ok-bg: #173a2b; --bad-bg: #3a1f25; --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 6px 18px rgba(0, 0, 0, .25);
+        --glow-mix: 45%; --glow-core: #fff;
         color-scheme: dark;
       }
     }
@@ -161,6 +164,7 @@
     .tile .sub { font-size: 13px; color: var(--muted); }
     .tile .sub > span { display: block; }
     .spark { display: block; width: 100%; height: 30px; margin-top: 4px; }
+    .spark.live { height: 34px; margin-top: 6px; overflow: visible; } /* the hub's: drawn to its real width, with an end dot */
     .kpis { grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); }
     @media (max-width: 420px) { .kpis { gap: 8px; } .kpis .tile { padding: 10px; } .kpis .tile b { font-size: 24px; } .kpis .pill { font-size: 12px; padding: 1px 7px; } }
     .two-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
@@ -174,9 +178,12 @@
     /* Shine: a soft light runs across a bar twice when its number changes (off for reduced motion). */
     .meter-fill::after, .goal-bar i::after, .big-mini i::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, .75) 50%, transparent 100%) no-repeat; background-size: 40% 100%; background-position: -60% 0; opacity: 0; }
     .shine::after { animation: shine 1.6s cubic-bezier(.45, 0, .55, 1) 2; }
+    /* Grow: a hub goal bar fills from empty, then shines (Owner, Dec 20 2026). */
+    .goal-bar i.grow { transform-origin: left center; animation: grow .9s cubic-bezier(.2, .8, .2, 1) both; }
+    @keyframes grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
     @keyframes shine { 0% { background-position: -60% 0; opacity: .9; } 55% { background-position: 160% 0; opacity: .9; } 100% { background-position: 160% 0; opacity: 0; } }
-    @media (prefers-reduced-motion: reduce) { .shine::after { animation: none; } }
-    @media (forced-colors: active) { .shine::after { animation: none; } }
+    @media (prefers-reduced-motion: reduce) { .shine::after, .goal-bar i.grow { animation: none; } }
+    @media (forced-colors: active) { .shine::after, .goal-bar i.grow { animation: none; } }
     .legend { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 14px; color: var(--muted); margin: 0; padding: 0; list-style: none; }
     .key { display: inline-block; width: 16px; height: 0; margin-right: 6px; vertical-align: middle; border-top: 2.5px solid; }
     .key-area { height: 10px; border-radius: 3px; border-top-color: var(--chart-actual); background: color-mix(in srgb, var(--chart-actual) 22%, transparent); }
@@ -217,10 +224,13 @@
     .c-tag { filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .18)); }
     #chart .c-tag-t, .big-chart .c-tag-t { fill: var(--on-chart); font-weight: 700; }
     /* Heartbeat: a glowing pulse along each line, then rings from the end dot (SMIL, started by playBeat). */
-    .c-sweep { fill: none; stroke-width: 6; stroke-linecap: round; pointer-events: none; }
-    .c-sweep.a { stroke: color-mix(in srgb, var(--chart-actual) 55%, #fff); filter: drop-shadow(0 0 6px var(--chart-actual)) drop-shadow(0 0 2px #fff); }
-    .c-sweep.k { stroke: color-mix(in srgb, var(--chart-asks) 55%, #fff); filter: drop-shadow(0 0 6px var(--chart-asks)) drop-shadow(0 0 2px #fff); }
-    .c-ring { fill: none; stroke-width: 2.5; pointer-events: none; }
+    /* Stronger pulse (Owner, Dec 20 2026): wider and brighter, with a richer glow in light mode so it doesn't wash out. */
+    .c-sweep { --c: var(--chart-actual); fill: none; stroke-width: 10; stroke-linecap: round; pointer-events: none; stroke: color-mix(in srgb, var(--c) var(--glow-mix), #fff); filter: drop-shadow(0 0 7px var(--c)) drop-shadow(0 0 3px var(--glow-core)); }
+    .c-sweep.k { --c: var(--chart-asks); }
+    .big-chart .c-sweep { stroke-width: 13; }
+    .spark .c-sweep { stroke-width: 7; filter: drop-shadow(0 0 5px var(--c)) drop-shadow(0 0 2px var(--glow-core)); }
+    .c-ring { fill: none; stroke-width: 3.5; pointer-events: none; }
+    .spark .c-ring { stroke-width: 2.5; }
     .c-ring.a { stroke: var(--chart-actual); }
     .c-ring.k { stroke: var(--chart-asks); }
     @media (prefers-reduced-motion: reduce) { .c-sweep, .c-ring { display: none; } }
@@ -1373,6 +1383,7 @@
       var heading = $('view-' + name).querySelector('h2');
       if (heading) heading.focus();
       placeChart(name);
+      if (name === 'welcome') hubMotion(); // drawn to the hub's width, so again once shown, with its motion
       if ((name === 'public' || name === 'board') && lastStats) drawChart(lastStats); // it may have been drawn while hidden
       if (name === 'board' && state.board) drawWeeks(state.board.weeks || []); // drawn to the box's width, so again once shown
       if (name !== 'practice') stopPracticeTimer(); // the timer only runs while you can see it
@@ -2057,7 +2068,7 @@
       bar.appendChild(fill);
       el.appendChild(bar);
       el.appendChild(document.createTextNode((met ? '\u2713 Goal met: ' + num(goal) + ' \u00b7 ' + pct + '%' : 'Goal: ' + num(goal) + ' \u00b7 ' + num(goal - count) + ' to go')));
-      if (tileEl && tileEl.getAttribute('data-shone') !== String(count)) { tileEl.setAttribute('data-shone', String(count)); shine(fill); }
+      if (tileEl && tileEl.getAttribute('data-shone') !== String(count)) { tileEl.setAttribute('data-shone', String(count)); grow(fill); }
       if (met && tileEl) tileEl.classList.add('met');
     }
 
@@ -2074,19 +2085,43 @@
     function fillPill(id, words, cls, sr) { var box = clearEl(id); if (words) box.appendChild(pill(words, cls, sr)); }
 
     // Sparkline: a running total over the last 30 days, as a soft filled curve. Decorative: the number beside it says it.
-    var sparkSeq = 0;
-    function spark(box, values, kind) {
+    // live (the hub's club tiles, Owner, Dec 20 2026): drawn to the box's real width with an end dot; each new drawing
+    // draws the line in from left to right, then plays the heartbeat (about 4 seconds in all). The same line already on
+    // screen is kept, so a running animation finishes. quiet: redraw without motion (a resize).
+    var sparkSeq = 0, DRAW_S = 0.9;
+    function spark(box, values, kind, live, quiet) {
+      var w = live ? box.clientWidth : 0, sig = values ? kind + '|' + values.join(',') + '|' + w : '';
+      if (live && w && box.getAttribute('data-sig') === sig) return;
       while (box.firstChild) box.removeChild(box.firstChild);
+      box.removeAttribute('data-sig');
       if (!values || values.length < 2) return;
-      var W = 120, H = 30, max = Math.max.apply(null, values) || 1, n = values.length - 1;
-      var root = svg('svg', { viewBox: '0 0 ' + W + ' ' + H, preserveAspectRatio: 'none', 'class': 'spark', 'aria-hidden': 'true', focusable: 'false' }, box);
-      var color = kind === 'k' ? 'var(--chart-asks)' : 'var(--chart-actual)', id = 'sp' + (++sparkSeq);
-      var grad = svg('linearGradient', { id: id, x1: 0, y1: 0, x2: 0, y2: 1 }, svg('defs', {}, root));
-      svg('stop', { offset: '0', 'stop-color': color, 'stop-opacity': .28 }, grad);
+      var W = w || 120, H = live && w ? 34 : 30, pad = w ? 8 : 0, max = Math.max.apply(null, values) || 1, n = values.length - 1;
+      var root = svg('svg', { viewBox: '0 0 ' + W + ' ' + H, 'class': 'spark' + (w ? ' live' : ''), 'aria-hidden': 'true', focusable: 'false' }, box);
+      if (!w) root.setAttribute('preserveAspectRatio', 'none');
+      var cls = kind === 'k' ? 'k' : 'a', color = cls === 'k' ? 'var(--chart-asks)' : 'var(--chart-actual)', id = 'sp' + (++sparkSeq);
+      var defs = svg('defs', {}, root), grad = svg('linearGradient', { id: id, x1: 0, y1: 0, x2: 0, y2: 1 }, defs);
+      svg('stop', { offset: '0', 'stop-color': color, 'stop-opacity': w ? .34 : .28 }, grad);
       svg('stop', { offset: '1', 'stop-color': color, 'stop-opacity': 0 }, grad);
-      var d = smoothPath(values.map(function (v, i) { return [W * i / n, H - 3 - (H - 6) * v / max]; }));
-      svg('path', { d: d + ' L' + W + ',' + H + ' L0,' + H + ' Z', fill: 'url(#' + id + ')' }, root);
-      svg('path', { d: d, fill: 'none', stroke: color, 'stroke-width': 2.2, 'vector-effect': 'non-scaling-stroke', 'stroke-linecap': 'round' }, root);
+      var xy = values.map(function (v, i) { return [(W - pad) * i / n, H - 3 - (H - (w ? 8 : 6)) * v / max]; });
+      var d = smoothPath(xy), end = xy[n];
+      var area = svg('path', { d: d + ' L' + end[0] + ',' + H + ' L0,' + H + ' Z', fill: 'url(#' + id + ')' }, root);
+      var line = svg('path', { d: d, fill: 'none', stroke: color, 'stroke-width': w ? 2.6 : 2.2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, root);
+      if (!w) { line.setAttribute('vector-effect', 'non-scaling-stroke'); return; }
+      box.setAttribute('data-sig', sig);
+      var dot = svg('circle', { cx: end[0], cy: end[1], r: 4.5, 'class': 'c-dot ' + cls }, root);
+      if (quiet || !motionOk()) return;
+      // Draw in: the wash is uncovered and the line drawn from left to right, then the end dot pops in.
+      var draw = function (el, attr, vals, keyTimes) {
+        svg('animate', { attributeName: attr, values: vals, keyTimes: keyTimes, dur: DRAW_S + 's', begin: 'indefinite', 'data-beat': 0 }, el);
+      };
+      var clipRect = svg('rect', { x: 0, y: -24, width: W + 24, height: H + 48 }, svg('clipPath', { id: id + 'c' }, defs));
+      area.setAttribute('clip-path', 'url(#' + id + 'c)');
+      draw(clipRect, 'width', '0;' + (W + 24), '0;1');
+      var len = line.getTotalLength ? line.getTotalLength() : 0;
+      if (len) { line.setAttribute('stroke-dasharray', len + ' ' + len); draw(line, 'stroke-dashoffset', len + ';0', '0;1'); }
+      draw(dot, 'r', '0;0;4.5', '0;0.85;1');
+      heartbeat(root, [{ d: d, cls: cls }], [{ x: end[0], y: end[1], cls: cls, dot: dot }], false, null, { r0: 4.5, r1: 20, seg: 26, at: DRAW_S });
+      playBeat(root);
     }
     // A running total on a day, from its change points [{ date, <key> }] (null counts are skipped).
     function totalOn(points, key, day) {
@@ -2109,6 +2144,22 @@
       el.classList.add('shine');
       // Done: drop the class, or showing a hidden screen again would replay it (review on #92).
       el.addEventListener('animationend', function () { el.classList.remove('shine'); }, { once: true });
+    }
+    // Grow: a hub goal bar fills from empty, then shines.
+    function grow(el) {
+      if (!el || !motionOk()) return;
+      el.classList.remove('grow', 'shine');
+      void el.offsetWidth; // restart the animation
+      el.classList.add('grow');
+      if (el.growDone) el.removeEventListener('animationend', el.growDone); // a restart keeps one listener
+      el.growDone = function (e) {
+        if (e.target !== el || e.animationName !== 'grow') return;
+        el.removeEventListener('animationend', el.growDone);
+        el.growDone = null;
+        el.classList.remove('grow');
+        shine(el);
+      };
+      el.addEventListener('animationend', el.growDone);
     }
 
     // Milestone dots on a slots meter whose full width is `max`; with labels, each dot's goal and the slots needed.
@@ -2160,10 +2211,18 @@
     }
 
     // Club goal tiles on the hub: the last 30 days of club asks (once the club board has loaded) and slots filled.
-    function hubSparks() {
+    // quiet: a redraw for a resize, with no motion.
+    function hubSparks(quiet) {
       var today = lastStats ? lastStats.today : null, a = asksInfo();
-      spark($('h-casks-spark'), today && a ? last30(a.days, 'asks', today) : null, 'k');
-      spark($('h-cslots-spark'), today ? last30(lastStats.chart.points, 'slots', today) : null, 'a');
+      spark($('h-casks-spark'), today && a ? last30(a.days, 'asks', today) : null, 'k', true, quiet);
+      spark($('h-cslots-spark'), today ? last30(lastStats.chart.points, 'slots', today) : null, 'a', true, quiet);
+    }
+
+    // Opening the hub plays its motion again: goal bars grow and shine, club sparklines draw in and beat.
+    function hubMotion() {
+      Array.prototype.forEach.call(document.querySelectorAll('#hub .goal-bar i'), function (i) { grow(i); });
+      ['h-casks-spark', 'h-cslots-spark'].forEach(function (id) { $(id).removeAttribute('data-sig'); });
+      hubSparks();
     }
 
     // A parent recruiting as "Me": one card per student in their family, with the same tiles as "You".
@@ -5610,7 +5669,7 @@
         if (i) e.ty = Math.min(lo, Math.max(e.ty, byY[i - 1].ty + tagH + 4));
       });
       ends.forEach(function (e) {
-        svg('circle', { cx: e.x, cy: e.y, r: g.big ? 6 : 5, 'class': 'c-dot ' + e.cls }, root);
+        e.dot = svg('circle', { cx: e.x, cy: e.y, r: g.big ? 6 : 5, 'class': 'c-dot ' + e.cls }, root);
         var tag = svg('rect', { y: e.ty - tagH / 2, height: tagH, rx: tagH / 2, 'class': 'c-tag ' + e.cls }, root);
         var t = svgText(root, 0, e.ty + (g.big ? 5 : 4), e.t, 'middle', 'c-tag-t');
         var w = textWidth(t, fs) + 16;
@@ -5627,31 +5686,36 @@
 
     // Heartbeat (Owner, Dec 19 2026): a glowing pulse runs left to right along each line, then each end dot beats. It
     // plays twice (about 3 seconds, under WCAG's 5-second limit) when a chart opens or its numbers change, and never
-    // for reduced motion or high-contrast mode. playBeat starts it.
+    // for reduced motion or high-contrast mode. playBeat starts it. Made stronger on Dec 20 2026 (Owner): a longer,
+    // wider pulse, the end dot itself beats, and its rings spread wider. The hub's sparklines use it too (spark).
+    // size: { r0: end dot radius, r1: ring radius, seg: shortest pulse, at: seconds before it starts }.
     var BEAT_S = 1.6;
     function motionOk() {
       return !(window.matchMedia && (matchMedia('(prefers-reduced-motion: reduce)').matches || matchMedia('(forced-colors: active)').matches));
     }
-    function heartbeat(root, lines, ends, big, clip) {
+    function heartbeat(root, lines, ends, big, clip, size) {
       if (!motionOk()) return;
+      var sz = size || { r0: big ? 6 : 5, r1: big ? 40 : 30, seg: 44, at: 0 };
       var anim = function (el, attr, values, keyTimes, delay) {
-        svg('animate', { attributeName: attr, values: values, keyTimes: keyTimes, dur: BEAT_S + 's', begin: 'indefinite', repeatCount: 2, 'data-beat': delay || 0 }, el);
+        svg('animate', { attributeName: attr, values: values, keyTimes: keyTimes, dur: BEAT_S + 's', begin: 'indefinite', repeatCount: 2, 'data-beat': sz.at + (delay || 0) }, el);
       };
       lines.forEach(function (l, i) {
-        var p = svg('path', { d: l.d, 'class': 'c-sweep ' + l.cls, opacity: 0, 'clip-path': clip }, root);
+        var p = svg('path', { d: l.d, 'class': 'c-sweep ' + l.cls, opacity: 0 }, root);
+        if (clip) p.setAttribute('clip-path', clip);
         var len = p.getTotalLength ? p.getTotalLength() : 0;
         if (!len) { root.removeChild(p); return; }
-        var seg = Math.max(30, len * 0.18);
+        var seg = Math.max(sz.seg, len * 0.28);
         p.setAttribute('stroke-dasharray', seg + ' ' + (len + seg));
         anim(p, 'stroke-dashoffset', seg + ';' + (-len) + ';' + (-len), '0;0.55;1', i * 0.2);
-        anim(p, 'opacity', '0;1;1;0;0', '0;0.08;0.47;0.55;1', i * 0.2);
+        anim(p, 'opacity', '0;1;1;0;0', '0;0.06;0.5;0.56;1', i * 0.2);
       });
       ends.forEach(function (e, i) {
-        var r0 = big ? 6 : 5, r1 = big ? 24 : 18;
-        [0, 0.14].forEach(function (off) {
+        var r0 = sz.r0, r1 = sz.r1;
+        if (e.dot) anim(e.dot, 'r', r0 + ';' + r0 + ';' + (r0 * 1.6) + ';' + r0 + ';' + r0, '0;0.53;0.62;0.74;1', i * 0.2);
+        [0, 0.12].forEach(function (off) {
           var ring = svg('circle', { cx: e.x, cy: e.y, r: r0, 'class': 'c-ring ' + e.cls, opacity: 0 }, root);
-          anim(ring, 'r', r0 + ';' + r0 + ';' + r1 + ';' + r1, '0;' + (0.55 + off) + ';' + (0.8 + off) + ';1', i * 0.2);
-          anim(ring, 'opacity', '0;0;.6;0;0', '0;' + (0.55 + off) + ';' + (0.57 + off) + ';' + (0.82 + off) + ';1', i * 0.2);
+          anim(ring, 'r', r0 + ';' + r0 + ';' + r1 + ';' + r1, '0;' + (0.55 + off) + ';' + (0.82 + off) + ';1', i * 0.2);
+          anim(ring, 'opacity', '0;0;.9;0;0', '0;' + (0.55 + off) + ';' + (0.57 + off) + ';' + (0.84 + off) + ';1', i * 0.2);
         });
       });
     }
@@ -5820,6 +5884,7 @@
       clearTimeout(resizeTimer);
       resizeTimer = setTimeout(function () {
         if (lastStats) drawChart(lastStats, true);
+        if (!$('view-welcome').hidden) hubSparks(true);
         if (state.board && !$('view-board').hidden) drawWeeks(state.board.weeks || []);
       }, 150);
     });
