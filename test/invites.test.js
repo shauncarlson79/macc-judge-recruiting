@@ -365,3 +365,55 @@ test('hubData: family cards trim padded roster ids and never list a parent as th
   const fam = plain(env.context.hubData(env.signIn('admin@example.com'), 'r-pa')).family;
   assert.deepEqual(fam.map((f) => f.id), ['r-s1', 'r-s5']);
 });
+
+// Instant saves (Dec 20 2026): the page may send a save again after a dropped connection; a one-time request id
+// makes the repeat answer as the first save did, without writing a second ask or follow-up.
+test('logInvite: a repeated request id saves one ask and answers as the first save', () => {
+  const env = setupEnv();
+  const parent = env.signIn('parent@example.com');
+  const id = 'a1b2c3d4-0000-4000-8000-000000000001';
+  const first = plain(env.context.logInvite(parent, 'r-s1', ENTRY, false, id));
+  assert.equal(first.ok, true);
+  const again = plain(env.context.logInvite(parent, 'r-s1', ENTRY, false, id));
+  assert.equal(again.ok, true, 'not a duplicate warning');
+  assert.equal(again.saved, first.saved);
+  assert.equal(again.hub.counts.asks, 1);
+  assert.equal(env.spreadsheet.getSheetByName('Invites').getLastRow(), 2, 'one ask row');
+  assert.equal(env.spreadsheet.getSheetByName('Contacts').getLastRow(), 2, 'one contact row');
+  // A new id for the same person is a new save, so the duplicate warning applies as before.
+  assert.ok(env.context.logInvite(parent, 'r-s1', ENTRY, false, 'a1b2c3d4-0000-4000-8000-000000000002').duplicate);
+  // Without an id, saves work as before.
+  assert.ok(env.context.logInvite(parent, 'r-s1', ENTRY).duplicate);
+});
+
+test('logInvite and updateInvite: a bad request id is refused, and another person\u2019s id is theirs only', () => {
+  const env = setupEnv();
+  const parent = env.signIn('parent@example.com');
+  ['short', 'x'.repeat(65), 'has space 123', { id: 'abcdefgh' }, 12345678].forEach((bad) => {
+    assert.equal(env.context.logInvite(parent, 'r-s1', ENTRY, false, bad).ok, false);
+    assert.equal(env.context.updateInvite(parent, 'r-s1', 'inv-x', { notes: 'x' }, bad).ok, false);
+  });
+  assert.equal(env.spreadsheet.getSheetByName('Invites').getLastRow(), 1, 'nothing was saved');
+  const id = 'shared-id-0001';
+  assert.equal(env.context.logInvite(parent, 'r-s1', ENTRY, false, id).ok, true);
+  const robin = env.signIn('robin@example.com');
+  const theirs = plain(env.context.logInvite(robin, 'r-s3', { ...ENTRY, first_name: 'Grace', last_name: 'Hopper', email: '', phone: '' }, false, id));
+  assert.equal(theirs.ok, true);
+  assert.equal(theirs.hub.counts.asks, 1, 'Robin\u2019s own ask was saved, not Sam\u2019s answer');
+  assert.equal(env.spreadsheet.getSheetByName('Invites').getLastRow(), 3);
+});
+
+test('updateInvite: a repeated request id adds one follow-up', () => {
+  const env = setupEnv();
+  const parent = env.signIn('parent@example.com');
+  const saved = env.context.logInvite(parent, 'r-s1', ENTRY).saved;
+  const change = { follow_up: { method_id: 'cm-phone-call', contact_date: '2026-11-30', outcome: 'Left a message' } };
+  const id = 'f0110w-up-0001';
+  assert.equal(env.context.updateInvite(parent, 'r-s1', saved, change, id).ok, true);
+  const again = plain(env.context.updateInvite(parent, 'r-s1', saved, change, id));
+  assert.equal(again.ok, true);
+  assert.equal(env.spreadsheet.getSheetByName('Contacts').getLastRow(), 3, 'the first contact and one follow-up');
+  assert.equal(again.hub.people.filter((p) => p.id === saved)[0].history.length, 2);
+  assert.equal(env.context.updateInvite(parent, 'r-s1', saved, change, 'f0110w-up-0002').ok, true, 'a new id is a new follow-up');
+  assert.equal(env.spreadsheet.getSheetByName('Contacts').getLastRow(), 4);
+});

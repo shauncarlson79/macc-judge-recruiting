@@ -10,6 +10,12 @@
  *   Registered is the club's to set (an admin now; Phase 3 matching later): members can't pick it, and once an
  *   invite is Registered they can add follow-ups but not change where it stands.
  *
+ * Instant saves (Dec 20 2026): the page moves on before the answer comes back and may send the same save again after a
+ * dropped connection. Each save may carry a one-time request id (8-64 letters, digits, or dashes); a repeat of one
+ * this person's save already used answers as that save did, without writing again. Ids are kept in the script cache
+ * for 6 hours. A new ask's id is kept only once its rows are saved, so a lost save is never reported as saved; if a
+ * repeat slips past the cache, the duplicate-person warning still stops it.
+ *
  * Contact details go only to people allowed to act for that student and are never written to the AuditLog.
  * Browser-callable: hubData, logInvite, updateInvite (pinned by test/schema.test.js).
  */
@@ -17,6 +23,23 @@ var InvitesApi = (function () {
   'use strict';
 
   function refuse(message) { return { ok: false, message: message }; }
+
+  var REQUEST_PREFIX = 'req:v1:';
+  var REQUEST_SECONDS = 6 * 60 * 60;
+
+  /** The cache key for this person's request id: '' when none was sent, null when it isn't a valid id. */
+  function requestKey(me, requestId) {
+    if (requestId === undefined || requestId === null || requestId === '') return '';
+    if (typeof requestId !== 'string' || !/^[A-Za-z0-9-]{8,64}$/.test(requestId)) return null;
+    return REQUEST_PREFIX + Auth.sha256Hex(String(me.id) + ':' + requestId); // never matches another person's id
+  }
+  function requestDone(key) {
+    if (!key) return null;
+    try { var hit = CacheService.getScriptCache().get(key); return hit ? JSON.parse(hit) : null; } catch (e) { return null; }
+  }
+  function rememberRequest(key, answer) {
+    if (key) { try { CacheService.getScriptCache().put(key, JSON.stringify(answer), REQUEST_SECONDS); } catch (e) { /* best effort */ } }
+  }
 
   function isAdmin(me) { return !!me && me.role === 'admin'; }
   // Hand-edited cells can carry stray spaces or capitals, so match loosely: the Registered checks must fail closed.
@@ -161,14 +184,18 @@ var InvitesApi = (function () {
     return build(s, actorId);
   }
 
-  function logInvite(token, actorId, entry, confirmDuplicate) {
+  function logInvite(token, actorId, entry, confirmDuplicate, requestId) {
     var g = gate(token, actorId);
     if (g.error) return g.error;
+    var rk = requestKey(g.s.me, requestId);
+    if (rk === null) return refuse('That didn\u2019t save. Please try again.');
     var cfg = Db.config().values;
     var checked = Invites.validateNew(entry, lookups(), todayFor(cfg), cfg.recruiting_start);
     if (!checked.ok) return checked;
     var v = checked.value;
     var saved = Db.withLock(function () {
+      var again = requestDone(rk); // this save already went through (a repeat after a dropped connection)
+      if (again && again.id) return { ok: true, id: again.id, registered: again.registered === true };
       var dup = Invites.findDuplicate(v, Db.readTable('Invites'), cfg.timezone);
       if (dup && confirmDuplicate !== true) return { ok: false, duplicate: { date: dup.date } };
       var now = new Date(authNow_()).toISOString();
@@ -199,6 +226,7 @@ var InvitesApi = (function () {
       return { ok: true, id: id, registered: registered };
     });
     if (!saved.ok) return saved;
+    rememberRequest(rk, { id: saved.id, registered: saved.registered }); // after the lock's save went through
     if (saved.registered) ['public-stats:v1', 'club-board:v1'].forEach(function (k) { CacheService.getScriptCache().remove(k); });
     var out = build(g.s, actorId);
     out.saved = saved.id;
@@ -206,9 +234,11 @@ var InvitesApi = (function () {
     return out;
   }
 
-  function updateInvite(token, actorId, inviteId, change) {
+  function updateInvite(token, actorId, inviteId, change, requestId) {
     var g = gate(token, actorId);
     if (g.error) return g.error;
+    var rk = requestKey(g.s.me, requestId);
+    if (rk === null) return refuse('That didn\u2019t save. Please try again.');
     if (typeof inviteId !== 'string' || !inviteId.trim()) return refuse('That invite wasn\u2019t found.');
     var wanted = inviteId.trim();
     var c = change && typeof change === 'object' ? change : {};
@@ -233,6 +263,9 @@ var InvitesApi = (function () {
     }
     if (!status && !follow && !notes) return refuse('Nothing to save.');
     var done = Db.withLock(function () {
+      // A repeat of a save that went through (a follow-up must not be added twice). Kept under the lock, so a repeat
+      // that waited for this lock sees it.
+      if (requestDone(rk)) return { ok: true };
       // The first row whose trimmed id matches is the one Db.update changes, so check that same row.
       var row = Db.readTable('Invites').filter(function (r) { return String(r.id).trim() === wanted; })[0];
       // Only an invite credited to this student; anything else looks the same as a missing one.
@@ -257,6 +290,7 @@ var InvitesApi = (function () {
         // Names the change only, never the note's words.
         summary: [status ? 'Status ' + status.id : '', notes ? 'Note edited' : '', follow ? 'Follow-up ' + follow.value.method_id : ''].filter(String).join(', ')
       });
+      rememberRequest(rk, { ok: true });
       return { ok: true };
     });
     return done.ok ? build(g.s, actorId) : done;
@@ -272,9 +306,9 @@ var InvitesApi = (function () {
 
 // Browser-callable entry points (google.script.run). Keep this list in sync with test/schema.test.js.
 function hubData(token, actorId) { return publicCall_(function () { return InvitesApi.hubData(token, actorId); }); }
-function logInvite(token, actorId, entry, confirmDuplicate) {
-  return publicCall_(function () { return InvitesApi.logInvite(token, actorId, entry, confirmDuplicate); });
+function logInvite(token, actorId, entry, confirmDuplicate, requestId) {
+  return publicCall_(function () { return InvitesApi.logInvite(token, actorId, entry, confirmDuplicate, requestId); });
 }
-function updateInvite(token, actorId, inviteId, change) {
-  return publicCall_(function () { return InvitesApi.updateInvite(token, actorId, inviteId, change); });
+function updateInvite(token, actorId, inviteId, change, requestId) {
+  return publicCall_(function () { return InvitesApi.updateInvite(token, actorId, inviteId, change, requestId); });
 }
