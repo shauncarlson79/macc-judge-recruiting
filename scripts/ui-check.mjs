@@ -1915,7 +1915,10 @@ for (const theme of ['light', 'dark']) {
   await page.evaluate(() => { window.previewStatsFail = true; });
   await page.click('#go-big');
   await page.waitForSelector('#view-big:not([hidden])');
-  check(/unavailable/.test(await page.textContent('#big-slots-of')) && await page.isHidden('#big-meter'), 'big: an old progress bar shows under "unavailable"');
+  // It opens from the numbers already loaded; a refresh that fails says so and keeps them (loading review, Dec 20 2026).
+  await page.waitForFunction(() => /Couldn’t refresh the progress numbers/.test(document.getElementById('msg-big').textContent), null, { timeout: 5000 }).catch(() => {});
+  check(/Couldn’t refresh the progress numbers/.test(await page.textContent('#msg-big')) && await page.isVisible('#big-meter'), 'big: a failed refresh blanked the last progress numbers, or didn’t say so');
+  await page.evaluate(() => { window.previewStatsFail = false; });
   await page.mouse.move(600, 400);
   await page.click('#big-close');
   await page.click('#board-back');
@@ -2514,6 +2517,78 @@ for (const [width, theme] of [[390, 'light'], [390, 'dark'], [1280, 'light'], [1
   await page.waitForSelector('#view-public:not([hidden])');
   check(await page.evaluate(() => !localStorage.getItem('macc.token')), 'open: an ended sign-in was kept');
   check(errors.length === 0, `open: errors ${JSON.stringify(errors)}`);
+  await page.close();
+}
+
+{
+  // Loading notes (loading review, Dec 20 2026): a hub on its way says so, a student's hub comes back at once from
+  // memory, and the Big screen button says "Opening…", ignores more taps, and opens from Club progress with "Updating…".
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const delay = (ms) => page.evaluate((v) => { window.previewDelay = v; }, ms);
+  await page.goto(base);
+  await signIn(page, 'parent@example.com');
+  await page.waitForSelector('#view-picker:not([hidden])');
+  await delay(9000);
+  await page.click('.person >> nth=1'); // Sam Evans
+  await page.waitForSelector('#view-welcome:not([hidden])');
+  check((await page.textContent('#msg-welcome')) === 'Loading Sam’s hub…' && await page.isVisible('#hub-skel') && await page.isHidden('#hub'), `hub loading: no "Loading Sam’s hub…" with grey blocks (${await page.textContent('#msg-welcome')})`);
+  await page.waitForTimeout(8300);
+  check(/^Still loading Sam’s hub… This can take a few seconds/.test(await page.textContent('#msg-welcome')), 'hub loading: no "Still loading" after 8 seconds');
+  await page.waitForSelector('#hub:not([hidden])', { timeout: 5000 });
+  check(await page.isHidden('#hub-skel') && !/loading/i.test(await page.textContent('#msg-welcome')), 'hub loading: the note or the grey blocks stayed after the hub drew');
+  await delay(1500);
+  await page.click('#change-person');
+  await page.waitForSelector('#view-picker:not([hidden])');
+  await page.click('.person >> nth=0');
+  await page.waitForSelector('#view-welcome:not([hidden])');
+  check(/^Loading .+’s hub…$/.test(await page.textContent('#msg-welcome')), 'hub loading: no note for the next person');
+  await page.waitForSelector('#hub:not([hidden])', { timeout: 5000 });
+  await page.click('#change-person');
+  await page.waitForSelector('#view-picker:not([hidden])');
+  await page.click('.person >> nth=1');
+  await page.waitForSelector('#view-welcome:not([hidden])');
+  check(await page.isVisible('#hub') && await page.isHidden('#hub-skel') && /Sam Evans/.test(await page.textContent('#recruiting-as')), 'hub memory: switching back to Sam did not show the hub at once');
+  await page.waitForTimeout(1700); // the quiet refresh has landed
+  check(errors.length === 0 && await page.isVisible('#hub'), 'hub memory: the quiet refresh broke the hub');
+  // Big screen: "Opening…" at once, a second tap does nothing, then it opens from the Club progress copy.
+  await delay(250);
+  await page.click('#go-board');
+  await page.waitForSelector('#view-board:not([hidden])');
+  await page.waitForTimeout(400);
+  await delay(1500);
+  const tapped = await page.evaluate(() => {
+    const b = document.getElementById('go-big');
+    b.click();
+    const seen = b.textContent + '|' + b.getAttribute('aria-busy');
+    b.click(); // a second tap while it opens
+    return seen;
+  });
+  check(tapped === 'Opening…|true', `big: the button didn’t say "Opening…" right after the tap (${tapped})`);
+  await page.waitForSelector('#view-big:not([hidden])', { timeout: 1000 });
+  check(await page.isVisible('#big-club') && await page.isVisible('#big-upd') && await page.isHidden('#big-load'), 'big: did not open at once from the Club progress copy with "Updating…"');
+  await page.waitForTimeout(1800);
+  check(await page.isHidden('#big-upd') && await page.isVisible('#big-club'), 'big: "Updating…" stayed after the fresh numbers came');
+  await page.mouse.move(200, 200);
+  await page.click('#big-close');
+  await page.waitForSelector('#view-board:not([hidden])');
+  check((await page.textContent('#go-big')) === 'Big screen' && !(await page.getAttribute('#go-big', 'aria-busy')), 'big: the button stayed on "Opening…"');
+  check(errors.length === 0, `loading notes: errors ${JSON.stringify(errors)}`);
+  await page.close();
+}
+{
+  // Progress numbers that never loaded: the admins' big screen says unavailable, with no progress bar under it.
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  await page.addInitScript(() => { window.previewStatsFail = true; });
+  await page.goto(base);
+  await signIn(page, 'admin@example.com');
+  await page.click('#admin-board');
+  await page.waitForSelector('#view-board:not([hidden])');
+  await page.click('#go-big');
+  await page.waitForSelector('#view-big:not([hidden])');
+  await page.waitForTimeout(600);
+  check(/unavailable/.test(await page.textContent('#big-slots-of')) && await page.isHidden('#big-meter'), 'big: a progress bar shows under "unavailable"');
   await page.close();
 }
 
