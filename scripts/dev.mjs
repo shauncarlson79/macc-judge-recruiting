@@ -354,7 +354,7 @@ const FAKE_SERVER = `
       return out;
     },
     whoAmI: function (token, hubActorId, viewingAs) {
-      if (token !== TOKEN) return { ok: false, signedIn: false };
+      if (token !== TOKEN || window.previewEndSession) return { ok: false, signedIn: false };
       signedInAs = signedInAs || family; // a reload keeps the preview's sign-in usable
       var people = signedInAs;
       var out = { ok: true, me: people[0], actors: people };
@@ -712,6 +712,21 @@ const FAKE_SERVER = `
         setTimeout(function () { if (success) success(early ? answer : handlers[name].apply(null, args)); }, wait);
       };
     });
+    // Faster open: ?slowopen makes the sign-in check on opening take 3 seconds, and ?offline (or window.previewOffline,
+    // set by ui-check) makes it fail to reach the server, so the opening frame and its Try again can be seen.
+    var plainWho = r.whoAmI;
+    r.whoAmI = function () {
+      var args = arguments;
+      if (window.previewOffline || /[?&]offline(?:[=&]|$)/.test(location.search)) {
+        setTimeout(function () { if (failure) failure(new Error('offline')); }, 400);
+        return;
+      }
+      if (/[?&]slowopen(?:[=&]|$)/.test(location.search)) {
+        setTimeout(function () { if (success) success(handlers.whoAmI.apply(null, args)); }, 3000);
+        return;
+      }
+      plainWho.apply(null, args);
+    };
     return r;
   }
   window.google = { script: { run: runner(null, null) } };
