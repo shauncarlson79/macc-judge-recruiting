@@ -5761,14 +5761,15 @@
         var t = now - t0, dt = Math.min(0.05, (now - prev) / 1000);
         prev = now;
         if (t > FX_MS) { fxStop(); return; }
-        if (step) step(world, t);
+        if (step) step(world, t, dt);
         var fade = t > FX_MS - 350 ? (FX_MS - t) / 350 : 1;
         ctx.clearRect(0, 0, W, H);
         for (var i = parts.length - 1; i >= 0; i--) {
           var p = parts[i];
           p.life -= dt;
           if (p.life <= 0 || p.y > H + 40) { parts.splice(i, 1); continue; }
-          p.vx *= p.drag; p.vy = p.vy * p.drag + p.g * dt;
+          var d = Math.pow(p.drag, dt * 60); // drag is per 60 fps frame, scaled so any refresh rate moves the same
+          p.vx *= d; p.vy = p.vy * d + p.g * dt;
           p.px = p.x; p.py = p.y;
           p.x += p.vx * dt; p.y += p.vy * dt; p.r += p.vr * dt;
           ctx.globalAlpha = fade * Math.min(1, p.life / (p.fadeIn || 0.25));
@@ -5799,7 +5800,7 @@
     }
     function fxFireworks() { // four rockets, spaced out, small bursts and no screen flash
       var rockets = [], launched = 0, plan = [0, 300, 620, 900];
-      fxCanvas(function () {}, function (w, t) {
+      fxCanvas(function () {}, function (w, t, dt) {
         while (launched < plan.length && t >= plan[launched]) {
           rockets.push({ x: w.W * (0.2 + 0.6 * ((launched * 0.37 + Math.random() * 0.3) % 1)), y: w.H, ty: w.H * fxRand(0.18, 0.38),
             c: fxPick(FX_COLORS), c2: fxPick(FX_COLORS) });
@@ -5807,7 +5808,7 @@
         }
         for (var i = rockets.length - 1; i >= 0; i--) {
           var r = rockets[i];
-          r.y -= w.H * 0.035;
+          r.y -= w.H * 2.1 * dt; // by time, not frames, so every rocket bursts on slow and fast screens
           w.add({ x: r.x + fxRand(-1.5, 1.5), y: r.y, vx: 0, vy: 40, g: 0, drag: 1, r: 0, vr: 0, c: '#f6d98c', life: 0.18, s: 2, fadeIn: 0.18 });
           if (r.y > r.ty) continue;
           for (var k = 0; k < 64; k++) {

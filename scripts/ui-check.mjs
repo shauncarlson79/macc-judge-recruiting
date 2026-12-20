@@ -478,8 +478,8 @@ async function signIn(page, email) {
   await page.waitForSelector('#view-logdone:not([hidden])');
   check(/2 asks/.test(await page.textContent('#done-goal')), 'wizard: ask count did not go up');
   check(await page.getAttribute('body', 'data-fx') !== firstFx, 'celebration: the same effect played twice in a row');
-  await page.waitForTimeout(2300);
-  check(await page.locator('.fx').count() === 0, 'celebration: the layer was not removed');
+  check(await page.locator('.fx').waitFor({ state: 'detached', timeout: 3500 }).then(() => true, () => false),
+    'celebration: the layer was not removed');
   // The hub (PR 1d-3): counts, lists, a person's status and follow-up, and the next step.
   await page.click('#log-done');
   await page.waitForSelector('#hub:not([hidden])');
