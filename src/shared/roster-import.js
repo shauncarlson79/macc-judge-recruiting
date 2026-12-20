@@ -22,6 +22,8 @@ var RosterImport = (function () {
   // How far down a sheet is read. Blank rows between families are fine; a sheet that goes on past this is refused,
   // never cut short, so nobody below the cut is left out without a word.
   var MAX_SHEET_ROWS = 2000;
+  var MAX_SHEET_COLS = 40; // a wider sheet is refused, not cut off, so no column is dropped without a word
+  var MAX_FAMILY = 60;
   // Header names each field accepts, compared with letters only, lowercase ("E-mail address" -> "emailaddress").
   var ALIASES = {
     last_name: ['lastname', 'last', 'surname'],
@@ -98,8 +100,9 @@ var RosterImport = (function () {
     var activeFams = (families || []).filter(function (f) { return text(f.id) && A().isActive(f); });
     var famByName = Object.create(null); // no inherited keys, so a family named "constructor" is just a name
     activeFams.forEach(function (f) { if (!famByName[key(f.name)]) famByName[key(f.name)] = text(f.id); });
-    // Families this import adds get a stand-in id so the roster rules can check them like any other family.
-    var newFams = [], checkFams = activeFams.slice();
+    // Families this import adds get a stand-in id so the roster rules can check them like any other family. Their
+    // spelling comes from the first row that is actually added, never from a row that is skipped or refused.
+    var newFams = [], spelling = Object.create(null), checkFams = activeFams.slice(), standIn = Object.create(null);
     var seenEmail = Object.create(null), seenName = Object.create(null);
     var added = []; // rows accepted so far, so two rows can't take the same email
     var out = { ok: true, rows: lines.length, add: [], skipped: [], problems: [], newFamilies: newFams };
@@ -113,10 +116,15 @@ var RosterImport = (function () {
       if (famName) {
         famId = famByName[key(famName)] || '';
         if (!famId) {
+          // Same limit as a new family on the roster form (src/shared/roster.js).
+          if (famName.length > MAX_FAMILY) {
+            out.problems.push({ row: l.row, name: name, message: 'Family names can be up to ' + MAX_FAMILY + ' letters.' });
+            return;
+          }
           famId = 'new:' + key(famName);
           isNew = true;
-          if (!newFams.some(function (n) { return key(n) === key(famName); })) {
-            newFams.push(famName);
+          if (!standIn[famId]) {
+            standIn[famId] = true;
             checkFams.push({ id: famId, name: famName, active: 'TRUE' });
           }
         }
@@ -134,7 +142,8 @@ var RosterImport = (function () {
         out.skipped.push({ row: l.row, name: name, reason: (A().isActive(onRoster) ? 'Already on the roster (' : 'On the roster as inactive (') + how + ')' });
         return;
       }
-      var twice = (email && seenEmail[email]) || (first && last && seenName[nameKey]);
+      // A name alone repeats only within one family (two admins with no family may share a name).
+      var twice = (email && seenEmail[email]) || (first && last && famId && seenName[nameKey]);
       if (twice) {
         out.skipped.push({ row: l.row, name: name, reason: 'Listed twice in the sheet (same as row ' + twice + ')' });
         return;
@@ -149,19 +158,16 @@ var RosterImport = (function () {
         return;
       }
       if (email) seenEmail[email] = l.row;
-      if (first && last) seenName[nameKey] = l.row;
+      if (first && last && famId) seenName[nameKey] = l.row;
       var v = checked.value;
       added.push({ id: 'row-' + l.row, email: v.email, active: 'TRUE' });
       delete v.family_id; // the server fills the real id
-      // A family's name as the roster has it, or as its first row in the sheet spells it.
-      var shown = !famName ? '' : isNew ? newFams.filter(function (n) { return key(n) === key(famName); })[0] : nameOf(activeFams, famId);
+      if (isNew && !spelling[famId]) { spelling[famId] = famName; newFams.push(famName); }
+      // A family's name as the roster has it, or as its first added row in the sheet spells it.
+      var shown = !famName ? '' : isNew ? spelling[famId] : nameOf(activeFams, famId);
       out.add.push({ row: l.row, value: v, family: shown, newFamily: isNew, familyKey: famId });
     });
-    // A new family only counts if someone in it is being added.
-    out.newFamilies = newFams.filter(function (n) {
-      return out.add.some(function (a) { return a.newFamily && key(a.family) === key(n); });
-    });
-    return out;
+    return out; // newFamilies: only families someone is added to, in sheet order
   }
 
   /**
@@ -191,7 +197,7 @@ var RosterImport = (function () {
     return m ? m[1] : '';
   }
 
-  return { HEADERS: HEADERS, MAX_ROWS: MAX_ROWS, MAX_SHEET_ROWS: MAX_SHEET_ROWS, columns: columns, plan: plan, fingerprint: fingerprint, sheetIdFrom: sheetIdFrom };
+  return { HEADERS: HEADERS, MAX_ROWS: MAX_ROWS, MAX_SHEET_ROWS: MAX_SHEET_ROWS, MAX_SHEET_COLS: MAX_SHEET_COLS, columns: columns, plan: plan, fingerprint: fingerprint, sheetIdFrom: sheetIdFrom };
 })();
 
 if (typeof module !== 'undefined' && module.exports) {

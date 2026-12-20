@@ -115,6 +115,23 @@ test('RosterImport.plan: family names that match built-in object names are just 
   assert.deepEqual(p.add.map((a) => [a.family, a.newFamily, a.familyKey]), [['constructor', false, 'fam-c'], ['toString', true, 'new:tostring'], ['__proto__', true, 'new:__proto__']]);
 });
 
+test('RosterImport.plan: new family names follow the roster form’s limit, and take the spelling of a row that is added', () => {
+  const p = plan([
+    ['Garcia', 'Gil', 'parent', '', '', 'garcia'], // refused (no email), so its spelling isn't used
+    ['Garcia', 'Leo', 'student', '', '', 'Garcia'],
+    ['Long', 'Lu', 'student', '', '', 'L'.repeat(61)],
+    ['Ok', 'Oz', 'student', '', '', 'O'.repeat(60)],
+  ]);
+  assert.deepEqual(p.problems.map((x) => [x.row, x.message]), [[2, 'Parents and admins need an email to sign in.'], [4, 'Family names can be up to 60 letters.']]);
+  assert.deepEqual(p.add.map((a) => a.family), ['Garcia', 'O'.repeat(60)]);
+  assert.deepEqual(p.newFamilies, ['Garcia', 'O'.repeat(60)]);
+});
+
+test('RosterImport.plan: two admins with no family may share a name', () => {
+  const p = plan([['Smith', 'Alex', 'admin', 'alex1@example.com', '', ''], ['Smith', 'Alex', 'admin', 'alex2@example.com', '', '']]);
+  assert.deepEqual([p.add.length, p.skipped.length], [2, 0]);
+});
+
 test('RosterImport.fingerprint: changes with any detail of who would be added', () => {
   const base = [['Garcia', 'Maria', 'parent', 'maria@example.com', '', 'Garcia']];
   const f = (rows) => RosterImport.fingerprint(plan(rows));
@@ -223,6 +240,9 @@ test('rosterImportAdd: adds the people and new families, logs counts only, and r
   assert.deepEqual([maria.family_id, maria.role, maria.phone, maria.active], [fam.id, 'parent', '218-555-0101', true]);
   assert.equal(r.people.find((p) => p.first_name === 'Leo').family_id, fam.id);
   assert.equal(env.context.Db.readTable('Families').filter((f) => f.name === 'Garcia').length, 1);
+  // One write per tab (Gemini, PR 97): the two people land in one two-row range.
+  const writes = env.spreadsheet.getSheetByName('Roster').formats.filter((f) => f.row > ROSTER.length + 1);
+  assert.deepEqual(writes.map((f) => f.numRows), [2]);
   const audit = env.context.Db.readTable('AuditLog').filter((a) => a.action === 'roster_import');
   assert.equal(audit.length, 1);
   assert.equal(audit[0].summary, 'Imported 2 people, 1 new family; skipped 1; 1 to fix');
@@ -250,6 +270,16 @@ test('rosterImportAdd: refuses unless the list is exactly the one the admin chec
   const fresh = env.context.rosterImportCheck(admin, LINK);
   assert.equal(fresh.add.find((a) => a.first_name === 'Leo').role, 'admin'); // shown to the admin before it can be added
   assert.equal(env.context.rosterImportAdd(admin, LINK, fresh.check).ok, true);
+});
+
+test('rosterImportCheck: a sheet wider than 40 columns is refused, not cut off', () => {
+  const env = setupEnv();
+  const admin = env.signIn('admin@example.com');
+  const tab = env.files.get(GOOD).getSheets()[0];
+  tab.write(1, 40, 'Notes');
+  assert.equal(env.context.rosterImportCheck(admin, LINK).ok, true);
+  tab.write(1, 41, 'Phone 2');
+  assert.match(env.context.rosterImportCheck(admin, LINK).message, /has 41 columns\. Keep it to 40 or fewer/);
 });
 
 test('rosterImportCheck: a sheet that goes past the rows read is refused, not cut short', () => {

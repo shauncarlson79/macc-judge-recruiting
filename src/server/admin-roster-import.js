@@ -51,7 +51,11 @@ var RosterImportApi = (function () {
         return { error: refuse('That sheet goes down to row ' + rows + '. Keep the people in the first ' + RosterImport.MAX_SHEET_ROWS +
           ' rows (and up to ' + RosterImport.MAX_ROWS + ' people), or split it into two sheets.') };
       }
-      var cols = Math.min(tab.getLastColumn(), 40);
+      var cols = tab.getLastColumn();
+      if (cols > RosterImport.MAX_SHEET_COLS) {
+        return { error: refuse('That sheet has ' + cols + ' columns. Keep it to ' + RosterImport.MAX_SHEET_COLS +
+          ' or fewer (only Last Name, First Name, Role, Email, Phone, and Family Name are used), or copy those columns to a new sheet.') };
+      }
       var values = rows && cols ? tab.getRange(1, 1, rows, cols).getValues() : [];
       return { values: values, name: String(ss.getName() || '') };
     } catch (e) {
@@ -106,18 +110,22 @@ var RosterImportApi = (function () {
       if (typeof expected !== 'string' || expected !== checkCode(p)) {
         return refuse('The sheet or the roster changed since you checked it. Please press Check the sheet again.');
       }
-      var famIds = Object.create(null);
+      // One write for all new families and one for all new people, so a big import is quick and can't stop halfway
+      // through a list of single-row writes.
+      var famIds = Object.create(null), famRows = [];
       p.add.forEach(function (a) {
         if (!a.newFamily || famIds[a.familyKey]) return;
         famIds[a.familyKey] = 'fam-' + Utilities.getUuid();
-        Db.append('Families', { id: famIds[a.familyKey], name: a.family, active: 'TRUE' });
+        famRows.push({ id: famIds[a.familyKey], name: a.family, active: 'TRUE' });
       });
-      p.add.forEach(function (a) {
+      var people = p.add.map(function (a) {
         var v = a.value;
         v.id = 'r-' + Utilities.getUuid();
         v.family_id = a.newFamily ? famIds[a.familyKey] : (a.familyKey || '');
-        Db.append('Roster', v);
+        return v;
       });
+      if (famRows.length) Db.appendRows('Families', famRows);
+      Db.appendRows('Roster', people);
       var fams = Object.keys(famIds).length;
       var summary = 'Imported ' + p.add.length + (p.add.length === 1 ? ' person' : ' people') +
         (fams ? ', ' + fams + ' new famil' + (fams === 1 ? 'y' : 'ies') : '') +
