@@ -1041,6 +1041,7 @@ async function signIn(page, email) {
   await page.click('#org-fail button:has-text("Back to edit")');
   check(await page.isChecked('#org-status input[value="contacted"]') && await page.isChecked('#org-method input[value="cm-phone-call"]'),
     'orgs: Back to edit put back an older status, or lost the contact');
+  check(await page.isHidden('#org-pill') || !/Saved/.test(await page.textContent('#org-pill')), 'orgs: "Saved" showed for a change put back to edit');
   await page.click('#org-back');
   // A duplicate name is caught; a new one is added and claimed, then released.
   await page.fill('#orgs-search', 'the grace bible');
@@ -1064,10 +1065,12 @@ async function signIn(page, email) {
   await page.click('#form-org button[type=submit]');
   await page.waitForSelector('#org-fail:not([hidden])');
   check(/Claimed/.test(await page.textContent('#org-info')) && !/voicemail/.test(await page.textContent('#view-org')), 'orgs: a failed contact stayed on screen');
+  check(await page.isChecked('#org-status input[value="claimed"]'), 'orgs: the status chip did not go back to Claimed after the failed save');
   await page.click('#org-fail button:has-text("Try again")');
+  check(await page.isChecked('#org-status input[value="contacted"]'), 'orgs: the status chip did not follow Try again to Contacted');
   await page.waitForFunction(() => /Saved/.test(document.getElementById('org-pill').textContent), null, { timeout: 8000 });
   check(/Contacted/.test(await page.textContent('#org-info')) && /voicemail/.test(await page.textContent('#org-contacts')) &&
-    (await page.inputValue('#org-notes')) === 'Ask for the pastor', 'orgs: Try again did not save the contact and notes');
+    (await page.inputValue('#org-notes')) === 'Ask for the pastor' && await page.isChecked('#org-status input[value="contacted"]'), 'orgs: Try again did not save the contact and notes');
   // Releasing asks first, since it clears the family's notes.
   await page.click('#org-release');
   check(!(await page.isHidden('#org-release-confirm')), 'orgs: release did not ask first');

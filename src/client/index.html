@@ -1461,7 +1461,7 @@
     var lastLog = null; // method, date and credit kept for "Log another" after a save
     // Instant saves (Dec 20 2026): Log an invite and the person page move on before the server answers.
     var jobs = []; // saves on their way, or that failed or need an answer (kept until saved or dropped)
-    var orgJobs = [], orgBase = null, orgSavedId = '', orgSending = null; // org saves the same way; the list as last sent; the org just saved
+    var orgJobs = [], orgBase = null, orgSavedId = '', orgSending = null, orgChipSet = ''; // org saves the same way; the list as last sent; the org just saved; the one in flight; the status the page last put on the chip
     var doneJob = null; // the ask whose "Got it!" screen is showing
     var retryIds = {}; // what was sent -> its one-time request id, so sending the same thing again can't save it twice
     var VIEWS = ['public', 'email', 'code', 'picker', 'admin', 'welcome', 'log1', 'log2', 'log3', 'log4', 'logdone', 'person', 'guide', 'roster', 'rperson', 'rimport', 'orgs', 'orgadd', 'org', 'board', 'settings', 'sedit', 'judges', 'jedit', 'jtable', 'library', 'ledit', 'myscript', 'practice', 'print', 'big', 'help'];
@@ -1657,6 +1657,7 @@
       orgBase = null;
       orgSavedId = '';
       orgSending = null;
+      orgChipSet = '';
       doneJob = null;
       retryIds = {};
       clearEl('hub-fail').hidden = true;
@@ -4547,6 +4548,7 @@
       if (o.can_edit) {
         fillChips('org-status', d.statuses.filter(function (s) { return s.id !== 'open'; }), 'orgstatus');
         setChip('orgstatus', o.status_id);
+        orgChipSet = o.status_id;
         fillChips('org-method', [{ id: '', label: 'No contact' }].concat(d.methods), 'orgmethod');
         setChip('orgmethod', '');
         $('org-date').value = d.today;
@@ -4611,15 +4613,13 @@
       var job = {
         orgId: o.id, name: o.name, actorId: orgActor() ? orgActor().id : '', change: change, key: key, requestId: requestIdFor(key),
         form: { method: method, date: $('org-date').value, outcome: outcome, status: status, notes: $('org-notes').value },
-        tries: 0, status: 'saving',
-        // Logging a contact on a Claimed org makes it Contacted (as the server does), so the status chip follows;
-        // left on Claimed, the next save would set it back (review of PR 103).
-        autoContacted: !change.status_id && !!change.contact && o.status_id === 'claimed'
+        tries: 0, status: 'saving'
       };
       orgJobs.push(job);
       orgSavedId = '';
       state.orgs = withOrgJobs(orgBase);
       fillOrgInfo(currentOrg());
+      syncOrgChip(true); // the form's choice went with the save; the chip now shows where the org stands
       setChip('orgmethod', ''); // the contact is in the history now; the form is ready for the next one
       $('org-outcome').value = '';
       sendOrgJob(job);
@@ -4655,7 +4655,6 @@
       job.status = 'saving';
       job.message = '';
       job.queued = true;
-      orgChip(job, 'contacted');
       renderOrgJobs();
       nextOrgJob();
     }
@@ -4664,10 +4663,13 @@
       var job = orgJobs.filter(function (j) { return j.queued; })[0];
       if (job) postOrgJob(job);
     }
-    /** On the org's page, the status chip follows an automatic Claimed -> Contacted while it saves, and goes back if it fails. */
-    function orgChip(job, value) {
-      if (!job.autoContacted || $('view-org').hidden || state.org !== job.orgId) return;
-      if (chipValue('orgstatus') === (value === 'contacted' ? 'claimed' : 'contacted')) setChip('orgstatus', value); // unless changed by hand
+    // On the org's page, the status chip shows the org as it stands now (saves on their way included, a failed one not),
+    // unless it was changed by hand since the page last set it. So an automatic Claimed -> Contacted shows, and a later
+    // save can't send an old status back (review of PR 103).
+    function syncOrgChip(force) {
+      var o = currentOrg();
+      if ($('view-org').hidden || !o) return;
+      if (force || chipValue('orgstatus') === orgChipSet) { setChip('orgstatus', o.status_id); orgChipSet = o.status_id; }
     }
     function postOrgJob(job) {
       var token = store.get(TOKEN_KEY);
@@ -4690,7 +4692,6 @@
           job.message = r.offline ? '' : r.message || 'That didn\u2019t save.';
           orgSavedId = ''; // never "Saved" beside a red box (review of PR 103)
           state.orgs = withOrgJobs(orgBase); // the change comes off the screen
-          orgChip(job, 'claimed');
         }
         orgRedraw();
         later();
@@ -4703,7 +4704,7 @@
 
     /** Redraws what's on screen after an org save answered: the org's details (not the form being typed in) or the list. */
     function orgRedraw() {
-      if (!$('view-org').hidden && currentOrg()) fillOrgInfo(currentOrg());
+      if (!$('view-org').hidden && currentOrg()) { fillOrgInfo(currentOrg()); syncOrgChip(false); }
       if (!$('view-orgs').hidden) renderOrgs(); else renderOrgJobs();
     }
 
@@ -4724,7 +4725,9 @@
       orgJobs = orgJobs.filter(function (j) { return j !== job; });
       retryIds[job.key] = job.requestId;
       var f = job.form, c = job.change, o = currentOrg();
+      orgSavedId = ''; // what was put back isn't saved
       setChip('orgstatus', c.status_id ? f.status : o ? o.status_id : f.status);
+      orgChipSet = o ? o.status_id : ''; // a status put back counts as typed by hand
       if (c.contact) { setChip('orgmethod', f.method); $('org-date').value = f.date; $('org-outcome').value = f.outcome; }
       $('org-notes').value = c.notes !== undefined ? f.notes : o ? o.notes || '' : f.notes;
       renderOrgJobs();
