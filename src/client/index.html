@@ -308,6 +308,11 @@
     .chips legend { font-weight: 600; padding: 0; margin-bottom: 8px; }
     .chip { position: relative; display: inline-flex; }
     .chip input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+    /* Who gets credit, at the top of Log an invite step 4: a gold-edged box so a parent can't miss it. */
+    .credit-box { border-left: 4px solid var(--gold); background: var(--soft); border-radius: 10px; padding: 12px 14px; }
+    .credit-box legend { float: left; width: 100%; font-size: 18px; font-weight: 700; margin-bottom: 4px; }
+    .credit-box .note, .credit-box .msg { width: 100%; }
+    .credit-box .msg { min-height: 0; }
     .chip span { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border: 2px solid var(--line); border-radius: 999px; font-weight: 600; background: var(--surface); }
     .chip input:checked + span { border-color: var(--blue); background: var(--blue); color: var(--on-blue); }
     .chip input:focus-visible + span { outline: 3px solid var(--blue); outline-offset: 2px; }
@@ -922,8 +927,13 @@
         <div class="wiz-top"><p>Log an invite · Step 4 of 4</p><div class="steps" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></div></div>
         <h2 id="h-log4" tabindex="-1">Check and save</h2>
         <form id="form-log4" novalidate class="stack">
+          <!-- Who gets credit comes first, in a box, so a parent can't miss it. Recruiting as "Me", nothing is picked. -->
+          <fieldset class="chips credit-box" id="log-credit" aria-describedby="log-credit-note">
+            <legend>Who gets credit for this ask?</legend>
+            <p class="note" id="log-credit-note">Pick one. A student&rsquo;s ask counts toward their goal; yours counts toward the family total.</p>
+            <p class="msg" id="msg-credit" role="status" aria-live="polite"></p>
+          </fieldset>
           <dl class="summary" id="log-summary"></dl>
-          <div class="field" id="log-credit-field"><label for="log-credit">Credit this invite to</label><select id="log-credit"></select></div>
           <div class="field"><label for="log-notes">Note (optional)</label><textarea id="log-notes" maxlength="500"></textarea></div>
           <div class="warn-box" id="log-dup" role="alert" hidden>
             <p id="log-dup-text"></p>
@@ -1802,7 +1812,8 @@
       ownerPick = null;
       // Wipe every wizard and person screen too, so nothing about the last person stays in the page on a shared device.
       ['log-first', 'log-last', 'log-email', 'log-phone', 'log-notes', 'log-date', 'person-note', 'person-date'].forEach(function (id) { $(id).value = ''; });
-      ['log-summary', 'log-credit', 'person-info', 'person-history'].forEach(function (id) { var el = $(id); while (el.firstChild) el.removeChild(el.firstChild); });
+      ['log-summary', 'person-info', 'person-history'].forEach(function (id) { var el = $(id); while (el.firstChild) el.removeChild(el.firstChild); });
+      clearCredit();
       $('person-notes').value = '';
       ['log-rel', 'log-type', 'log-method', 'log-status', 'person-status', 'person-method', 'rp-role', 'rp-status'].forEach(function (id) {
         var box = $(id);
@@ -2078,17 +2089,36 @@
     function beginLog(actor, r) {
       draft = blankDraft(actor.id, r);
       setupChoices(r);
-      var credit = $('log-credit');
-      while (credit.firstChild) credit.removeChild(credit.firstChild);
       // Seen as a student, only that student, as on their family's screen; never credited to the admin.
       var credits = viewingAs() ? [currentActor()] : state.actors;
-      credits.forEach(function (a) {
-        var o = text('option', fullName(a) + (a.id === state.me.id ? ' (me)' : ''));
-        o.value = a.id;
-        credit.appendChild(o);
-      });
-      $('log-credit-field').hidden = credits.length <= 1;
+      fillCredit(credits);
+      // A parent recruiting as "Me" picks who gets credit each time (Owner, Dec 20 2026); as a student, it's that student.
+      if (credits.length > 1 && actor.id === state.me.id) draft.credit = '';
       showStep(1, true);
+    }
+
+    // One button per person this recruiter may credit, between the box's note and its message. Hidden with one choice.
+    function fillCredit(credits) {
+      clearCredit();
+      var box = $('log-credit'), before = $('msg-credit');
+      credits.forEach(function (a) {
+        var label = document.createElement('label');
+        label.className = 'chip';
+        var input = document.createElement('input');
+        input.type = 'radio';
+        input.name = 'credit';
+        input.value = a.id;
+        input.addEventListener('change', function () { say('msg-credit', ''); });
+        label.appendChild(input);
+        label.appendChild(text('span', fullName(a) + (a.id === state.me.id ? ' (me)' : '')));
+        box.insertBefore(label, before);
+      });
+      box.hidden = credits.length <= 1;
+    }
+    function clearCredit() {
+      var box = $('log-credit');
+      Array.prototype.slice.call(box.querySelectorAll('.chip')).forEach(function (c) { box.removeChild(c); });
+      say('msg-credit', '');
     }
 
     // Shows a step with the saved answers filled in.
@@ -2102,7 +2132,7 @@
       setChip('method', draft.method_id);
       setChip('status', draft.status_id);
       $('log-date').value = draft.contact_date;
-      $('log-credit').value = draft.credit;
+      setChip('credit', draft.credit);
       $('log-notes').value = draft.notes;
       var who = document.querySelectorAll('.who-name');
       for (var i = 0; i < who.length; i++) who[i].textContent = draft.first_name || 'them';
@@ -2141,7 +2171,7 @@
       draft.method_id = chipValue('method');
       draft.status_id = chipValue('status');
       draft.contact_date = $('log-date').value;
-      draft.credit = $('log-credit').value || draft.credit;
+      draft.credit = chipValue('credit') || draft.credit;
       draft.notes = $('log-notes').value.trim();
     }
 
@@ -6256,6 +6286,12 @@
     function saveInvite(confirmDuplicate) {
       syncDraft();
       say('msg-log4', '');
+      if (!draft.credit) {
+        say('msg-credit', 'Pick who gets credit for this ask, then tap Save.', 'error');
+        var first = document.querySelector('input[name="credit"]');
+        if (first) first.focus();
+        return;
+      }
       var entry = {};
       ['first_name', 'last_name', 'email', 'phone', 'relationship_id', 'judge_type_id', 'method_id', 'contact_date', 'status_id', 'notes']
         .forEach(function (k) { entry[k] = draft[k]; });
