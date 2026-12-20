@@ -399,11 +399,18 @@
     .empty { color: var(--muted); font-size: 15px; margin: 0; }
     .warn-box { border: 2px solid var(--error); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
     .warn-box p { margin: 0; font-weight: 600; }
-    /* Faster app open (Dec 20 2026): a signed-in device opens to its hub's frame while the sign-in is checked */
+    /* Instant saves (Dec 20 2026): the page moves on at once; a pill shows the save on its way, a red box if it failed */
     .save-pill { display: inline-flex; align-items: center; align-self: flex-start; gap: 8px; margin: 2px 0 6px; padding: 6px 12px; border-radius: 999px; font-size: 15px; font-weight: 600; border: 1px solid var(--line); color: var(--muted); background: var(--surface); }
+    .save-pill.ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 45%, transparent); }
     .spin { width: 14px; height: 14px; flex: none; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--muted) 35%, transparent); border-top-color: var(--muted); animation: spin .9s linear infinite; }
     @keyframes spin { to { transform: rotate(360deg); } }
     @media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
+    .save-fail { border: 2px solid var(--error); border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; margin: 4px 0; }
+    .save-fail p { margin: 0; }
+    .save-fail b { color: var(--error); }
+    .save-fail .acts { display: flex; gap: 10px; flex-wrap: wrap; }
+    .save-fail .acts .btn { width: auto; flex: 1 1 160px; }
+    /* Faster app open (Dec 20 2026): a signed-in device opens to its hub's frame while the sign-in is checked */
     .skel { background: color-mix(in srgb, var(--line) 70%, transparent); border-radius: 16px; }
     .skel-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
     #hub-skel { display: grid; gap: 12px; }
@@ -813,6 +820,7 @@
         <p id="recruiting-as" class="note"></p>
         <button type="button" class="btn btn-secondary" id="go-help">How to use the hub</button>
         <p class="msg" id="msg-welcome" role="status" aria-live="polite"></p>
+        <div class="stack" id="hub-fail" hidden></div>
         <div id="hub-skel" aria-hidden="true" hidden><div class="skel" style="height:110px"></div><div class="skel-row"><div class="skel" style="height:96px"></div><div class="skel" style="height:96px"></div><div class="skel" style="height:96px"></div></div><div class="skel" style="height:150px"></div></div>
         <button type="button" class="btn btn-primary" id="open-retry" hidden>Try again</button>
         <div id="hub" class="stack" hidden>
@@ -1417,6 +1425,8 @@
 
       <section class="card" id="view-logdone" aria-labelledby="h-logdone" hidden>
         <h2 id="h-logdone" tabindex="-1">Saved!</h2>
+        <p class="save-pill" id="done-pill" role="status" aria-live="polite" hidden></p>
+        <div id="done-fail" hidden></div>
         <p id="done-text"></p>
         <p class="note" id="done-goal"></p>
         <button type="button" class="btn btn-primary" id="log-another">Log another</button>
@@ -1444,6 +1454,10 @@
     var THEME_KEY = 'macc.theme'; // 'light' or 'dark'; missing = System. Kept on sign-out: it belongs to the device.
     var draft = null; // the invite being logged; kept while moving between steps
     var lastLog = null; // method, date and credit kept for "Log another" after a save
+    // Instant saves (Dec 20 2026): Log an invite and the person page move on before the server answers.
+    var jobs = []; // saves on their way, or that failed or need an answer (kept until saved or dropped)
+    var doneJob = null; // the ask whose "Got it!" screen is showing
+    var retryIds = {}; // what was sent -> its one-time request id, so sending the same thing again can't save it twice
     var VIEWS = ['public', 'email', 'code', 'picker', 'admin', 'welcome', 'log1', 'log2', 'log3', 'log4', 'logdone', 'person', 'guide', 'roster', 'rperson', 'rimport', 'orgs', 'orgadd', 'org', 'board', 'settings', 'sedit', 'judges', 'jedit', 'jtable', 'library', 'ledit', 'myscript', 'practice', 'print', 'big', 'help'];
     var state = { email: '', me: null, actors: [], seq: 0, guide: null, roster: null, rperson: null, rimport: null, orgs: null, org: null, board: null, settings: null, sedit: null, library: null, ledit: null, mine: null, myscript: null, practice: null, print: null, big: null, judges: null, jedit: null, jt: { edit: '', adding: false, del: '' }, bigJudges: null, help: null, helpFrom: 'public' };
     var pending = {}; // screen name -> number of the call that disabled its buttons
@@ -1631,6 +1645,11 @@
       $('judges-summary').textContent = 'Enter each judge who signs up on NCFCA. The public slot count is the total of this list.';
       draft = null;
       lastLog = null;
+      jobs = []; // answers still on their way are dropped too (they check the sign-in)
+      doneJob = null;
+      retryIds = {};
+      clearEl('hub-fail').hidden = true;
+      clearEl('done-fail').hidden = true;
       hubSeq++; // a refresh still in flight belongs to the person signing out
       state.hub = null;
       state.person = null;
@@ -1918,7 +1937,9 @@
       say('msg-welcome', '');
       if (hubIsCurrent()) renderHub(state.hub);
       else $('hub').hidden = true;
+      doneJob = null; // "Got it!" is left behind, so its save shows here (also after the browser's Back)
       show('welcome', push);
+      renderJobs(); // after show(): a save still on its way, or one that failed
       if (!hubIsFresh()) loadHub();
     }
 
@@ -2086,16 +2107,20 @@
     function loadHub() {
       var actor = currentActor() || state.actors[0];
       if (!actor) return;
+      // A save on its way (or a person's update kept on screen after it failed) would vanish under an older copy.
+      if (hubIsCurrent() && savingFor(actor.id)) return;
       var mine = ++hubSeq;
       google.script.run
         .withSuccessHandler(function (r) {
           if (mine !== hubSeq || !state.me) return;
           r = r || {};
           if (authFailed(r)) return;
+          if (hubIsCurrent() && savingFor(actor.id)) return; // a save started meanwhile
           // Say so unless this student's hub is already on screen (a quiet refresh that failed).
           if (!r.ok) { if (!hubIsCurrent()) say('msg-welcome', r.message || 'Your hub didn’t load. Please try again.', 'error'); return; }
           var shown = currentActor() || state.actors[0];
           if (!shown || shown.id !== actor.id) return;
+          withPending(r); // an update still on its way, or kept after it failed, stays on screen
           state.hub = r;
           if (!$('view-welcome').hidden) renderHub(r);
         })
@@ -2435,7 +2460,12 @@
       }
     });
 
-    function showPerson(id, push) {
+    function showPerson(id, push, asIs) {
+      // An update that failed to save opens with the change filled in, on top of what's saved.
+      var failed = asIs ? null : jobs.filter(function (j) {
+        return j.kind === 'person' && j.personId === id && j.actorId === (state.hub && state.hub.actor && state.hub.actor.id) && j.status === 'failed';
+      })[0];
+      if (failed) { openFailed(failed); return; }
       var p = state.hub.hub.people.filter(function (x) { return x.id === id; })[0];
       if (!p) { showWelcome(push); return; }
       state.person = id;
@@ -2502,14 +2532,54 @@
         say('msg-person', $('person-status').hidden ? 'Edit the note or pick how you followed up.' : 'Change where things stand, edit the note, or pick how you followed up.', 'error');
         return;
       }
-      call('person', 'updateInvite', [store.get(TOKEN_KEY), state.hub.actor.id, p.id, change], function (r) {
-        if (authFailed(r)) return;
-        if (!r.ok) { say('msg-person', r.message || 'That didn’t save. Please try again.', 'error'); return; }
-        setHub(r);
-        showWelcome(true);
-        say('msg-welcome', 'Saved. ' + p.first_name + '’s update is in your hub.', 'ok');
-      });
+      // Instant save: the hub shows the change at once and the save goes in the background (see sendJob).
+      var key = JSON.stringify([state.hub.actor.id, p.id, change]);
+      // What's saved for this person: an earlier update still on its way (or failed) already shows on p, so use its copy.
+      var prior = jobs.filter(function (j) { return j.kind === 'person' && j.actorId === state.hub.actor.id && j.personId === p.id; })[0];
+      var job = {
+        kind: 'person', actorId: state.hub.actor.id, personId: p.id, first: p.first_name, change: change, key: key,
+        requestId: requestIdFor(key), before: JSON.parse(JSON.stringify(prior ? prior.before : p)), tries: 0, status: 'saving',
+        form: { status: status, notes: $('person-notes').value, method: method, date: $('person-date').value, note: $('person-note').value }
+      };
+      jobs.push(job);
+      hubSeq++; // a hub refresh already on its way doesn't have this change
+      applyChange(state.hub, job);
+      showWelcome(true);
+      sendJob(job);
     });
+
+    function personAnswered(job, r) {
+      if (!r.ok) {
+        job.status = 'failed';
+        job.message = r.offline ? '' : r.message || '';
+        renderJobs();
+        return;
+      }
+      dropJob(job);
+      useSavedHub(r);
+      if (!$('view-welcome').hidden) say('msg-welcome', 'Saved. ' + job.first + '’s update is in your hub.', 'ok');
+      renderJobs();
+    }
+
+    // "Open <name>" on a failed update: the hub goes back to what's saved, and the person page opens with the change filled in.
+    function openFailed(job) {
+      var h = state.hub && state.hub.actor && state.hub.actor.id === job.actorId ? state.hub.hub : null;
+      if (!h) return; // that student's hub isn't loaded: the change is kept, and its box shows on their hub
+      dropJob(job);
+      retryIds[job.key] = job.requestId; // unchanged, it goes with the same id
+      h.people = h.people.map(function (x) { return x.id === job.personId ? JSON.parse(JSON.stringify(job.before)) : x; });
+      h.counts.said_yes = saidYesCount(h);
+      // Another update to this person still on its way (or failed) goes back on top.
+      jobs.forEach(function (j) { if (j.kind === 'person' && j.actorId === job.actorId && j.personId === job.personId) applyChange(state.hub, j); });
+      renderJobs();
+      showPerson(job.personId, true, true);
+      // Only what this update changed: everything else shows as saved now, so Save can't undo a newer change.
+      var f = job.form, c = job.change;
+      if (c.status_id && !$('person-status').hidden) setChip('pstatus', f.status);
+      if (c.notes !== undefined) $('person-notes').value = f.notes;
+      if (c.follow_up) { setChip('pmethod', f.method); $('person-date').value = f.date; $('person-note').value = f.note; }
+      if (job.message) say('msg-person', job.message, 'error');
+    }
     $('person-back').addEventListener('click', function () { cancelCalls(); showWelcome(true); });
 
 
@@ -5396,38 +5466,268 @@
       showStep(4, true);
     });
 
+    // ---- Instant saves (Owner approved Dec 20 2026). A save shows as done at once and is sent in the background with a
+    // one-time request id, so sending it again after a lost answer can't save it twice. Nothing is kept on the device:
+    // a save that fails stays on screen with Try again until it is saved or dropped, and leaving the page asks first.
+    function newRequestId() {
+      var b = new Uint8Array(16);
+      try { window.crypto.getRandomValues(b); } catch (e) { for (var i = 0; i < b.length; i++) b[i] = Math.floor(Math.random() * 256); }
+      return Array.prototype.map.call(b, function (x) { return (x < 16 ? '0' : '') + x.toString(16); }).join('');
+    }
+    // The same thing sent again (after "Back to edit" or "Open" with nothing changed) reuses the id it was sent with.
+    function requestIdFor(key) { var id = retryIds[key] || newRequestId(); delete retryIds[key]; return id; }
+    /** True while this student's hub must not be replaced by a refresh: a save on its way, or a person's update kept on screen. */
+    function savingFor(actorId) {
+      return jobs.some(function (j) { return j.actorId === actorId && (j.status === 'saving' || j.kind === 'person'); });
+    }
+    function dropJob(job) {
+      jobs = jobs.filter(function (j) { return j !== job; });
+      if (doneJob === job) doneJob = null;
+    }
+    window.addEventListener('beforeunload', function (e) {
+      if (!jobs.length) return undefined;
+      e.preventDefault();
+      e.returnValue = ''; // the browser shows its own "Leave site?" question
+      return '';
+    });
+
+    function sendJob(job) {
+      var token = store.get(TOKEN_KEY);
+      var tries = ++job.tries;
+      job.status = 'saving';
+      job.message = '';
+      renderJobs();
+      var answered = function (r) {
+        // Dropped, signed out, or an older try that failed after a newer one was sent.
+        if (jobs.indexOf(job) < 0 || store.get(TOKEN_KEY) !== token || !state.me) return;
+        r = r || { ok: false };
+        if (!r.ok && tries !== job.tries) return;
+        if (authFailed(r)) return;
+        if (job.kind === 'log') logAnswered(job, r); else personAnswered(job, r);
+      };
+      var run = google.script.run
+        .withSuccessHandler(answered)
+        .withFailureHandler(function () { answered({ ok: false, offline: true }); });
+      if (job.kind === 'log') run.logInvite(token, job.actorId, job.entry, job.confirm, job.requestId);
+      else run.updateInvite(token, job.actorId, job.personId, job.change, job.requestId);
+    }
+
+    /** A fresh hub from a save, with any other person's update still on its way (or kept after it failed) put back on top. */
+    // Only for the student on screen: a save credited to someone else leaves this hub alone (it loads when shown).
+    function useSavedHub(r) {
+      var shown = currentActor() || state.actors[0];
+      if (!r.actor || !shown || r.actor.id !== shown.id) return;
+      withPending(r);
+      setHub(r);
+      if (!$('view-welcome').hidden && hubIsCurrent()) renderHub(state.hub);
+    }
+    /** Puts every update still on its way (or kept after it failed) on top of a fresh hub, each on top of what's saved now. */
+    function withPending(r) {
+      var mine = jobs.filter(function (j) { return j.kind === 'person' && j.actorId === r.actor.id; });
+      mine.forEach(function (j) { // first what's saved now, which "Open" goes back to
+        var saved = r.hub.people.filter(function (x) { return x.id === j.personId; })[0];
+        if (saved) j.before = JSON.parse(JSON.stringify(saved));
+      });
+      mine.forEach(function (j) { applyChange(r, j); });
+    }
+
+    function saidYesCount(h) {
+      return h.people.filter(function (p) { return p.counts_toward_goal && (p.stage === 'said_yes' || p.stage === 'registered'); }).length;
+    }
+    // Shows a person's update in the hub before the server answers (same fields the server's answer will carry).
+    function applyChange(r, job) {
+      var h = r.hub, p = h.people.filter(function (x) { return x.id === job.personId; })[0];
+      if (!p) return;
+      var c = job.change;
+      if (c.status_id) {
+        var st = r.lookups.statuses.filter(function (x) { return x.id === c.status_id; })[0];
+        p.status_id = c.status_id;
+        if (st) p.stage = st.stage;
+      }
+      if (c.notes !== undefined) p.notes = c.notes;
+      if (c.follow_up) {
+        var f = c.follow_up;
+        p.history = [{ date: f.contact_date, method_id: f.method_id, outcome: f.outcome }].concat(p.history || [])
+          .sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; });
+        p.contacts = (p.contacts || 0) + 1;
+        if (!p.last_contact || f.contact_date > p.last_contact) p.last_contact = f.contact_date;
+        h.people.sort(function (a, b) { return a.last_contact < b.last_contact ? 1 : a.last_contact > b.last_contact ? -1 : 0; });
+      }
+      h.counts.said_yes = saidYesCount(h);
+    }
+
+    function failBox(lines, buttons) {
+      var box = document.createElement('div');
+      box.className = 'save-fail';
+      box.setAttribute('role', 'alert');
+      var head = document.createElement('p');
+      head.appendChild(text('b', lines[0]));
+      box.appendChild(head);
+      box.appendChild(text('p', lines[1], 'note'));
+      var acts = document.createElement('div');
+      acts.className = 'acts';
+      buttons.forEach(function (b, i) {
+        var btn = text('button', b[0], 'btn ' + (i ? 'btn-secondary' : 'btn-primary'));
+        btn.type = 'button';
+        btn.addEventListener('click', b[1]);
+        acts.appendChild(btn);
+      });
+      box.appendChild(acts);
+      return box;
+    }
+    function jobBox(job) {
+      if (job.kind === 'person') {
+        return failBox([job.first + '\u2019s update didn\u2019t save.', job.message ? job.message + ' Open ' + job.first + ' to change it.' :
+          'We couldn\u2019t reach the hub. Your change is kept on this screen until it saves.'],
+        [['Try again', function () { sendJob(job); }], ['Open ' + job.first, function () { openFailed(job); }]]);
+      }
+      if (job.status === 'duplicate') {
+        return failBox(['Someone in the club already invited ' + job.name + dupWhen(job.dupDate) + '.', 'Log it anyway? It will count as another ask.'],
+          [['Log it anyway', function () { job.confirm = true; sendJob(job); }], ['Don\u2019t log it', function () { dropJob(job); renderJobs(); }]]);
+      }
+      return failBox(['That didn\u2019t save, so ' + job.name + ' isn\u2019t logged yet.', job.message ? job.message + ' Nothing you typed is lost.' :
+        'We couldn\u2019t reach the hub. Check your connection, then try again. Nothing you typed is lost.'],
+      [['Try again', function () { sendJob(job); }], ['Back to edit', function () { backToEdit(job); }]]);
+    }
+    function dupWhen(date) { return /^\d{4}-\d{2}-\d{2}$/.test(date || '') ? ' on ' + fmtDate(date) : ''; }
+
+    function setPill(el, saving, label) {
+      while (el.firstChild) el.removeChild(el.firstChild);
+      el.className = (el.id === 'msg-welcome' ? 'msg ' : '') + 'save-pill' + (saving ? '' : ' ok');
+      if (saving) { var s = document.createElement('span'); s.className = 'spin'; s.setAttribute('aria-hidden', 'true'); el.appendChild(s); }
+      el.appendChild(document.createTextNode(label));
+    }
+
+    // Draws every save's state: the pill and red boxes on the hub, and the "Got it!" screen of the ask just logged.
+    function renderJobs() {
+      var onDone = !$('view-logdone').hidden;
+      var box = clearEl('hub-fail');
+      var shown = currentActor() || state.actors[0];
+      jobs.forEach(function (j) {
+        if (j === doneJob && onDone) return; // shown on its own screen
+        if (j.kind === 'person' && (!shown || j.actorId !== shown.id)) return; // on that student's hub only
+        if (j.status === 'failed' || j.status === 'duplicate') box.appendChild(jobBox(j));
+      });
+      box.hidden = !box.firstChild;
+      var saving = jobs.filter(function (j) { return j.status === 'saving'; });
+      var msg = $('msg-welcome');
+      if (saving.length) {
+        var j = saving[0];
+        setPill(msg, true, saving.length > 1 ? 'Saving ' + saving.length + ' changes\u2026' :
+          j.kind === 'person' ? 'Saving ' + j.first + '\u2019s update\u2026' : 'Saving ' + j.name + '\u2026');
+      } else if (msg.classList.contains('save-pill')) say('msg-welcome', '');
+      renderDone();
+    }
+
+    function renderDone() {
+      var job = doneJob;
+      if (!job) return;
+      var failed = job.status === 'failed';
+      $('h-logdone').textContent = failed ? 'Not saved yet' : 'Got it!';
+      ['done-text', 'done-goal', 'log-another', 'log-done', 'done-pill'].forEach(function (id) { $(id).hidden = failed; });
+      if (!failed) setPill($('done-pill'), true, 'Saving to the club\u2019s list\u2026');
+      var fail = clearEl('done-fail');
+      if (failed) fail.appendChild(jobBox(job));
+      fail.hidden = !failed;
+    }
+
+    function doneSaved(r) {
+      $('h-logdone').textContent = 'Saved!';
+      ['done-text', 'done-goal', 'log-another', 'log-done', 'done-pill'].forEach(function (id) { $(id).hidden = false; });
+      clearEl('done-fail').hidden = true;
+      setPill($('done-pill'), false, '\u2713 Saved');
+      var credited = fullName(r.actor);
+      $('done-text').textContent = $('done-text').dataset.name + ' is logged for ' + credited + (/\.$/.test(credited) ? '' : '.') +
+        (r.already_registered ? ' Good news: they\u2019re already registered on NCFCA, so they\u2019re in your Registered list.' +
+          (CREDIT_SENTENCE[(r.credit_notes || {})[r.saved]] || '') : '');
+      doneGoalLine(r.actor, r.hub.counts.asks, r.hub.goals || {});
+    }
+    function doneGoalLine(actor, asks, g) {
+      $('done-goal').textContent = fullName(actor) + ' has ' + num(asks) + (asks === 1 ? ' ask' : ' asks') +
+        (g.asksPerStudent ? ' so far. The goal is ' + num(g.asksPerStudent) + '.' : ' so far.');
+    }
+
+    function logAnswered(job, r) {
+      var shown = doneJob === job && !$('view-logdone').hidden;
+      if (r.duplicate) {
+        job.status = 'duplicate';
+        job.dupDate = r.duplicate.date;
+        if (shown) { // still on "Got it!": back to the last step to decide, as before
+          dropJob(job);
+          retryIds[job.key] = job.requestId;
+          fxStop();
+          fx.last = job.fxLast;
+          if (job.fxShown) document.body.setAttribute('data-fx', job.fxShown); else document.body.removeAttribute('data-fx');
+          draft = job.draft;
+          showStep(4, true);
+          showDup(job.dupDate);
+        }
+        renderJobs();
+        return;
+      }
+      if (!r.ok) {
+        job.status = 'failed';
+        job.message = r.offline ? '' : r.message || '';
+        if (shown) fxStop(); // no celebration over "Not saved yet"
+        renderJobs();
+        return;
+      }
+      dropJob(job);
+      useSavedHub(r);
+      if (shown) doneSaved(r);
+      else if (!$('view-welcome').hidden) say('msg-welcome', 'Saved. ' + job.name + ' is logged.', 'ok');
+      renderJobs();
+    }
+
+    function backToEdit(job) {
+      dropJob(job);
+      retryIds[job.key] = job.requestId; // unchanged, it goes with the same id
+      fxStop();
+      draft = job.draft;
+      showStep(4, true);
+      if (job.message) say('msg-log4', job.message, 'error');
+      renderJobs();
+    }
+
+    function showDup(date) {
+      $('log-dup-text').textContent = 'Someone in the club already invited this person' + dupWhen(date) +
+        '. Log it anyway? It will count as another ask.';
+      $('log-dup').hidden = false;
+      $('log4-nav').hidden = true;
+      $('log-anyway').focus();
+    }
+
     function saveInvite(confirmDuplicate) {
       syncDraft();
       say('msg-log4', '');
       var entry = {};
       ['first_name', 'last_name', 'email', 'phone', 'relationship_id', 'judge_type_id', 'method_id', 'contact_date', 'status_id', 'notes']
         .forEach(function (k) { entry[k] = draft[k]; });
-      call('log4', 'logInvite', [store.get(TOKEN_KEY), draft.credit, entry, confirmDuplicate], function (r) {
-        if (authFailed(r)) return;
-        if (r.duplicate) {
-          var when = /^\d{4}-\d{2}-\d{2}$/.test(r.duplicate.date || '') ? ' on ' + fmtDate(r.duplicate.date) : '';
-          $('log-dup-text').textContent = 'Someone in the club already invited this person' + when +
-            '. Log it anyway? It will count as another ask.';
-          $('log-dup').hidden = false;
-          $('log4-nav').hidden = true;
-          $('log-anyway').focus();
-          return;
-        }
-        if (!r.ok) { say('msg-log4', r.message || 'That didn’t save. Please try again.', 'error'); return; }
-        setHub(r);
-        var name = draft.first_name + ' ' + draft.last_name;
-        lastLog = { method_id: draft.method_id, contact_date: draft.contact_date, credit: draft.credit };
-        draft = null; // saved: Back can't reopen this invite to save it again
-        var credited = fullName(r.actor);
-        $('done-text').textContent = name + ' is logged for ' + credited + (/\.$/.test(credited) ? '' : '.') +
-          (r.already_registered ? ' Good news: they\u2019re already registered on NCFCA, so they\u2019re in your Registered list.' +
-            (CREDIT_SENTENCE[(r.credit_notes || {})[r.saved]] || '') : '');
-        var g = r.hub.goals || {};
-        $('done-goal').textContent = fullName(r.actor) + ' has ' + num(r.hub.counts.asks) + (r.hub.counts.asks === 1 ? ' ask' : ' asks') +
-          (g.asksPerStudent ? ' so far. The goal is ' + num(g.asksPerStudent) + '.' : ' so far.');
-        show('logdone', true);
-        celebrate($('h-logdone'));
-      });
+      var key = JSON.stringify([draft.credit, entry]);
+      var job = {
+        kind: 'log', actorId: draft.credit, entry: entry, confirm: confirmDuplicate === true, key: key, requestId: requestIdFor(key),
+        draft: JSON.parse(JSON.stringify(draft)), name: draft.first_name + ' ' + draft.last_name, tries: 0, status: 'saving'
+      };
+      lastLog = { method_id: draft.method_id, contact_date: draft.contact_date, credit: draft.credit };
+      draft = null; // on its way: Back can't reopen this invite to save it again (a failed save brings it back)
+      jobs.push(job);
+      doneJob = job;
+      hubSeq++; // a hub refresh already on its way doesn't have this ask
+      var actor = state.actors.filter(function (a) { return a.id === job.actorId; })[0] || currentActor() || state.actors[0];
+      var credited = fullName(actor);
+      $('done-text').dataset.name = job.name;
+      $('done-text').textContent = job.name + ' is logged for ' + credited + (/\.$/.test(credited) ? '' : '.');
+      $('done-goal').textContent = '';
+      if (state.hub && state.hub.actor && state.hub.actor.id === job.actorId) {
+        var type = state.hub.lookups.judgeTypes.filter(function (t) { return t.id === entry.judge_type_id; })[0];
+        doneGoalLine(actor, state.hub.hub.counts.asks + (type && type.counts_toward_goal === false ? 0 : 1), state.hub.hub.goals || {});
+      }
+      show('logdone', true);
+      renderDone();
+      job.fxLast = fx.last; // a duplicate warning takes this celebration back, so the next one still differs
+      job.fxShown = document.body.getAttribute('data-fx');
+      celebrate($('h-logdone'));
+      sendJob(job);
     }
 
     $('form-log4').addEventListener('submit', function (e) { e.preventDefault(); saveInvite(false); });
@@ -5445,6 +5745,7 @@
     }
 
     $('log-another').addEventListener('click', function () {
+      doneJob = null; // its save, if still on its way, shows on the hub
       var keep = lastLog || { method_id: '', contact_date: state.hub.today, credit: (currentActor() || state.actors[0]).id };
       draft = blankDraft(keep.credit, state.hub);
       setupChoices(state.hub); // the saved answer may carry a new day or changed choices
@@ -5453,7 +5754,7 @@
       draft.contact_date = keep.contact_date <= state.hub.today ? keep.contact_date : state.hub.today;
       showStep(1, true);
     });
-    $('log-done').addEventListener('click', function () { draft = null; showWelcome(true); });
+    $('log-done').addEventListener('click', function () { draft = null; doneJob = null; showWelcome(true); });
     ['log-first', 'log-last', 'log-email', 'log-phone'].forEach(function (id) { $(id).addEventListener('input', function () { say('msg-log1', ''); }); });
 
 

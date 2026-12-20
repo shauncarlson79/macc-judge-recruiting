@@ -11,20 +11,41 @@ var BoardApi = (function () {
 
   var CACHE_KEY = 'club-board:v1'; // also cleared by admin-settings.js; a copy from before slots expires in 5 minutes
   var CACHE_SECONDS = 300;
+  // The cached copy is gzipped (speed review, Dec 20 2026): the script cache refuses anything over 100 KB, and a full
+  // club's board passes that late in the season, which would rebuild it on every hub load. Plain JSON is still read.
+  var GZ = 'gz:';
 
   function cache() { return CacheService.getScriptCache(); }
 
-  function built(roster) {
+  /** The cached board, or null when there is none or it is damaged or an old shape. */
+  function cachedBoard() {
     var hit = cache().get(CACHE_KEY);
-    if (hit) {
-      // A copy saved before slots, the last-7-days lists, or the 7-day gains existed, or one that still holds "said yes" counts (before
-      // issue 59), is rebuilt at once, so no screen sees the old shape.
-      try {
-        var saved = JSON.parse(hit), has = function (k) { return Object.prototype.hasOwnProperty.call(saved, k); };
-        // `week` came with the big screen's 7-day arrows and ties (review on #83).
-        if (saved && has('slots_ready') && has('recent') && has('asks_days') && has('activity') && has('week') && !has('funnel')) return saved;
-      } catch (e) { /* rebuild below */ }
+    if (!hit) return null;
+    // A copy saved before slots, the last-7-days lists, or the 7-day gains existed, or one that still holds "said yes" counts (before
+    // issue 59), is rebuilt at once, so no screen sees the old shape.
+    try {
+      var json = hit.indexOf(GZ) === 0
+        ? Utilities.ungzip(Utilities.newBlob(Utilities.base64Decode(hit.slice(GZ.length)), 'application/x-gzip')).getDataAsString('UTF-8')
+        : hit;
+      var saved = JSON.parse(json), has = function (k) { return Object.prototype.hasOwnProperty.call(saved, k); };
+      // `week` came with the big screen's 7-day arrows and ties (review on #83).
+      if (saved && has('slots_ready') && has('recent') && has('asks_days') && has('activity') && has('week') && !has('funnel')) return saved;
+    } catch (e) { /* rebuild */ }
+    return null;
+  }
+
+  function saveBoard(board) {
+    var json = JSON.stringify(board);
+    try {
+      cache().put(CACHE_KEY, GZ + Utilities.base64Encode(Utilities.gzip(Utilities.newBlob(json, 'application/json')).getBytes()), CACHE_SECONDS);
+    } catch (e) {
+      try { cache().put(CACHE_KEY, json, CACHE_SECONDS); } catch (e2) { /* too big to cache: fine */ }
     }
+  }
+
+  function built(roster) {
+    var saved = cachedBoard();
+    if (saved) return saved;
     var cfg = Db.config().values;
     var board = Board.build({
       invites: Db.readTable('Invites'), judgeTypes: Db.readTable('JudgeTypes'),
@@ -33,7 +54,7 @@ var BoardApi = (function () {
       recruitingStart: cfg.recruiting_start,
       today: Goals.todayIn(cfg.timezone || Goals.DEFAULT_TZ, new Date(authNow_())), timeZone: cfg.timezone
     });
-    try { cache().put(CACHE_KEY, JSON.stringify(board), CACHE_SECONDS); } catch (e) { /* too big to cache: fine */ }
+    saveBoard(board);
     return board;
   }
 
@@ -51,8 +72,14 @@ var BoardApi = (function () {
     return out;
   }
 
-  /** Every counted ask in the club (active students, judge types that count), from the cached board. */
-  function totalAsks(roster) { return built(roster).total_asks; }
+  /**
+   * Every counted ask in the club (active students and parents, judge types that count): from the cached board, or
+   * counted straight from the Invites tab when it has expired, without building the whole board for one number.
+   */
+  function totalAsks(roster) {
+    var saved = cachedBoard();
+    return saved ? saved.total_asks : Board.totalAsks(Db.readTable('Invites'), Db.readTable('JudgeTypes'), roster);
+  }
 
   return { clubBoard: clubBoard, totalAsks: totalAsks };
 })();

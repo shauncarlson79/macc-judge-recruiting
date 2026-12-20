@@ -324,7 +324,17 @@ var Board = (function () {
     return out;
   }
 
-  return { build: build, forViewer: forViewer, mondayOf: mondayOf };
+  /**
+   * build().total_asks on its own, without the rest of the board: counted invites credited to an active student or
+   * parent. The hub's club asks tile uses it when the cached board has expired (speed review, Dec 20 2026).
+   */
+  function totalAsks(invites, judgeTypes, roster) {
+    var who = Object.create(null);
+    (roster || []).forEach(function (r) { var id = trimmed(r && r.id); if (id && (isStudent(r) || isParent(r))) who[id] = true; });
+    return counted(invites, judgeTypes).filter(function (inv) { return who[trimmed(inv.credited_to_id)]; }).length;
+  }
+
+  return { build: build, forViewer: forViewer, mondayOf: mondayOf, totalAsks: totalAsks };
 })();
 
 if (typeof module !== 'undefined' && module.exports) {
