@@ -2472,6 +2472,32 @@ for (const [width, theme] of [[390, 'light'], [390, 'dark'], [1280, 'light'], [1
   await audit(page, 'open frame');
   await page.waitForSelector('#hub:not([hidden])', { timeout: 6000 });
   check(/Welcome, /.test(await page.textContent('#h-welcome')) && await page.isHidden('#hub-skel') && await page.isVisible('#go-log'), 'open: the hub did not replace the frame');
+  // Help opened from the frame stays open when the sign-in check answers, and its Back lands on the hub (review of PR 101).
+  await page.goto(base + '?slowopen');
+  await page.waitForSelector('#view-welcome:not([hidden])', { timeout: 1000 });
+  await page.click('#go-help');
+  await page.waitForSelector('#view-help:not([hidden])');
+  await page.waitForTimeout(3600);
+  check(await page.isVisible('#view-help') && await page.isVisible('#help-print'), 'open: Help was closed (or stayed signed-out) when the sign-in check answered');
+  await page.click('#help-back');
+  await page.waitForSelector('#hub:not([hidden])');
+  // Back from Help while still opening returns to the frame.
+  await page.goto(base + '?slowopen');
+  await page.waitForSelector('#view-welcome:not([hidden])', { timeout: 1000 });
+  await page.click('#go-help');
+  await page.waitForSelector('#view-help:not([hidden])');
+  await page.click('#help-back');
+  check(await page.isVisible('#view-welcome') && await page.isVisible('#hub-skel'), 'open: Back from Help left the opening frame');
+  await page.waitForSelector('#hub:not([hidden])', { timeout: 6000 });
+  // Signed out in another tab while opening: the public page, not a stuck frame.
+  await page.goto(base + '?slowopen');
+  await page.waitForSelector('#view-welcome:not([hidden])', { timeout: 1000 });
+  const kept = await page.evaluate(() => localStorage.getItem('macc.token'));
+  await page.evaluate(() => localStorage.removeItem('macc.token'));
+  await page.waitForSelector('#view-public:not([hidden])', { timeout: 6000 });
+  await page.evaluate((t) => localStorage.setItem('macc.token', t), kept); // signed in again for the steps below
+  await page.goto(base);
+  await page.waitForSelector('#hub:not([hidden])');
   // Server not reachable: say so, keep the sign-in, Try again works.
   await page.addInitScript(() => { window.previewOffline = true; });
   await page.goto(base);

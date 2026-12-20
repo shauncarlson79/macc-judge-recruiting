@@ -2845,6 +2845,7 @@
     });
     $('help-back').addEventListener('click', function () {
       helpSeq++; // a late answer can't redraw a screen that's gone
+      if (!state.me && $('view-welcome').classList.contains('opening')) { show('welcome', true); return; } // still opening
       if (state.me) { if (home() === 'admin') showAdmin(true); else showWelcome(true); return; }
       show(state.helpFrom === 'code' && state.email ? 'code' : state.helpFrom === 'email' ? 'email' : 'public', true);
     });
@@ -6688,16 +6689,32 @@
     function openSaved() {
       var token = store.get(TOKEN_KEY), mine = ++openSeq;
       if (!token) { endOpening(); show('public', 'replace'); return; }
+      // Help opened from the frame stays open when the answer comes; its Back then lands on the hub (review of PR 101).
+      var onHelp = function () { return !$('view-help').hidden; };
+      // Signed out in another tab meanwhile: leave the frame for the public page (unless Help is open).
+      var gone = function () {
+        if (store.get(TOKEN_KEY) === token) return false;
+        if (!store.get(TOKEN_KEY)) { endOpening(); if (!onHelp()) show('public', 'replace'); }
+        return true;
+      };
       var done = function (r) {
-        if (mine !== openSeq || store.get(TOKEN_KEY) !== token) return; // signed out, or tried again, meanwhile
+        if (mine !== openSeq || gone()) return; // tried again, or signed out, meanwhile
         r = r || {};
-        if (r.ok) { endOpening(); takeHub(r); signedIn(r, 'replace'); return; }
-        if (r.signedIn === false) { endOpening(); forget(); show('public', 'replace'); return; } // as before: the public page
+        if (r.ok) {
+          endOpening();
+          takeHub(r);
+          if (!onHelp()) { signedIn(r, 'replace'); return; }
+          signedIn(r, false); // signed in behind the help, which then shows everything a member may see
+          show('help', false);
+          if (state.help) renderHelp();
+          return;
+        }
+        if (r.signedIn === false) { endOpening(); forget(); if (!onHelp()) show('public', 'replace'); else if (state.help) renderHelp(); return; }
         trouble(r.message);
       };
       // The server couldn't be reached: say so, keep the sign-in, and offer Try again (and Sign out).
       var trouble = function (message) {
-        if (mine !== openSeq) return;
+        if (mine !== openSeq || gone()) return;
         $('view-welcome').classList.add('trouble');
         $('hub-skel').hidden = true;
         $('open-retry').hidden = false;
