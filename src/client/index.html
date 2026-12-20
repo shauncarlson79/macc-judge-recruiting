@@ -434,6 +434,7 @@
     .copy-row .btn { width: auto; flex: 1 1 140px; }
     .glist { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
     #org-contacts li { overflow-wrap: anywhere; } /* long notes wrap on phones */
+    #org-contacts li.saving { font-style: italic; }
     .copy-help { margin: 8px 0 0; flex-basis: 100%; overflow-wrap: anywhere; user-select: text; }
     .glist li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; overflow-wrap: anywhere; }
     .practice-line { background: var(--soft); border-radius: 12px; padding: 16px; font-size: 21px; line-height: 1.45; overflow-wrap: anywhere; min-height: 4em; }
@@ -1066,6 +1067,8 @@
       <!-- Organization tracker: everyone sees who's contacting which place, so no place is asked twice -->
       <section class="card" id="view-orgs" aria-labelledby="h-orgs" hidden>
         <h2 id="h-orgs" tabindex="-1">Churches &amp; organizations</h2>
+        <p class="save-pill" id="orgs-pill" role="status" aria-live="polite" hidden></p>
+        <div class="stack" id="orgs-fail" hidden></div>
         <p class="note">Before you contact a church, business, school, or group, check it here. Claim it so no one else asks it too.</p>
         <p class="msg" id="msg-orgs" role="status" aria-live="polite"></p>
         <div class="field"><label for="orgs-search">Search</label><input id="orgs-search" type="search" autocomplete="off"></div>
@@ -1092,6 +1095,8 @@
 
       <section class="card" id="view-org" aria-labelledby="h-org" hidden>
         <h2 id="h-org" tabindex="-1"></h2>
+        <p class="save-pill" id="org-pill" role="status" aria-live="polite" hidden></p>
+        <div class="stack" id="org-fail" hidden></div>
         <dl class="summary" id="org-info"></dl>
         <p class="msg" id="msg-org" role="status" aria-live="polite"></p>
         <button type="button" class="btn btn-primary" id="org-claim" hidden></button>
@@ -1456,6 +1461,7 @@
     var lastLog = null; // method, date and credit kept for "Log another" after a save
     // Instant saves (Dec 20 2026): Log an invite and the person page move on before the server answers.
     var jobs = []; // saves on their way, or that failed or need an answer (kept until saved or dropped)
+    var orgJobs = [], orgBase = null, orgSavedId = '', orgSending = null, orgChipSet = ''; // org saves the same way; the list as last sent; the org just saved; the one in flight; the status the page last put on the chip
     var doneJob = null; // the ask whose "Got it!" screen is showing
     var retryIds = {}; // what was sent -> its one-time request id, so sending the same thing again can't save it twice
     var VIEWS = ['public', 'email', 'code', 'picker', 'admin', 'welcome', 'log1', 'log2', 'log3', 'log4', 'logdone', 'person', 'guide', 'roster', 'rperson', 'rimport', 'orgs', 'orgadd', 'org', 'board', 'settings', 'sedit', 'judges', 'jedit', 'jtable', 'library', 'ledit', 'myscript', 'practice', 'print', 'big', 'help'];
@@ -1503,6 +1509,7 @@
       if (name !== 'big') stopBig(); // so do the big screen's refresh and turns
       document.body.classList.toggle('wide', name === 'jtable'); // the table view uses a computer's width
       if (name !== 'help') document.body.classList.remove('print-quick'); // a quick-start print never outlives the help
+      if (name === 'org' || name === 'orgs') renderOrgJobs(); // org saves on their way show wherever the orgs are
       if (!push) return;
       var replace = push === 'replace';
       if (hasHistoryApi()) google.script.history[replace ? 'replace' : 'push']({ view: name }, null, name);
@@ -1646,9 +1653,16 @@
       draft = null;
       lastLog = null;
       jobs = []; // answers still on their way are dropped too (they check the sign-in)
+      orgJobs = [];
+      orgBase = null;
+      orgSavedId = '';
+      orgSending = null;
+      orgChipSet = '';
       doneJob = null;
       retryIds = {};
       clearEl('hub-fail').hidden = true;
+      ['org-fail', 'orgs-fail'].forEach(function (id) { clearEl(id).hidden = true; });
+      ['org-pill', 'orgs-pill'].forEach(function (id) { clearEl(id).hidden = true; });
       clearEl('done-fail').hidden = true;
       hubSeq++; // a refresh still in flight belongs to the person signing out
       state.hub = null;
@@ -1830,7 +1844,8 @@
     // Each saved copy (orgs, board) has its own version: any write bumps it, so a background answer that started
     // before a newer save or load is thrown away instead of bringing back old data.
     var ver = { orgs: 0, board: 0 };
-    function setOrgs(r) { ver.orgs++; state.orgs = r; }
+    // The list as the server sent it, with org saves still on their way put on top (instant org saves).
+    function setOrgs(r) { ver.orgs++; orgBase = r; state.orgs = withOrgJobs(r); }
     function setBoard(r) { ver.board++; state.board = r; }
     function quietCall(fn, args, onOk, key) {
       var mine = quietSeq, token = store.get(TOKEN_KEY), v = key ? ver[key] : 0;
@@ -1852,6 +1867,7 @@
     function prefetch() {
       var me = state.me;
       setTimeout(function () {
+        if (state.me === me) prefetchHelp(); // when the browser is idle, after the calls below
         if (state.me !== me || (state.guide && state.orgs && state.board)) return;
         var v = { orgs: ver.orgs, board: ver.board };
         quietCall('memberWarmup', [], function (r) {
@@ -2784,18 +2800,51 @@
       if (state.help) { renderHelp(); return; }
       say('msg-help', 'Loading…');
       var mine = ++helpSeq;
+      loadHelp(function (ok, offline) {
+        if (mine !== helpSeq) return;
+        if (!ok) {
+          say('msg-help', offline ? 'We could not reach the hub. Check your connection and try again.' : 'The help didn’t load. Please try again.', 'error');
+          return;
+        }
+        say('msg-help', '');
+        renderHelp();
+      });
+    }
+
+    // One load of the help for everyone waiting on it (the screen, or the background load after sign-in).
+    var helpWaiting = null;
+    function loadHelp(done) {
+      if (state.help) { done(true, false); return; }
+      if (helpWaiting) { helpWaiting.push(done); return; }
+      helpWaiting = [done];
+      var answered = function (ok, offline) {
+        var all = helpWaiting || [];
+        helpWaiting = null;
+        all.forEach(function (fn) { fn(ok, offline); });
+      };
       google.script.run
         .withSuccessHandler(function (r) {
-          if (mine !== helpSeq) return;
-          if (!r || !r.ok || typeof r.html !== 'string') { say('msg-help', 'The help didn’t load. Please try again.', 'error'); return; }
-          state.help = { html: r.html, shots: r.shots && typeof r.shots === 'object' ? r.shots : {}, built: false };
-          say('msg-help', '');
-          renderHelp();
+          if (!r || !r.ok || typeof r.html !== 'string') { answered(false, false); return; }
+          if (!state.help) state.help = { html: r.html, shots: r.shots && typeof r.shots === 'object' ? r.shots : {}, built: false };
+          answered(true, false);
         })
-        .withFailureHandler(function () {
-          if (mine === helpSeq) say('msg-help', 'We could not reach the hub. Check your connection and try again.', 'error');
-        })
+        .withFailureHandler(function () { answered(false, true); })
         .helpPage();
+    }
+
+    // C4 (speed review, Dec 20 2026): after sign-in, once the browser is idle, the help words and pictures (about 1.2 MB)
+    // load and are made ready in the background, so How to use the hub opens at once. Skipped with Data Saver on.
+    function prefetchHelp() {
+      var conn = navigator.connection;
+      if (state.help || (conn && conn.saveData)) return;
+      whenIdle(function () {
+        if (!state.me) return;
+        loadHelp(function (ok) { if (ok) whenIdle(buildHelp); });
+      });
+    }
+    function whenIdle(fn) {
+      if (window.requestIdleCallback) window.requestIdleCallback(fn, { timeout: 5000 });
+      else setTimeout(fn, 2000);
     }
 
     // A picture is stored as lowercase hex (so no long mixed-case runs look like file IDs to the no-AI guard).
@@ -2806,20 +2855,25 @@
       return URL.createObjectURL(new Blob([bytes], { type: 'image/jpeg' }));
     }
 
+    /** Puts the help words and pictures in place (once); hidden until the help screen is shown. */
+    function buildHelp() {
+      var body = $('help-body');
+      if (!state.help || state.help.built) return;
+      // The words are this app's own file (src/client/help.html), parsed without running anything in it.
+      var doc = new DOMParser().parseFromString(state.help.html, 'text/html');
+      while (body.firstChild) body.removeChild(body.firstChild);
+      Array.prototype.slice.call(doc.body.childNodes).forEach(function (n) { body.appendChild(document.importNode(n, true)); });
+      var imgs = body.querySelectorAll('img[data-shot]');
+      for (var i = 0; i < imgs.length; i++) {
+        var src = helpPicture(state.help.shots[imgs[i].getAttribute('data-shot')]);
+        if (src) imgs[i].src = src; else imgs[i].hidden = true; // the steps still work without the picture
+      }
+      state.help.built = true;
+    }
+
     function renderHelp() {
       var body = $('help-body');
-      if (!state.help.built) {
-        // The words are this app's own file (src/client/help.html), parsed without running anything in it.
-        var doc = new DOMParser().parseFromString(state.help.html, 'text/html');
-        while (body.firstChild) body.removeChild(body.firstChild);
-        Array.prototype.slice.call(doc.body.childNodes).forEach(function (n) { body.appendChild(document.importNode(n, true)); });
-        var imgs = body.querySelectorAll('img[data-shot]');
-        for (var i = 0; i < imgs.length; i++) {
-          var src = helpPicture(state.help.shots[imgs[i].getAttribute('data-shot')]);
-          if (src) imgs[i].src = src; else imgs[i].hidden = true; // the steps still work without the picture
-        }
-        state.help.built = true;
-      }
+      buildHelp();
       applyClub(); // the club's names and contact details from Settings
       // Signed out: only the sign-in help. Parents and admins also see the parent part; only admins see the admin part.
       var role = state.me ? state.me.role : '';
@@ -4367,6 +4421,7 @@
       };
       part('orgs-mine', 'My orgs', mine, q ? 'None of yours match.' : 'None claimed yet. Claim one below or add one.');
       part('orgs-other', 'Other orgs', other, q ? 'No others match.' : 'No other organizations yet.');
+      renderOrgJobs();
     }
 
     // Claimed for this family. Seen as a student, only that student's claims (an admin can edit them all).
@@ -4417,6 +4472,7 @@
     // Shown at once from the last copy (prefetched after sign-in), then refreshed quietly; the list redraws only if
     // the person is still looking at it.
     function showOrgs(push) {
+      orgSavedId = '';
       if (!state.orgs) { loadOrgs(home(), function () { renderOrgs(); say('msg-orgs', ''); show('orgs', push); }); return; }
       renderOrgs();
       say('msg-orgs', '');
@@ -4471,7 +4527,8 @@
       while (cl.firstChild) cl.removeChild(cl.firstChild);
       (o.contacts || []).forEach(function (c) {
         var when = /^\d{4}-\d{2}-\d{2}$/.test(c.contact_date) ? fmtDate(c.contact_date) : '—';
-        cl.appendChild(text('li', when + ' · ' + (orgLabel(d.methods, c.method_id) || 'Contact') + (c.outcome ? ' · ' + c.outcome : ''), 'empty'));
+        cl.appendChild(text('li', when + ' · ' + (orgLabel(d.methods, c.method_id) || 'Contact') + (c.outcome ? ' · ' + c.outcome : '') +
+          (c.saving ? ' · Saving\u2026' : ''), c.saving ? 'empty saving' : 'empty'));
       });
       $('org-contacts-wrap').hidden = !(o.contacts || []).length;
     }
@@ -4480,6 +4537,7 @@
       var d = state.orgs;
       var o = d.orgs.filter(function (x) { return x.id === id; })[0];
       if (!o) { renderOrgs(); show('orgs', push); return; }
+      if (o.id !== orgSavedId) orgSavedId = '';
       state.org = o.id;
       $('h-org').textContent = o.name;
       fillOrgInfo(o);
@@ -4490,6 +4548,7 @@
       if (o.can_edit) {
         fillChips('org-status', d.statuses.filter(function (s) { return s.id !== 'open'; }), 'orgstatus');
         setChip('orgstatus', o.status_id);
+        orgChipSet = o.status_id;
         fillChips('org-method', [{ id: '', label: 'No contact' }].concat(d.methods), 'orgmethod');
         setChip('orgmethod', '');
         $('org-date').value = d.today;
@@ -4514,6 +4573,7 @@
       }
       ['msg-org', 'msg-orgs', 'msg-orgform', 'msg-orgassign'].forEach(function (m) { say(m, ''); });
       show('org', push);
+      renderOrgJobs();
     }
 
     // Sends changes one at a time (orgSave does one change per call), stopping at the first refusal. fail(saved, message)
@@ -4531,39 +4591,172 @@
 
     function currentOrg() { return state.orgs.orgs.filter(function (x) { return x.id === state.org; })[0]; }
 
+    // ---- Instant org saves (Owner approved Dec 20 2026). Save shows the change at once and sends the contact, status,
+    // and notes in one call with a one-time request id; a pill says it's saving, and a failed save gets a red box
+    // with Try again / Back to edit. Leaving the page while one is on its way asks first (see beforeunload).
     $('form-org').addEventListener('submit', function (e) {
       e.preventDefault();
       var o = currentOrg();
       if (!o) return;
-      var changes = [];
+      var change = { action: 'update', org_id: o.id };
       var method = chipValue('orgmethod');
       var outcome = $('org-outcome').value.trim();
       if (outcome && !method) { say('msg-orgform', 'Pick how you contacted them so your note is saved.', 'error'); return; }
-      if (method) changes.push({ action: 'contact', org_id: o.id, contact: { method_id: method, contact_date: $('org-date').value, outcome: outcome } });
+      if (method) change.contact = { method_id: method, contact_date: $('org-date').value, outcome: outcome };
       var status = chipValue('orgstatus');
-      if (status && status !== o.status_id && !(method && status === 'contacted' && o.status_id === 'claimed')) changes.push({ action: 'status', org_id: o.id, status_id: status });
-      if ($('org-notes').value.trim() !== (o.notes || '')) changes.push({ action: 'notes', org_id: o.id, notes: $('org-notes').value.trim() });
-      if (!changes.length) { say('msg-orgform', 'Nothing to save.', 'error'); return; }
-      var statusSubmitted = changes.some(function (c) { return c.action === 'status'; });
+      if (status && status !== o.status_id && !(method && status === 'contacted' && o.status_id === 'claimed')) change.status_id = status;
+      if ($('org-notes').value.trim() !== (o.notes || '')) change.notes = $('org-notes').value.trim();
+      if (!change.contact && !change.status_id && change.notes === undefined) { say('msg-orgform', 'Nothing to save.', 'error'); return; }
       say('msg-orgform', '');
-      saveOrgChanges(changes, function () { showOrg(o.id, 'replace'); say('msg-org', 'Saved.', 'ok'); }, function (saved, message) {
-        var fresh = currentOrg();
-        // Whatever went through is shown, and a status the server moved on its own (Claimed to Contacted after a
-        // contact) is reflected in the chips, so a retry can't quietly move it back.
-        if (fresh && saved.length) {
-          fillOrgInfo(fresh);
-          if (!statusSubmitted) setChip('orgstatus', fresh.status_id);
-        }
-        if (saved.indexOf('contact') >= 0) {
-          // The contact went through: clear it so a retry doesn't log it twice.
-          setChip('orgmethod', '');
-          $('org-outcome').value = '';
-          say('msg-orgform', 'Your contact was saved, but the rest wasn’t: ' + message, 'error');
-        } else {
-          say('msg-orgform', saved.length ? 'Part of your change was saved, but the rest wasn’t: ' + message : message, 'error');
+      say('msg-org', '');
+      var key = 'org:' + JSON.stringify(change);
+      var job = {
+        orgId: o.id, name: o.name, actorId: orgActor() ? orgActor().id : '', change: change, key: key, requestId: requestIdFor(key),
+        form: { method: method, date: $('org-date').value, outcome: outcome, status: status, notes: $('org-notes').value },
+        tries: 0, status: 'saving'
+      };
+      orgJobs.push(job);
+      orgSavedId = '';
+      state.orgs = withOrgJobs(orgBase);
+      fillOrgInfo(currentOrg());
+      syncOrgChip(true); // the form's choice went with the save; the chip now shows where the org stands
+      setChip('orgmethod', ''); // the contact is in the history now; the form is ready for the next one
+      $('org-outcome').value = '';
+      sendOrgJob(job);
+      window.scrollTo(0, 0); // the pill is at the top
+    });
+
+    /** A copy of the list with every org save still on its way shown on top (only those: a failed one is shown as failed). */
+    function withOrgJobs(r) {
+      var mine = orgJobs.filter(function (j) { return j.status === 'saving'; });
+      if (!r || !mine.length) return r;
+      var d = JSON.parse(JSON.stringify(r));
+      mine.forEach(function (j) {
+        var o = d.orgs.filter(function (x) { return x.id === j.orgId; })[0];
+        if (!o) return;
+        var c = j.change;
+        if (c.status_id) o.status_id = c.status_id;
+        else if (c.contact && o.status_id === 'claimed') o.status_id = 'contacted'; // as the server does
+        if (c.notes !== undefined) o.notes = c.notes;
+        if (c.contact) {
+          var add = { method_id: c.contact.method_id, contact_date: c.contact.contact_date, outcome: c.contact.outcome, saving: true };
+          var list = (o.contacts || []).slice(), at = 0;
+          while (at < list.length && list[at].contact_date > add.contact_date) at++; // newest first, like the server
+          list.splice(at, 0, add);
+          o.contacts = list;
         }
       });
-    });
+      return d;
+    }
+
+    // Org saves go to the server one at a time, in the order they were made, so an older answer can never arrive after
+    // a newer one and put back a list without the newer save (review of PR 103). The screen shows them all at once.
+    function sendOrgJob(job) {
+      job.status = 'saving';
+      job.message = '';
+      job.queued = true;
+      renderOrgJobs();
+      nextOrgJob();
+    }
+    function nextOrgJob() {
+      if (orgSending) return;
+      var job = orgJobs.filter(function (j) { return j.queued; })[0];
+      if (job) postOrgJob(job);
+    }
+    // On the org's page, the status chip shows the org as it stands now (saves on their way included, a failed one not),
+    // unless it was changed by hand since the page last set it. So an automatic Claimed -> Contacted shows, and a later
+    // save can't send an old status back (review of PR 103).
+    function syncOrgChip(force) {
+      var o = currentOrg();
+      if ($('view-org').hidden || !o) return;
+      if (force || chipValue('orgstatus') === orgChipSet) { setChip('orgstatus', o.status_id); orgChipSet = o.status_id; }
+    }
+    function postOrgJob(job) {
+      var token = store.get(TOKEN_KEY);
+      var tries = ++job.tries;
+      job.queued = false;
+      orgSending = job;
+      var answered = function (r) {
+        if (orgSending === job) orgSending = null;
+        var later = function () { setTimeout(nextOrgJob, 0); }; // the next save waited for this answer
+        if (orgJobs.indexOf(job) < 0 || store.get(TOKEN_KEY) !== token || !state.me) { if (state.me) later(); return; } // dropped or signed out
+        r = r || { ok: false };
+        if (!r.ok && tries !== job.tries) { later(); return; } // an older try that failed after a newer one was sent
+        if (authFailed(r)) return;
+        if (r.ok) {
+          orgJobs = orgJobs.filter(function (j) { return j !== job; });
+          orgSavedId = job.orgId;
+          setOrgs(r);
+        } else {
+          job.status = 'failed';
+          job.message = r.offline ? '' : r.message || 'That didn\u2019t save.';
+          orgSavedId = ''; // never "Saved" beside a red box (review of PR 103)
+          state.orgs = withOrgJobs(orgBase); // the change comes off the screen
+        }
+        orgRedraw();
+        later();
+      };
+      google.script.run
+        .withSuccessHandler(answered)
+        .withFailureHandler(function () { answered({ ok: false, offline: true }); })
+        .orgSave(token, job.actorId, job.change, job.requestId);
+    }
+
+    /** Redraws what's on screen after an org save answered: the org's details (not the form being typed in) or the list. */
+    function orgRedraw() {
+      if (!$('view-org').hidden && currentOrg()) { fillOrgInfo(currentOrg()); syncOrgChip(false); }
+      if (!$('view-orgs').hidden) renderOrgs(); else renderOrgJobs();
+    }
+
+    function orgJobBox(job, onPage) {
+      var what = job.change.contact ? 'Your contact' : 'Your change';
+      var why = job.message ? job.message + ' Nothing was saved.' :
+        'We couldn\u2019t reach the hub. Check your connection, then try again. It won\u2019t be saved twice.';
+      return failBox([what + (onPage ? '' : ' for ' + job.name) + ' didn\u2019t save.', why], [
+        ['Try again', function () { sendOrgJob(job); state.orgs = withOrgJobs(orgBase); orgRedraw(); }],
+        onPage ? ['Back to edit', function () { orgBackToEdit(job); }] : ['Open ' + job.name, function () { showOrg(job.orgId, true); }]
+      ]);
+    }
+
+    /** Puts what was typed back in the form; sent again unchanged, it goes with the same request id. */
+    // Only what that save changed comes back; the rest shows the org as it is now, so the same save sent again matches
+    // (same request id, never a second contact) and can't undo a newer status or notes (review of PR 103).
+    function orgBackToEdit(job) {
+      orgJobs = orgJobs.filter(function (j) { return j !== job; });
+      retryIds[job.key] = job.requestId;
+      var f = job.form, c = job.change, o = currentOrg();
+      orgSavedId = ''; // what was put back isn't saved
+      setChip('orgstatus', c.status_id ? f.status : o ? o.status_id : f.status);
+      orgChipSet = o ? o.status_id : ''; // a status put back counts as typed by hand
+      if (c.contact) { setChip('orgmethod', f.method); $('org-date').value = f.date; $('org-outcome').value = f.outcome; }
+      $('org-notes').value = c.notes !== undefined ? f.notes : o ? o.notes || '' : f.notes;
+      renderOrgJobs();
+      $('org-outcome').focus();
+    }
+
+    // Draws every org save's state: on the org's own page, its pill and red boxes; on the list, all of them.
+    function renderOrgJobs() {
+      var onPage = !$('view-org').hidden, page = onPage ? state.org : '';
+      var shown = orgJobs.filter(function (j) { return !page || j.orgId === page; });
+      [['org-fail', onPage], ['orgs-fail', !$('view-orgs').hidden]].forEach(function (b) {
+        var box = clearEl(b[0]);
+        if (b[1]) shown.forEach(function (j) { if (j.status === 'failed') box.appendChild(orgJobBox(j, onPage)); });
+        box.hidden = !box.firstChild;
+      });
+      var saving = shown.filter(function (j) { return j.status === 'saving'; });
+      ['org-pill', 'orgs-pill'].forEach(function (id) {
+        var el = $(id), pagePill = id === 'org-pill';
+        if (saving.length) {
+          setPill(el, true, pagePill ? 'Saving to the club\u2019s list\u2026' : saving.length > 1 ? 'Saving ' + saving.length + ' changes\u2026' : 'Saving ' + saving[0].name + '\u2026');
+          el.hidden = false;
+        } else if (orgSavedId && (!page || orgSavedId === page) && !shown.some(function (j) { return j.status === 'failed'; })) {
+          setPill(el, false, '\u2713 Saved');
+          el.hidden = false;
+        } else {
+          clearEl(id).hidden = true;
+        }
+      });
+    }
 
     $('org-claim').addEventListener('click', function () {
       saveOrgChanges([{ action: 'claim', org_id: state.org }], function () { showOrg(state.org, 'replace'); say('msg-org', 'Claimed. It’s yours to contact.', 'ok'); },
@@ -5486,7 +5679,7 @@
       if (doneJob === job) doneJob = null;
     }
     window.addEventListener('beforeunload', function (e) {
-      if (!jobs.length) return undefined;
+      if (!jobs.length && !orgJobs.length) return undefined;
       e.preventDefault();
       e.returnValue = ''; // the browser shows its own "Leave site?" question
       return '';

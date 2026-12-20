@@ -966,16 +966,82 @@ async function signIn(page, email) {
   check(/how you contacted/.test(await page.textContent('#msg-orgform')), 'orgs: a note without a method was accepted (or shown away from Save)');
   await page.click('#org-method label.chip:has-text("Email")');
   await audit(page, 'org');
+  // Instant org saves (Dec 20 2026): the contact shows at once with a "Saving" pill, before the server answers.
+  await page.evaluate(() => { window.previewSlow = ['orgSave']; });
   await page.click('#form-org button[type=submit]');
-  await page.waitForFunction(() => /Saved/.test(document.getElementById('msg-org').textContent));
-  check(/Contacted/.test(await page.textContent('#org-info')) && /front desk/.test(await page.textContent('#org-contacts')), 'orgs: contact not logged');
-  // A contact that saved before a later change failed is cleared, so a retry can't log it twice (PR #19 review).
-  await page.evaluate(() => { window.previewOrgFail = 'status'; });
+  check(/front desk.*Saving/.test(await page.textContent('#org-contacts')) && /Saving to the club/.test(await page.textContent('#org-pill')) &&
+    /Contacted/.test(await page.textContent('#org-info')), 'orgs: the contact did not show at once while saving');
+  check(await page.isChecked('#org-method input[value=""]') && (await page.inputValue('#org-outcome')) === '', 'orgs: the contact stayed in the form after Save');
+  await page.waitForFunction(() => /Saved/.test(document.getElementById('org-pill').textContent), null, { timeout: 8000 });
+  await page.evaluate(() => { window.previewSlow = null; });
+  check(/Contacted/.test(await page.textContent('#org-info')) && /front desk/.test(await page.textContent('#org-contacts')) &&
+    !/Saving/.test(await page.textContent('#org-contacts')), 'orgs: contact not logged');
+  // The status chip follows Claimed -> Contacted, so a later save on the page can't set it back (review of PR 103).
+  check(await page.isChecked('#org-status input[value="contacted"]'), 'orgs: the status chip stayed on Claimed after the first contact');
+  await page.fill('#org-notes', 'Ask about the spring event');
+  await page.click('#form-org button[type=submit]');
+  await page.waitForFunction(() => !/Saving/.test(document.getElementById('org-pill').textContent), null, { timeout: 8000 });
+  await page.waitForTimeout(400);
+  check(/Contacted/.test(await page.textContent('#org-info')) && /spring event/.test(await page.inputValue('#org-notes')), 'orgs: a notes save after the first contact set the status back');
+  // Two saves in a row while slow: they go one after the other and both stay (review of PR 103).
+  await page.evaluate(() => { window.previewSlow = ['orgSave']; });
+  await page.click('#org-method label.chip:has-text("Text")');
+  await page.fill('#org-outcome', 'First text');
+  await page.click('#form-org button[type=submit]');
+  await page.click('#org-method label.chip:has-text("Email")');
+  await page.fill('#org-outcome', 'Second email');
+  await page.click('#form-org button[type=submit]');
+  check(/Second email.*Saving/.test(await page.textContent('#org-contacts')) && /First text.*Saving/.test(await page.textContent('#org-contacts')), 'orgs: two quick saves did not both show at once');
+  await page.waitForFunction(() => !/Saving/.test(document.getElementById('org-contacts').textContent), null, { timeout: 12000 });
+  await page.evaluate(() => { window.previewSlow = null; });
+  check(/First text/.test(await page.textContent('#org-contacts')) && /Second email/.test(await page.textContent('#org-contacts')) && /Saved/.test(await page.textContent('#org-pill')),
+    'orgs: one of two quick saves went missing');
+  // A failed save: a red box, the change comes off the screen, and Back to edit puts it back in the form. Nothing is half saved.
+  await page.evaluate(() => { window.previewOrgFail = 'update'; });
   await page.click('#org-method label.chip:has-text("Text")');
   await page.click('#org-status label.chip:has-text("Will share")');
   await page.click('#form-org button[type=submit]');
-  await page.waitForFunction(() => /contact was saved/.test(document.getElementById('msg-orgform').textContent));
-  check(await page.isChecked('#org-method input[value=""]') && (await page.locator('#org-contacts li').count()) === 2, 'orgs: a saved contact was left in the form after a later failure');
+  await page.waitForSelector('#org-fail:not([hidden])');
+  check(/didn\u2019t save/.test(await page.textContent('#org-fail')) && (await page.locator('#org-contacts li').count()) === 3 &&
+    /Contacted/.test(await page.textContent('#org-info')), 'orgs: a failed save was left on screen');
+  await page.click('#org-fail button:has-text("Back to edit")');
+  check(await page.isChecked('#org-method input[value="cm-text"]') && await page.isChecked('#org-status input[value="sharing"]') && await page.isHidden('#org-fail'),
+    'orgs: Back to edit did not put the change back');
+  // Leaving for the list while it saves: the pill comes along, and the list shows the new status.
+  await page.evaluate(() => { window.previewSlow = ['orgSave']; });
+  await page.click('#form-org button[type=submit]');
+  await page.click('#org-back');
+  await page.waitForSelector('#view-orgs:not([hidden])');
+  check(/Saving Riverside Library/.test(await page.textContent('#orgs-pill')) && /Will share/.test(await page.textContent('#orgs-list .orgs-mine')),
+    'orgs: the list did not show the save on its way');
+  await page.waitForFunction(() => /Saved/.test(document.getElementById('orgs-pill').textContent), null, { timeout: 8000 });
+  await page.evaluate(() => { window.previewSlow = null; });
+  await page.click('#orgs-list .prow:has-text("Riverside Library")');
+  await page.waitForSelector('#view-org:not([hidden])');
+  check((await page.locator('#org-contacts li').count()) === 4 && /Will share/.test(await page.textContent('#org-info')), 'orgs: the save from the list was lost');
+  // An answer lost on the way: Try again sends the same request id, so the contact is logged once.
+  await page.evaluate(() => { window.previewLost = ['orgSave']; });
+  await page.click('#org-method label.chip:has-text("In person")');
+  await page.click('#form-org button[type=submit]');
+  await page.waitForSelector('#org-fail:not([hidden])');
+  await page.evaluate(() => { window.previewLost = null; });
+  await page.click('#org-fail button:has-text("Try again")');
+  await page.waitForFunction(() => /Saved/.test(document.getElementById('org-pill').textContent), null, { timeout: 8000 });
+  check((await page.locator('#org-contacts li').count()) === 5, 'orgs: a retry after a lost answer logged the contact twice');
+  // A contact that fails while a later status change saves: no "Saved" beside the red box, and Back to edit puts back
+  // only the contact, so sending it again can't undo the newer status (review of PR 103).
+  await page.evaluate(() => { window.previewSlow = ['orgSave']; window.previewOrgFail = 'update'; });
+  await page.click('#org-method label.chip:has-text("Phone call")');
+  await page.click('#form-org button[type=submit]');
+  await page.click('#org-status label.chip:has-text("Contacted")');
+  await page.click('#form-org button[type=submit]');
+  await page.waitForFunction(() => !/Saving/.test(document.getElementById('org-pill').textContent) && !document.getElementById('org-fail').hidden, null, { timeout: 12000 });
+  await page.evaluate(() => { window.previewSlow = null; });
+  check(await page.isHidden('#org-pill') || !/Saved/.test(await page.textContent('#org-pill')), 'orgs: "Saved" showed beside a failed save');
+  await page.click('#org-fail button:has-text("Back to edit")');
+  check(await page.isChecked('#org-status input[value="contacted"]') && await page.isChecked('#org-method input[value="cm-phone-call"]'),
+    'orgs: Back to edit put back an older status, or lost the contact');
+  check(await page.isHidden('#org-pill') || !/Saved/.test(await page.textContent('#org-pill')), 'orgs: "Saved" showed for a change put back to edit');
   await page.click('#org-back');
   // A duplicate name is caught; a new one is added and claimed, then released.
   await page.fill('#orgs-search', 'the grace bible');
@@ -991,18 +1057,20 @@ async function signIn(page, email) {
   await page.click('#form-orgadd button[type=submit]');
   await page.waitForSelector('#view-org:not([hidden])');
   check(/Added and claimed for Sam Evans/.test(await page.textContent('#msg-org')), 'orgs: add not confirmed');
-  // A contact saves but the notes change fails: the status chips follow the server's Claimed to Contacted move,
-  // so retrying the notes can't move it back (PR #19 follow-up).
-  await page.evaluate(() => { window.previewOrgFail = 'notes'; });
+  // A contact and notes that fail together and then save on Try again: the contact moves Claimed to Contacted.
+  await page.evaluate(() => { window.previewOrgFail = 'update'; });
   await page.click('#org-method label.chip:has-text("Phone call")');
   await page.fill('#org-outcome', 'Left a voicemail');
   await page.fill('#org-notes', 'Ask for the pastor');
   await page.click('#form-org button[type=submit]');
-  await page.waitForFunction(() => /contact was saved/.test(document.getElementById('msg-orgform').textContent));
-  check(await page.isChecked('#org-status input[value="contacted"]'), 'orgs: status chips stale after a partial save');
-  await page.click('#form-org button[type=submit]');
-  await page.waitForFunction(() => /Saved/.test(document.getElementById('msg-org').textContent));
-  check(/Contacted/.test(await page.textContent('#org-info')), 'orgs: retrying the notes moved the status back');
+  await page.waitForSelector('#org-fail:not([hidden])');
+  check(/Claimed/.test(await page.textContent('#org-info')) && !/voicemail/.test(await page.textContent('#view-org')), 'orgs: a failed contact stayed on screen');
+  check(await page.isChecked('#org-status input[value="claimed"]'), 'orgs: the status chip did not go back to Claimed after the failed save');
+  await page.click('#org-fail button:has-text("Try again")');
+  check(await page.isChecked('#org-status input[value="contacted"]'), 'orgs: the status chip did not follow Try again to Contacted');
+  await page.waitForFunction(() => /Saved/.test(document.getElementById('org-pill').textContent), null, { timeout: 8000 });
+  check(/Contacted/.test(await page.textContent('#org-info')) && /voicemail/.test(await page.textContent('#org-contacts')) &&
+    (await page.inputValue('#org-notes')) === 'Ask for the pastor' && await page.isChecked('#org-status input[value="contacted"]'), 'orgs: Try again did not save the contact and notes');
   // Releasing asks first, since it clears the family's notes.
   await page.click('#org-release');
   check(!(await page.isHidden('#org-release-confirm')), 'orgs: release did not ask first');

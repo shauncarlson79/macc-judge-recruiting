@@ -6,6 +6,8 @@
  * - orgData: every organization with status and who it's claimed for; notes and contacts only where allowed.
  * - orgSave: one change, written under the lock: add (claimed for the student), claim an open one, set status,
  *   save notes, log a contact (method, date, short note), release, or (admins) reassign to another student.
+ *   "update" sends a contact, a status, and notes together: all of them are saved, or none (instant saves, Owner
+ *   approved Dec 20 2026). With a one-time request id, a repeat of a save that went through isn't saved twice.
  *   AuditLog rows name the action only, never notes, contact details, or outcomes.
  *
  * Browser-callable: orgData, orgSave (pinned by test/schema.test.js).
@@ -45,7 +47,24 @@ var OrgsApi = (function () {
     return s ? data(s) : { ok: false, signedIn: false };
   }
 
-  var ACTIONS = ['add', 'claim', 'status', 'notes', 'contact', 'release', 'reassign'];
+  var ACTIONS = ['add', 'claim', 'status', 'notes', 'contact', 'release', 'reassign', 'update'];
+
+  // One-time request ids, as for Log an invite (src/server/invites.js): kept 6 hours, per person.
+  var REQUEST_PREFIX = 'req:v1:org:';
+  var REQUEST_SECONDS = 6 * 60 * 60;
+  /** The cache key for this person's request id: '' when none was sent, null when it isn't a valid id. */
+  function requestKey(meId, requestId) {
+    if (requestId === undefined || requestId === null || requestId === '') return '';
+    if (typeof requestId !== 'string' || !/^[A-Za-z0-9-]{8,64}$/.test(requestId)) return null;
+    return REQUEST_PREFIX + Auth.sha256Hex(meId + ':' + requestId);
+  }
+  function requestDone(key) {
+    if (!key) return false;
+    try { return !!CacheService.getScriptCache().get(key); } catch (e) { return false; }
+  }
+  function rememberRequest(key) {
+    if (key) { try { CacheService.getScriptCache().put(key, '1', REQUEST_SECONDS); } catch (e) { /* best effort */ } }
+  }
 
   /** ContactMethods with trimmed ids, so a stray space typed into the sheet doesn't break matching. */
   function methods() {
@@ -57,13 +76,15 @@ var OrgsApi = (function () {
     });
   }
 
-  function orgSave(token, actorId, change) {
+  function orgSave(token, actorId, change, requestId) {
     var s = Auth.session(token);
     if (!s) return { ok: false, signedIn: false };
     var c = change && typeof change === 'object' ? change : {};
     if (ACTIONS.indexOf(c.action) < 0) return refuse('Nothing to save.');
     var cfg = Db.config().values;
     var meId = String(s.me.id).trim();
+    var rk = requestKey(meId, requestId);
+    if (rk === null) return refuse('That didn\u2019t save. Please reload the page and try again.');
     var fresh = null;
     var done = Db.withLock(function () {
       // Checked again under the lock: the caller may have been made inactive, demoted, or signed out (for example,
@@ -75,6 +96,7 @@ var OrgsApi = (function () {
       var live = Db.readTable('Sessions').some(function (r) { return r.token_hash === myHash && Date.parse(r.expires_at) > authNow_(); });
       if (!live) return { ok: false, signedIn: false };
       fresh = { me: me, roster: roster };
+      if (requestDone(rk)) return { ok: true, id: typeof c.org_id === 'string' ? c.org_id.trim() : '' }; // went through already
       var claimsFor = c.action === 'add' || c.action === 'claim';
       if (claimsFor && !Orgs.canClaimFor(me, roster, actorId)) return refuse('Organizations are claimed for a student. Pick a student in “who’s recruiting”.');
       var student = claimsFor ? actorId.trim() : '';
@@ -143,6 +165,29 @@ var OrgsApi = (function () {
           contact = f.value;
           if (status === 'claimed') patch.status_id = 'contacted';
           summary = 'Contact logged (' + f.value.method_id + ')';
+        } else if (c.action === 'update') {
+          // Every part is checked before anything is written, so a refusal saves none of them.
+          var said = [];
+          if (c.contact !== undefined && c.contact !== null) {
+            var fu = Invites.validateFollowUp(c.contact, methods(), todayFor(cfg), cfg.recruiting_start);
+            if (!fu.ok) return fu;
+            contact = fu.value;
+            said.push('Contact logged (' + fu.value.method_id + ')');
+          }
+          if (c.status_id !== undefined && c.status_id !== null) {
+            var ust = Orgs.validateStatus(c.status_id);
+            if (!ust.ok) return ust;
+            patch.status_id = ust.value;
+            said.push('Status ' + ust.value);
+          } else if (contact && status === 'claimed') patch.status_id = 'contacted'; // as a contact on its own does
+          if (c.notes !== undefined && c.notes !== null) {
+            var un = Orgs.validateNotes(c.notes);
+            if (!un.ok) return un;
+            patch.notes = un.value;
+            said.push('Notes changed');
+          }
+          if (!said.length) return refuse('Nothing to save.');
+          summary = said.join(', ');
         } else if (c.action === 'release') {
           patch.claimed_by_id = '';
           patch.status_id = 'open';
@@ -162,6 +207,12 @@ var OrgsApi = (function () {
         });
       }
       audit(wanted, summary);
+      if (rk) {
+        // Saved to the sheet before the id is kept (see logInvite): a flush that fails keeps no id, so a retry saves.
+        // Once kept it is never taken back, since the write has gone through (review of PR 103).
+        SpreadsheetApp.flush();
+        rememberRequest(rk);
+      }
       return { ok: true, id: wanted };
     });
     if (!done.ok) return done;
@@ -175,4 +226,4 @@ var OrgsApi = (function () {
 
 // Browser-callable entry points (google.script.run). Keep this list in sync with test/schema.test.js.
 function orgData(token) { return publicCall_(function () { return OrgsApi.orgData(token); }); }
-function orgSave(token, actorId, change) { return publicCall_(function () { return OrgsApi.orgSave(token, actorId, change); }); }
+function orgSave(token, actorId, change, requestId) { return publicCall_(function () { return OrgsApi.orgSave(token, actorId, change, requestId); }); }
