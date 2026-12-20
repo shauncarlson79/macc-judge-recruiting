@@ -1651,7 +1651,7 @@ for (const theme of ['light', 'dark']) {
   const fits = await page.evaluate(() => { const b = document.getElementById('view-big'); return b.scrollHeight <= b.clientHeight + 1 && document.documentElement.scrollWidth <= 1920; });
   check(fits, `big: the member screen does not fit a 1920x1080 TV (${theme})`);
   // The top 10 is one list and no name is cut off with "…" (Owner, Dec 19 2026).
-  check(await page.locator('#big-club-students .lb').count() === 1 && await page.locator('#big-club .lb li .n').evaluateAll((n) => n.length > 0 && n.every((x) => x.scrollWidth <= x.clientWidth + 1)), `big: member list split or a name cut off (${theme})`);
+  check(await page.locator('#big-club-students .lb').count() === 1 && await page.locator('#big-club .lb li .n').evaluateAll((n) => n.length > 0 && n.every((x) => x.scrollWidth <= x.clientWidth + 1 && getComputedStyle(x).whiteSpace !== 'nowrap' && getComputedStyle(x).textOverflow !== 'ellipsis')), `big: member list split or a name cut off (${theme})`);
   await page.screenshot({ path: join(out, `big-member-tv-${theme}.png`) });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.click('#big-close');
