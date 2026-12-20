@@ -401,3 +401,48 @@ test('Db.batch: code that writes without Db, or a nested lock, sees the held-bac
   }));
   assert.deepEqual(Array.from(Db.readTable('AuditLog'), (r) => r.action), ['one', 'two', 'three']);
 });
+
+// Review of PR 102: a failed batch writes nothing, also when the failure is inside a nested lock, and when held rows
+// for a tab not read yet were read back before the failure.
+test('Db.batch: a failure inside a nested lock writes nothing, even if the batch caught it', () => {
+  const { env, Db } = setup();
+  Db.append('Families', { id: 'f1', name: 'Alpha', active: 'TRUE' });
+  Db.forgetAll();
+  const before = tabRows(env, 'Families') + tabRows(env, 'AuditLog');
+  assert.throws(() => Db.withLock(() => Db.batch(() => {
+    Db.update('Families', 'id', 'f1', { name: 'Held' });
+    Db.withLock(() => { Db.append('AuditLog', { at: 'x', action: 'inner' }); throw new Error('inner failed'); });
+  })), /inner failed/);
+  assert.throws(() => Db.withLock(() => Db.batch(() => {
+    Db.update('Families', 'id', 'f1', { name: 'Held' });
+    try { Db.withLock(() => { throw new Error('inner failed'); }); } catch (e) { /* caught by the batch's own code */ }
+  })), /nothing was saved/);
+  assert.equal(tabRows(env, 'Families') + tabRows(env, 'AuditLog'), before, 'nothing reached the sheet');
+  assert.deepEqual(names(Db.readTable('Families')), ['Alpha']);
+  assert.equal(env.lock.held, false);
+});
+
+test('Db.batch: rows held for a tab not read yet stay unwritten when the tab is read, until the batch ends', () => {
+  const { env, Db } = setup();
+  Db.append('Families', { id: 'f1', name: 'Alpha', active: 'TRUE' });
+  Db.forgetAll();
+  const before = tabRows(env, 'Families');
+  assert.throws(() => Db.withLock(() => Db.batch(() => {
+    Db.append('Families', { id: 'f2', name: 'Beta', active: 'TRUE' }); // Families not read yet
+    assert.deepEqual(names(Db.readTable('Families')), ['Alpha', 'Beta']);
+    Db.update('Families', 'id', 'f2', { name: 'Beta 2' });
+    assert.equal(tabRows(env, 'Families'), before, 'still unwritten after the read');
+    throw new Error('stop');
+  })), /stop/);
+  assert.equal(tabRows(env, 'Families'), before);
+  // And when it goes through, the rows land once, in order.
+  Db.withLock(() => Db.batch(() => {
+    Db.append('Families', { id: 'f2', name: 'Beta', active: 'TRUE' });
+    Db.readTable('Families');
+    Db.append('Families', { id: 'f3', name: 'Gamma', active: 'TRUE' });
+    Db.update('Families', 'id', 'f2', { name: 'Beta 2' });
+  }));
+  Db.forgetAll();
+  env.cache.clear();
+  assert.deepEqual(names(Db.readTable('Families')), ['Alpha', 'Beta 2', 'Gamma']);
+});

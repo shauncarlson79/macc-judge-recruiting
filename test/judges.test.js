@@ -749,3 +749,23 @@ test('judgesRefresh and judgesAssign: 20 judges are written in a handful of shee
   assert.deepEqual([...new Set(Db.readTable('Matches').map((m) => m.credited_to_id))], ['r-s3']); // Robin's already: kept as auto
   assert.equal(env.lock.held, false);
 });
+
+// Review of PR 102: Save all changes "Keep as is" choices only once its sheet writes went through.
+test('judgesAssign: if the sheet write fails, a kept Unassigned choice stays kept', () => {
+  const env = setupEnv();
+  const admin = env.signIn('admin@example.com');
+  const id = env.context.judgeSave(admin, { ...ENTRY, referred_by_id: '' }).saved;
+  env.props.set('UNASSIGNED_KEEP_' + id, 'auto:i-kept');
+  const sh = env.spreadsheet.getSheetByName('RegisteredJudges');
+  const protos = [sh.getRange(1, 1).constructor.prototype, sh.getRangeList([]).constructor.prototype];
+  const saved = protos.map((P) => [P, P.setValues, P.setValue]);
+  protos.forEach((P) => { P.setValues = () => { throw new Error('Sheets error'); }; P.setValue = P.setValues; });
+  try {
+    assert.throws(() => env.context.JudgesApi.judgesAssign(admin, [{ id, referred_by_id: 'r-s1' }]), /Sheets error/);
+  } finally { saved.forEach(([P, a, b]) => { P.setValues = a; P.setValue = b; }); }
+  assert.equal(env.props.get('UNASSIGNED_KEEP_' + id), 'auto:i-kept');
+  assert.equal(env.lock.held, false);
+  // When it goes through, the choice is dropped (the judge has a referrer now).
+  assert.equal(plain(env.context.judgesAssign(admin, [{ id, referred_by_id: 'r-s1' }])).ok, true);
+  assert.equal(env.props.get('UNASSIGNED_KEEP_' + id), undefined);
+});

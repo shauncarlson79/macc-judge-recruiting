@@ -364,16 +364,19 @@ var JudgesApi = (function () {
       var now = new Date(authNow_()).toISOString();
       var names = Object.create(null);
       Judges.referrers(roster).forEach(function (p) { names[p.id] = p.name; });
+      var olds = [];
       Db.batch(function () { // every judge's writes go out together (speed review S5)
         checked.forEach(function (c) {
           Db.update('RegisteredJudges', 'id', c.id, { referred_by_text: names[c.ref] || '', updated_at: now });
-          rememberUnassigned(c.id, c.row, c.ref, setReferrer(c.id, c.row, c.ref, meId, now, roster));
+          olds.push(setReferrer(c.id, c.row, c.ref, meId, now, roster));
         });
         Db.append('AuditLog', {
           at: now, actor_id: meId, action: 'judges_assign', table: 'Matches', row_id: '',
           summary: 'Set referred by for ' + checked.length + (checked.length === 1 ? ' judge' : ' judges')
         });
       });
+      // "Keep as is" choices change only once the sheet writes went through (review of PR 102), as in refreshAll.
+      checked.forEach(function (c, i) { rememberUnassigned(c.id, c.row, c.ref, olds[i]); });
       return { ok: true };
     });
     return done.ok ? finish() : done;

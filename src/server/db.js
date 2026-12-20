@@ -37,7 +37,7 @@ var Db = (function () {
   // grids: each tab's cells as last read or written by this request, so a run of writes to one tab reads it once.
   // raw: something outside Db asked for the spreadsheet or a tab under the lock, so it may have written to it directly.
   // batch: the writes Db.batch is holding back, per tab (null outside a batch).
-  var memo = { ss: null, sheets: Object.create(null), tables: Object.create(null), grids: Object.create(null), cached: null, dirty: Object.create(null), raw: false, batch: null };
+  var memo = { ss: null, sheets: Object.create(null), tables: Object.create(null), grids: Object.create(null), cached: null, dirty: Object.create(null), raw: false, batch: null, batchBroken: false };
 
   /** Forgets every tab read (not the open spreadsheet). Called when the lock begins, and when it ends after raw access. */
   // The cached lookups go too: one fetched before the lock may be one another request has since changed and dropped.
@@ -45,8 +45,20 @@ var Db = (function () {
 
   /** Every cell of a tab (header row first), read once and then kept in step with this request's own writes. */
   function gridOf(name) {
-    if (!memo.grids[name] && memo.batch && memo.batch[name]) flushTab(name); // rows held back for a tab not read yet
-    if (!memo.grids[name]) memo.grids[name] = sheet(name).getDataRange().getValues();
+    if (!memo.grids[name]) {
+      memo.grids[name] = sheet(name).getDataRange().getValues();
+      // Rows a batch is holding back for this tab join the grid, still unwritten, so a failed batch writes none of them
+      // (review of PR 102).
+      var t = memo.batch && memo.batch[name];
+      if (t && t.appendFrom && !t.inGrid) {
+        var grid = memo.grids[name];
+        t.appendFrom = grid.length + 1; // the data range ends at the last row with data, where the held rows go
+        t.rows.forEach(function (r) { grid.push(r); });
+        t.rows = [];
+        t.inGrid = true;
+        t.headers = null;
+      }
+    }
     return memo.grids[name];
   }
 
@@ -63,7 +75,7 @@ var Db = (function () {
   function locked(fn) { return lockDepth > 0 ? fn() : withLock(fn); }
 
   /** Forgets everything, as a new request would. Tests call it between browser calls. */
-  function forgetAll() { memo = { ss: null, sheets: Object.create(null), tables: Object.create(null), grids: Object.create(null), cached: null, dirty: Object.create(null), raw: false, batch: null }; }
+  function forgetAll() { memo = { ss: null, sheets: Object.create(null), tables: Object.create(null), grids: Object.create(null), cached: null, dirty: Object.create(null), raw: false, batch: null, batchBroken: false }; }
 
   function isLookup(name) { return LOOKUP_TABS.indexOf(name) >= 0; }
 
@@ -149,7 +161,17 @@ var Db = (function () {
   function withLock(fn) {
     if (lockDepth > 0) {
       lockDepth++;
-      try { return fn(); } finally { lockDepth--; flushBatch(); forgetTables(); } // fn may have written straight to a sheet
+      var ok = false;
+      try {
+        var res = fn();
+        ok = true;
+        return res;
+      } finally {
+        lockDepth--;
+        // fn may have written straight to a sheet, so the batch's held writes go first and every read is forgotten.
+        // If fn failed inside a batch, the batch writes nothing at all (review of PR 102).
+        try { if (ok) flushBatch(); else if (memo.batch) memo.batchBroken = true; } finally { forgetTables(); }
+      }
     }
     var lock = LockService.getScriptLock();
     lock.waitLock(LOCK_WAIT_MS);
@@ -424,8 +446,11 @@ var Db = (function () {
     return locked(function () {
       if (memo.batch) return fn();
       memo.batch = Object.create(null);
+      memo.batchBroken = false;
       try {
         var out = fn();
+        // A step that failed inside (and was caught) may have left the held writes half done: write none of them.
+        if (memo.batchBroken) throw new Error('A step of this save failed, so nothing was saved. Please try again.');
         flushBatch();
         return out;
       } catch (e) {
@@ -433,6 +458,7 @@ var Db = (function () {
         throw e;
       } finally {
         memo.batch = null;
+        memo.batchBroken = false;
       }
     });
   }
@@ -458,7 +484,8 @@ var Db = (function () {
   }
 
   /** open() and sheet() for code outside Db, which may write without Db: the lock then forgets its reads (see raw). */
-  // Writes held back by a batch go first, so code outside Db sees them.
+  // Writes held back by a batch go first, so code outside Db sees them (those, unlike the rest, are then written even if
+  // the batch fails later; nothing that runs in a batch today asks for the raw sheet).
   function openRaw() { memo.raw = true; flushBatch(); return open(); }
   function sheetRaw(name, ss) { memo.raw = true; flushBatch(); return sheet(name, ss); }
 
