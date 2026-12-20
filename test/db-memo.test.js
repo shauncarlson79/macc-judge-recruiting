@@ -288,3 +288,184 @@ test('Db lookup cache: a lookup tab kept from the lock is never put in the share
   Db.forgetAll(); // the next request
   assert.deepEqual(names(Db.readTable('Families')), ['Theirs'], 'the next request is not handed the older copy');
 });
+
+// S4 (Owner OK, Dec 20 2026): the Roster is kept in the shared 5-minute cache like the other small lists.
+test('Db lookup cache: the Roster is cached between requests, and a save through Db shows at once', () => {
+  const { env, Db } = setup();
+  Db.append('Roster', { id: 'r1', email: 'one@example.com', first_name: 'One', role: 'student', active: 'TRUE' });
+  Db.forgetAll();
+  Db.readTable('Roster'); // read from the sheet and cached
+  const sheet = env.spreadsheet.getSheetByName('Roster');
+  let reads = 0;
+  const real = sheet.getDataRange.bind(sheet);
+  sheet.getDataRange = () => { reads++; return real(); };
+  Db.forgetAll();
+  assert.equal(Array.from(Db.readTable('Roster'), (r) => r.first_name)[0], 'One');
+  assert.equal(reads, 0, 'the next request used the cached copy');
+  Db.withLock(() => { Db.update('Roster', 'id', 'r1', { active: 'FALSE' }); });
+  Db.forgetAll();
+  assert.equal(Array.from(Db.readTable('Roster'), (r) => r.active)[0], 'FALSE', 'a save through Db is seen by the next request');
+});
+
+// S5 (speed review, Dec 20 2026): Db.batch holds writes back and sends them together when its function returns.
+function sheetCalls(env) {
+  const sh = [...env.spreadsheet.sheets.values()][0];
+  const protos = [sh.getRange(1, 1).constructor.prototype, sh.getRangeList([]).constructor.prototype];
+  const n = { writes: 0 }, saved = [];
+  protos.forEach((P) => ['setValues', 'setValue'].forEach((k) => {
+    if (!P[k]) return;
+    const f = P[k]; saved.push([P, k, f]);
+    P[k] = function () { n.writes++; return f.apply(this, arguments); };
+  }));
+  n.stop = () => saved.forEach(([P, k, f]) => { P[k] = f; });
+  return n;
+}
+const tabRows = (env, name) => JSON.stringify(env.spreadsheet.getSheetByName(name).rows.map((r) => Array.from(r, (v) => (v === undefined ? '' : v))));
+
+test('Db.batch: leaves the sheet exactly as one-at-a-time writes would, and reads inside it see its writes', () => {
+  // The same random run of updates and appends on two copies: one write at a time, and in one batch.
+  const run = (batched) => {
+    const { env, Db } = setup();
+    for (let i = 0; i < 12; i++) Db.append('Families', { id: 'f' + i, name: 'Fam ' + i, active: 'TRUE' });
+    for (let i = 0; i < 12; i++) Db.append('Invites', { id: 'i' + i, first_name: 'P' + i, status_id: 'st-asked', updated_at: '' });
+    Db.forgetAll();
+    let seed = 7;
+    const rnd = (n) => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % n; };
+    const seen = [];
+    const work = () => {
+      Db.readTable('Invites'); // read whole, like the refresh; Families and AuditLog are not read first
+      for (let k = 0; k < 120; k++) {
+        const op = rnd(6);
+        if (op === 0) Db.update('Invites', 'id', 'i' + rnd(16), { status_id: 'st-registered', updated_at: 'T' + rnd(3) });
+        else if (op === 1) Db.update('Invites', 'id', 'i' + rnd(16), { first_name: 'N' + k, last_name: '=X' + k });
+        else if (op === 2) Db.append('Invites', { id: 'i' + (12 + rnd(4)), first_name: 'New' + k, status_id: 'st-asked' });
+        else if (op === 3) Db.update('Families', 'id', 'f' + rnd(14), { name: 'Name ' + rnd(4) }, { all: true });
+        else if (op === 4) Db.appendRows('Families', [{ id: 'f' + (12 + rnd(2)), name: 'Added ' + k, active: 'TRUE' }]);
+        else Db.append('AuditLog', { at: 'k' + k, actor_id: 'r1', action: 'test', summary: 'step ' + k });
+        if (k % 20 === 19) seen.push(JSON.stringify([Db.readTable('Invites'), Db.readTable('Families'), Db.readTable('AuditLog').length]));
+      }
+    };
+    const n = sheetCalls(env);
+    try { Db.withLock(() => (batched ? Db.batch(work) : work())); } finally { n.stop(); }
+    return { env, seen, writes: n.writes };
+  };
+  const one = run(false), all = run(true);
+  ['Invites', 'Families', 'AuditLog'].forEach((t) => assert.equal(tabRows(all.env, t), tabRows(one.env, t), t + ' ends the same'));
+  assert.deepEqual(all.seen, one.seen, 'reads inside the batch saw every write so far');
+  assert.ok(all.writes * 3 < one.writes, `far fewer writes (${all.writes} vs ${one.writes})`);
+});
+
+test('Db.batch: a value repeated on rows apart goes as one write; cells that didn’t change are never written', () => {
+  const { env, Db } = setup();
+  for (let i = 0; i < 10; i++) Db.append('Invites', { id: 'i' + i, first_name: 'P' + i, status_id: 'st-asked', notes: 'keep' });
+  Db.forgetAll();
+  const n = sheetCalls(env);
+  try {
+    Db.withLock(() => Db.batch(() => {
+      ['i1', 'i4', 'i7', 'i9'].forEach((id) => Db.update('Invites', 'id', id, { status_id: 'st-registered' }));
+    }));
+  } finally { n.stop(); }
+  assert.equal(n.writes, 1);
+  const rows = Db.readTable('Invites');
+  assert.deepEqual(rows.filter((r) => r.status_id === 'st-registered').map((r) => r.id), ['i1', 'i4', 'i7', 'i9']);
+  assert.ok(rows.every((r) => r.notes === 'keep'));
+});
+
+test('Db.batch: if its function fails, nothing is written and the request reads the sheet again', () => {
+  const { env, Db } = setup();
+  Db.append('Families', { id: 'f1', name: 'Alpha', active: 'TRUE' });
+  Db.forgetAll();
+  const before = tabRows(env, 'Families') + tabRows(env, 'AuditLog');
+  assert.throws(() => Db.withLock(() => Db.batch(() => {
+    Db.update('Families', 'id', 'f1', { name: 'Changed' });
+    Db.append('Families', { id: 'f2', name: 'Beta', active: 'TRUE' });
+    Db.append('AuditLog', { at: 'now', action: 'test' });
+    assert.deepEqual(names(Db.readTable('Families')), ['Changed', 'Beta']);
+    throw new Error('stop');
+  })), /stop/);
+  assert.equal(tabRows(env, 'Families') + tabRows(env, 'AuditLog'), before, 'nothing reached the sheet');
+  assert.deepEqual(names(Db.readTable('Families')), ['Alpha'], 'the unwritten change is not used');
+  assert.equal(env.lock.held, false);
+});
+
+test('Db.batch: code that writes without Db, or a nested lock, sees the held-back writes first', () => {
+  const { env, Db } = setup();
+  Db.append('Families', { id: 'f1', name: 'Alpha', active: 'TRUE' });
+  Db.forgetAll();
+  Db.withLock(() => Db.batch(() => {
+    Db.update('Families', 'id', 'f1', { name: 'Held' });
+    assert.equal(Db.sheet('Families').cell(2, 2), 'Held', 'written before code outside Db gets the tab');
+    Db.append('AuditLog', { at: 'a', action: 'one' });
+    Db.withLock(() => { Db.append('AuditLog', { at: 'b', action: 'two' }); });
+    Db.append('AuditLog', { at: 'c', action: 'three' });
+  }));
+  assert.deepEqual(Array.from(Db.readTable('AuditLog'), (r) => r.action), ['one', 'two', 'three']);
+});
+
+// Review of PR 102: a failed batch writes nothing, also when the failure is inside a nested lock, and when held rows
+// for a tab not read yet were read back before the failure.
+test('Db.batch: a failure inside a nested lock writes nothing, even if the batch caught it', () => {
+  const { env, Db } = setup();
+  Db.append('Families', { id: 'f1', name: 'Alpha', active: 'TRUE' });
+  Db.forgetAll();
+  const before = tabRows(env, 'Families') + tabRows(env, 'AuditLog');
+  assert.throws(() => Db.withLock(() => Db.batch(() => {
+    Db.update('Families', 'id', 'f1', { name: 'Held' });
+    Db.withLock(() => { Db.append('AuditLog', { at: 'x', action: 'inner' }); throw new Error('inner failed'); });
+  })), /inner failed/);
+  assert.throws(() => Db.withLock(() => Db.batch(() => {
+    Db.update('Families', 'id', 'f1', { name: 'Held' });
+    try { Db.withLock(() => { throw new Error('inner failed'); }); } catch (e) { /* caught by the batch's own code */ }
+  })), /nothing was saved/);
+  assert.equal(tabRows(env, 'Families') + tabRows(env, 'AuditLog'), before, 'nothing reached the sheet');
+  assert.deepEqual(names(Db.readTable('Families')), ['Alpha']);
+  assert.equal(env.lock.held, false);
+});
+
+test('Db.batch: rows held for a tab not read yet stay unwritten when the tab is read, until the batch ends', () => {
+  const { env, Db } = setup();
+  Db.append('Families', { id: 'f1', name: 'Alpha', active: 'TRUE' });
+  Db.forgetAll();
+  const before = tabRows(env, 'Families');
+  assert.throws(() => Db.withLock(() => Db.batch(() => {
+    Db.append('Families', { id: 'f2', name: 'Beta', active: 'TRUE' }); // Families not read yet
+    assert.deepEqual(names(Db.readTable('Families')), ['Alpha', 'Beta']);
+    Db.update('Families', 'id', 'f2', { name: 'Beta 2' });
+    assert.equal(tabRows(env, 'Families'), before, 'still unwritten after the read');
+    throw new Error('stop');
+  })), /stop/);
+  assert.equal(tabRows(env, 'Families'), before);
+  // And when it goes through, the rows land once, in order.
+  Db.withLock(() => Db.batch(() => {
+    Db.append('Families', { id: 'f2', name: 'Beta', active: 'TRUE' });
+    Db.readTable('Families');
+    Db.append('Families', { id: 'f3', name: 'Gamma', active: 'TRUE' });
+    Db.update('Families', 'id', 'f2', { name: 'Beta 2' });
+  }));
+  Db.forgetAll();
+  env.cache.clear();
+  assert.deepEqual(names(Db.readTable('Families')), ['Alpha', 'Beta 2', 'Gamma']);
+});
+
+// Follow-up review of PR 102: after a caught failure inside, nothing the batch held reaches the sheet, even through a
+// later lock or raw access, and later writes in the same batch don't crash.
+test('Db.batch: after a caught inner failure, a later lock or raw access writes nothing and appends still work', () => {
+  const { env, Db } = setup();
+  Db.append('Families', { id: 'f1', name: 'Alpha', active: 'TRUE' });
+  Db.forgetAll();
+  const before = tabRows(env, 'Families') + tabRows(env, 'AuditLog');
+  assert.throws(() => Db.withLock(() => Db.batch(() => {
+    Db.readTable('Families');
+    Db.append('Families', { id: 'f2', name: 'Beta', active: 'TRUE' }); // held in the grid
+    try { Db.withLock(() => { throw new Error('inner failed'); }); } catch (e) { /* caught */ }
+    Db.withLock(() => { Db.append('AuditLog', { at: 'x', action: 'later' }); }); // a later lock that succeeds
+    Db.sheet('Families'); // raw access
+    Db.append('Families', { id: 'f3', name: 'Gamma', active: 'TRUE' }); // no crash
+  })), /nothing was saved/);
+  assert.equal(tabRows(env, 'Families') + tabRows(env, 'AuditLog'), before, 'nothing reached the sheet');
+  // The next batch works normally.
+  Db.withLock(() => Db.batch(() => { Db.append('Families', { id: 'f2', name: 'Beta', active: 'TRUE' }); }));
+  Db.forgetAll();
+  env.cache.clear();
+  assert.deepEqual(names(Db.readTable('Families')), ['Alpha', 'Beta']);
+});
