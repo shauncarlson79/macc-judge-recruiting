@@ -94,12 +94,12 @@ const FAKE_SERVER = `
     var p = RosterImport.plan(PREVIEW_SHEET, rosterRows, rosterFamilies, signedInAs[0].id);
     if (!p.ok) return p;
     if (expected === null) {
-      return { ok: true, sheetName: 'Club roster 2027', rows: p.rows, skipped: p.skipped, problems: p.problems, newFamilies: p.newFamilies,
+      return { ok: true, sheetName: 'Club roster 2027', rows: p.rows, check: RosterImport.fingerprint(p), skipped: p.skipped, problems: p.problems, newFamilies: p.newFamilies,
         add: p.add.map(function (a) { return { row: a.row, first_name: a.value.first_name, last_name: a.value.last_name, role: a.value.role, email: a.value.email, phone: a.value.phone, family: a.family, newFamily: a.newFamily }; }) };
     }
-    if (p.add.length !== expected) return { ok: false, message: 'The sheet or the roster changed since you checked it. Please press Check the sheet again.' };
     if (!p.add.length) return { ok: false, message: 'Nobody new to add.' };
-    var made = {};
+    if (RosterImport.fingerprint(p) !== expected) return { ok: false, message: 'The sheet or the roster changed since you checked it. Please press Check the sheet again.' };
+    var made = Object.create(null);
     p.add.forEach(function (a) {
       if (a.newFamily && !made[a.familyKey]) { made[a.familyKey] = 'fam-' + (rosterFamilies.length + 1); rosterFamilies.push({ id: made[a.familyKey], name: a.family, active: 'TRUE' }); }
       var v = a.value;

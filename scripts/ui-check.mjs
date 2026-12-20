@@ -753,6 +753,7 @@ async function signIn(page, email) {
     await page.waitForSelector('#view-public:not([hidden])');
     check(await page.evaluate(() => !document.getElementById('ri-add').children.length && !document.getElementById('roster-import-report-list').children.length && !document.getElementById('ri-url').value),
       `${tag}: sign-out left the sheet's names on the page`);
+    check(!/admin@example\.com/.test(await page.evaluate(() => document.getElementById('view-rimport').textContent)), `${tag}: sign-out left the admin's email on the import screen`);
     check(errors.length === 0, `${tag}: errors ${JSON.stringify(errors)}`);
     await page.close();
   }

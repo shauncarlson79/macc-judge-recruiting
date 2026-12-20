@@ -1628,6 +1628,7 @@
       ['ri-add', 'ri-skip-list', 'ri-fix-list', 'roster-import-report-list'].forEach(function (id) { var el = $(id); while (el.firstChild) el.removeChild(el.firstChild); });
       ['ri-url'].forEach(function (id) { $(id).value = ''; });
       ['ri-read', 'ri-add-h', 'ri-newfams', 'ri-ready-email'].forEach(function (id) { $(id).textContent = ''; });
+      $('ri-template-note').textContent = 'Makes a new Google Sheet with the right columns, owned by the hub\u2019s account and shared with you.'; // no email left behind
       $('ri-open').href = '#';
       ['ri-preview', 'ri-ready', 'ri-skip', 'ri-fix', 'roster-import-report'].forEach(function (id) { $(id).hidden = true; });
       $('form-rimport').hidden = false;
@@ -3506,7 +3507,7 @@
 
     // ---- Roster import (rosterImportCheck, rosterImportAdd, rosterTemplate; admins only, checked on the server;
     // rules in src/shared/roster-import.js). Check reads the sheet and shows who would be added; nothing is saved until
-    // Add, which sends only the link and the number shown, so the server reads and checks the sheet again itself.
+    // Add, which sends only the link and the check code shown, so the server reads and checks the sheet again itself.
     var SHEET_LINK = /^https:\/\/docs\.google\.com\//; // a template link from the server is opened only if it is Google's
 
     function myRosterEmail() {
@@ -3622,7 +3623,7 @@
       var shown = state.rimport && state.rimport.preview;
       if (!shown || !shown.add.length) return;
       say('msg-rimport', '');
-      call('rimport', 'rosterImportAdd', [store.get(TOKEN_KEY), state.rimport.url, shown.add.length], function (r) {
+      call('rimport', 'rosterImportAdd', [store.get(TOKEN_KEY), state.rimport.url, String(shown.check || '')], function (r) {
         if (authFailed(r)) return;
         if (!r.ok || !r.imported) { say('msg-rimport', r.message || 'Nobody was added. Please try again.', 'error'); return; }
         state.roster = r;

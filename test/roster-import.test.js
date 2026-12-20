@@ -99,6 +99,33 @@ test('RosterImport.plan: rows that break the roster rules are listed with a plai
   assert.deepEqual(p.newFamilies, []); // nobody in "Lee" is added, so the family isn't either
 });
 
+test('RosterImport.plan: only the import’s columns make a row count (checkboxes elsewhere don’t)', () => {
+  const head = HEAD.concat(['Paid']);
+  const rows = [['Kim', 'Jo', 'parent', 'jo@example.com', '', 'Kim', true]];
+  for (let i = 0; i < 40; i++) rows.push(['', '', '', '', '', '', false]); // unchecked boxes read FALSE
+  const p = plan(rows, head);
+  assert.equal(p.ok, true, p.message);
+  assert.deepEqual([p.rows, p.add.length, p.problems.length], [1, 1, 0]);
+});
+
+test('RosterImport.plan: family names that match built-in object names are just names', () => {
+  const p = RosterImport.plan([HEAD, ['Constructor', 'Al', 'student', '', '', 'constructor'], ['Tostring', 'Bo', 'student', '', '', 'toString'],
+    ['Tostring', 'Cy', 'student', '', '', '__proto__']], ROSTER, FAMS.concat([{ id: 'fam-c', name: 'constructor', active: 'TRUE' }]), 'r-admin');
+  assert.deepEqual(p.problems, []);
+  assert.deepEqual(p.add.map((a) => [a.family, a.newFamily, a.familyKey]), [['constructor', false, 'fam-c'], ['toString', true, 'new:tostring'], ['__proto__', true, 'new:__proto__']]);
+});
+
+test('RosterImport.fingerprint: changes with any detail of who would be added', () => {
+  const base = [['Garcia', 'Maria', 'parent', 'maria@example.com', '', 'Garcia']];
+  const f = (rows) => RosterImport.fingerprint(plan(rows));
+  assert.equal(f(base), f(base.map((r) => r.slice())));
+  for (const [i, v] of [[0, 'Garcia-Lopez'], [1, 'Mary'], [2, 'admin'], [3, 'mg@example.com'], [4, '218-555-0199'], [5, 'Lopez']]) {
+    const changed = [base[0].slice()]; changed[0][i] = v;
+    assert.notEqual(f(changed), f(base), `column ${i}`);
+  }
+  assert.notEqual(f([[''], base[0]]), f(base)); // the same person on another row
+});
+
 test('RosterImport.plan: refuses sheets it can’t use', () => {
   assert.match(RosterImport.plan([], ROSTER, FAMS, 'r-admin').message, /empty/);
   assert.match(RosterImport.plan('nope', ROSTER, FAMS, 'r-admin').message, /empty/);
@@ -183,7 +210,9 @@ test('rosterImportCheck: a bad link or a sheet the hub can’t open gets a plain
 test('rosterImportAdd: adds the people and new families, logs counts only, and returns the roster with what was skipped', () => {
   const env = setupEnv();
   const admin = env.signIn('admin@example.com');
-  const r = plain(env.context.rosterImportAdd(admin, LINK, 2));
+  const shown = env.context.rosterImportCheck(admin, LINK);
+  assert.match(shown.check, /^[0-9a-f]{64}$/);
+  const r = plain(env.context.rosterImportAdd(admin, LINK, shown.check));
   assert.equal(r.ok, true, r.message);
   assert.deepEqual([r.imported.added, r.imported.newFamilies], [2, 1]);
   assert.deepEqual(r.imported.skipped.map((s) => s.row), [4]);
@@ -202,17 +231,38 @@ test('rosterImportAdd: adds the people and new families, logs counts only, and r
   assert.equal(env.context.whoAmI(env.signIn('maria@example.com')).ok, true);
   const again = plain(env.context.rosterImportCheck(admin, LINK));
   assert.deepEqual([again.add.length, again.skipped.length], [0, 3]);
-  assert.match(env.context.rosterImportAdd(admin, LINK, 0).message, /Nobody new/);
+  assert.match(env.context.rosterImportAdd(admin, LINK, again.check).message, /Nobody new/);
 });
 
-test('rosterImportAdd: refuses when the count shown no longer matches, and for non-admins', () => {
+test('rosterImportAdd: refuses unless the list is exactly the one the admin checked, and for non-admins', () => {
   const env = setupEnv();
   const admin = env.signIn('admin@example.com');
-  assert.match(env.context.rosterImportAdd(admin, LINK, 3).message, /changed since you checked/);
-  assert.match(env.context.rosterImportAdd(admin, LINK, '2').message, /changed since you checked/);
-  assert.match(env.context.rosterImportAdd(env.signIn('parent@example.com'), LINK, 2).message, /Only an admin/);
-  assert.deepEqual(plain(env.context.rosterImportAdd('bad', LINK, 2)), { ok: false, signedIn: false });
+  const code = env.context.rosterImportCheck(admin, LINK).check;
+  assert.match(env.context.rosterImportAdd(admin, LINK, 2).message, /changed since you checked/); // a count is not enough
+  assert.match(env.context.rosterImportAdd(admin, LINK, 'x'.repeat(64)).message, /changed since you checked/);
+  assert.match(env.context.rosterImportAdd(env.signIn('parent@example.com'), LINK, code).message, /Only an admin/);
+  assert.deepEqual(plain(env.context.rosterImportAdd('bad', LINK, code)), { ok: false, signedIn: false });
+  // Same number of people, but one row now makes Leo an admin (Gemini, PR 97): refused until checked again.
+  env.files.get(GOOD).getSheets()[0].write(3, 3, 'admin');
+  env.files.get(GOOD).getSheets()[0].write(3, 4, 'leo@example.com');
+  assert.match(env.context.rosterImportAdd(admin, LINK, code).message, /changed since you checked/);
   assert.equal(env.context.Db.readTable('Roster').length, ROSTER.length);
+  const fresh = env.context.rosterImportCheck(admin, LINK);
+  assert.equal(fresh.add.find((a) => a.first_name === 'Leo').role, 'admin'); // shown to the admin before it can be added
+  assert.equal(env.context.rosterImportAdd(admin, LINK, fresh.check).ok, true);
+});
+
+test('rosterImportCheck: a sheet that goes past the rows read is refused, not cut short', () => {
+  const env = setupEnv();
+  const admin = env.signIn('admin@example.com');
+  const tab = env.files.get(GOOD).getSheets()[0];
+  tab.write(RosterImport.MAX_SHEET_ROWS, 1, 'Late'); tab.write(RosterImport.MAX_SHEET_ROWS, 2, 'Lou');
+  tab.write(RosterImport.MAX_SHEET_ROWS, 3, 'student'); tab.write(RosterImport.MAX_SHEET_ROWS, 6, 'Late');
+  const r = plain(env.context.rosterImportCheck(admin, LINK));
+  assert.equal(r.ok, true, r.message); // the last row read is still a person, far below the others
+  assert.equal(r.add.find((a) => a.first_name === 'Lou').row, RosterImport.MAX_SHEET_ROWS);
+  tab.write(RosterImport.MAX_SHEET_ROWS + 1, 1, 'note');
+  assert.match(env.context.rosterImportCheck(admin, LINK).message, /goes down to row 2001\. Keep the people in the first 2000 rows/);
 });
 
 test('rosterImportAdd: an admin demoted while waiting for the lock can’t import', () => {
@@ -223,7 +273,7 @@ test('rosterImportAdd: an admin demoted while waiting for the lock can’t impor
     env.context.Db.update('Roster', 'id', 'r-admin', { role: 'parent', family_id: 'fam-a' });
     return fn();
   });
-  assert.match(env.context.rosterImportAdd(admin, LINK, 2).message, /Only an admin/);
+  assert.match(env.context.rosterImportAdd(admin, LINK, env.context.rosterImportCheck(admin, LINK).check).message, /Only an admin/);
   assert.equal(env.context.Db.readTable('Roster').length, ROSTER.length);
 });
 
@@ -235,6 +285,9 @@ test('rosterTemplate: makes a blank sheet with the club’s columns and shares i
   assert.equal(r.sharedWith, 'admin@example.com');
   const ss = env.created[0];
   assert.deepEqual(ss.editors, ['admin@example.com']);
+  const club = env.context.Db.config().values.club_short_name;
+  assert.ok(club);
+  assert.equal(ss.getName(), club + ' roster import'); // the club's short name from Settings (Gemini, PR 97)
   assert.equal(r.url, ss.getUrl());
   const tab = ss.getSheets()[0];
   assert.deepEqual(tab.rows[0], HEAD);

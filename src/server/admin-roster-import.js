@@ -4,8 +4,9 @@
  *
  * - rosterImportCheck: reads the sheet and says who would be added, skipped, or needs fixing. Writes nothing.
  * - rosterImportAdd: reads the sheet again and adds the people, under the lock, checked again against the current
- *   roster. The browser sends only the link and the number of people it showed; if the sheet or roster changed so
- *   that number differs, nothing is added and the admin is asked to check again. One AuditLog row, with counts only.
+ *   roster. The browser sends only the link and the check code it was shown (a hash of exactly who would be added);
+ *   if the sheet or roster changed anything in that list, nothing is added and the admin is asked to check again.
+ *   One AuditLog row, with counts only.
  * - rosterTemplate: makes a blank sheet with the import's columns in the hub's own Google account and shares it
  *   (editor) with the signed-in admin, so importing from it needs no extra sharing.
  *
@@ -45,10 +46,13 @@ var RosterImportApi = (function () {
     try { ss = SpreadsheetApp.openById(id); } catch (e) { return { error: cantOpen() }; }
     try {
       var tab = ss.getSheets()[0];
-      var rows = Math.min(tab.getLastRow(), RosterImport.MAX_ROWS + 50); // a little past the cap, so "too many" can be said
+      var rows = tab.getLastRow();
+      if (rows > RosterImport.MAX_SHEET_ROWS) {
+        return { error: refuse('That sheet goes down to row ' + rows + '. Keep the people in the first ' + RosterImport.MAX_SHEET_ROWS +
+          ' rows (and up to ' + RosterImport.MAX_ROWS + ' people), or split it into two sheets.') };
+      }
       var cols = Math.min(tab.getLastColumn(), 40);
       var values = rows && cols ? tab.getRange(1, 1, rows, cols).getValues() : [];
-      if (tab.getLastRow() > rows) values.push(['more']); // only to be counted as past the cap
       return { values: values, name: String(ss.getName() || '') };
     } catch (e) {
       return { error: cantOpen() };
@@ -56,9 +60,12 @@ var RosterImportApi = (function () {
   }
 
   /** The answer the import screen shows: names, roles, and contact details, for the admin only. */
+  /** A short hash of exactly what would be added, sent back unchanged by the Add button. */
+  function checkCode(p) { return Auth.sha256Hex(RosterImport.fingerprint(p)); }
+
   function preview(p, name) {
     return {
-      ok: true, sheetName: name, rows: p.rows,
+      ok: true, sheetName: name, rows: p.rows, check: checkCode(p),
       add: p.add.map(function (a) {
         return { row: a.row, first_name: a.value.first_name, last_name: a.value.last_name, role: a.value.role, email: a.value.email,
           phone: a.value.phone, family: a.family, newFamily: a.newFamily };
@@ -93,11 +100,13 @@ var RosterImportApi = (function () {
       if (!live) return { ok: false, signedIn: false };
       var p = RosterImport.plan(sheet.values, roster, Db.readTable('Families'), meId);
       if (!p.ok) return p;
-      if (typeof expected !== 'number' || p.add.length !== expected) {
+      if (!p.add.length) return refuse('Nobody new to add.');
+      // The exact list the admin saw: any change to a row to be added (a role, an email, a person swapped) since
+      // Check, in the sheet or on the roster, means checking again.
+      if (typeof expected !== 'string' || expected !== checkCode(p)) {
         return refuse('The sheet or the roster changed since you checked it. Please press Check the sheet again.');
       }
-      if (!p.add.length) return refuse('Nobody new to add.');
-      var famIds = {};
+      var famIds = Object.create(null);
       p.add.forEach(function (a) {
         if (!a.newFamily || famIds[a.familyKey]) return;
         famIds[a.familyKey] = 'fam-' + Utilities.getUuid();
@@ -129,7 +138,7 @@ var RosterImportApi = (function () {
     var email = Access.normalizeEmail(g.s.me.email);
     if (!email) return refuse('Your roster entry has no email to share the template with.');
     var cfg = Db.config();
-    var club = String((cfg && cfg.club_short_name) || '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 40);
+    var club = String((cfg && cfg.values && cfg.values.club_short_name) || '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 40);
     var ss = SpreadsheetApp.create((club ? club + ' ' : '') + 'roster import');
     var tab = ss.getSheets()[0];
     var h = RosterImport.HEADERS;

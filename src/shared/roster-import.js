@@ -19,6 +19,9 @@ var RosterImport = (function () {
   /** The template's columns, in the order of the club's own roster sheet (Owner, Dec 20 2026). */
   var HEADERS = ['Last Name', 'First Name', 'Role', 'Email', 'Phone', 'Family Name'];
   var MAX_ROWS = 300;
+  // How far down a sheet is read. Blank rows between families are fine; a sheet that goes on past this is refused,
+  // never cut short, so nobody below the cut is left out without a word.
+  var MAX_SHEET_ROWS = 2000;
   // Header names each field accepts, compared with letters only, lowercase ("E-mail address" -> "emailaddress").
   var ALIASES = {
     last_name: ['lastname', 'last', 'surname'],
@@ -85,18 +88,19 @@ var RosterImport = (function () {
     var lines = [];
     for (var i = 1; i < values.length; i++) {
       var line = Array.isArray(values[i]) ? values[i] : [];
-      if (line.some(function (c) { return text(c) !== ''; })) lines.push({ row: i + 1, line: line });
+      // Only the import's own columns decide whether a row holds a person (a checkbox in another column reads FALSE).
+      if (Object.keys(cols).some(function (f) { return cols[f] >= 0 && text(line[cols[f]]) !== ''; })) lines.push({ row: i + 1, line: line });
     }
     if (!lines.length) return fail('The sheet has column names but no people yet. Add one row per person under row 1.');
     if (lines.length > MAX_ROWS) return fail('The sheet has ' + lines.length + ' people. Import up to ' + MAX_ROWS + ' at a time.');
 
     var people = (roster || []).filter(function (r) { return text(r.id); });
     var activeFams = (families || []).filter(function (f) { return text(f.id) && A().isActive(f); });
-    var famByName = {};
+    var famByName = Object.create(null); // no inherited keys, so a family named "constructor" is just a name
     activeFams.forEach(function (f) { if (!famByName[key(f.name)]) famByName[key(f.name)] = text(f.id); });
     // Families this import adds get a stand-in id so the roster rules can check them like any other family.
     var newFams = [], checkFams = activeFams.slice();
-    var seenEmail = {}, seenName = {};
+    var seenEmail = Object.create(null), seenName = Object.create(null);
     var added = []; // rows accepted so far, so two rows can't take the same email
     var out = { ok: true, rows: lines.length, add: [], skipped: [], problems: [], newFamilies: newFams };
 
@@ -160,6 +164,17 @@ var RosterImport = (function () {
     return out;
   }
 
+  /**
+   * Text that changes whenever anything to be added changes (a name, role, email, phone, family, or row), so Add can
+   * insist on exactly the list the admin saw. The server hashes it.
+   */
+  function fingerprint(p) {
+    return JSON.stringify((p.add || []).map(function (a) {
+      var v = a.value;
+      return [a.row, v.first_name, v.last_name, v.role, v.email, v.phone, a.family, a.newFamily ? 1 : 0, a.familyKey];
+    }));
+  }
+
   function nameOf(fams, id) {
     var f = fams.filter(function (x) { return text(x.id) === id; })[0];
     return f ? text(f.name) : '';
@@ -176,7 +191,7 @@ var RosterImport = (function () {
     return m ? m[1] : '';
   }
 
-  return { HEADERS: HEADERS, MAX_ROWS: MAX_ROWS, columns: columns, plan: plan, sheetIdFrom: sheetIdFrom };
+  return { HEADERS: HEADERS, MAX_ROWS: MAX_ROWS, MAX_SHEET_ROWS: MAX_SHEET_ROWS, columns: columns, plan: plan, fingerprint: fingerprint, sheetIdFrom: sheetIdFrom };
 })();
 
 if (typeof module !== 'undefined' && module.exports) {
