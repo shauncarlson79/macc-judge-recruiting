@@ -288,3 +288,21 @@ test('Db lookup cache: a lookup tab kept from the lock is never put in the share
   Db.forgetAll(); // the next request
   assert.deepEqual(names(Db.readTable('Families')), ['Theirs'], 'the next request is not handed the older copy');
 });
+
+// S4 (Owner OK, Dec 20 2026): the Roster is kept in the shared 5-minute cache like the other small lists.
+test('Db lookup cache: the Roster is cached between requests, and a save through Db shows at once', () => {
+  const { env, Db } = setup();
+  Db.append('Roster', { id: 'r1', email: 'one@example.com', first_name: 'One', role: 'student', active: 'TRUE' });
+  Db.forgetAll();
+  Db.readTable('Roster'); // read from the sheet and cached
+  const sheet = env.spreadsheet.getSheetByName('Roster');
+  let reads = 0;
+  const real = sheet.getDataRange.bind(sheet);
+  sheet.getDataRange = () => { reads++; return real(); };
+  Db.forgetAll();
+  assert.equal(Array.from(Db.readTable('Roster'), (r) => r.first_name)[0], 'One');
+  assert.equal(reads, 0, 'the next request used the cached copy');
+  Db.withLock(() => { Db.update('Roster', 'id', 'r1', { active: 'FALSE' }); });
+  Db.forgetAll();
+  assert.equal(Array.from(Db.readTable('Roster'), (r) => r.active)[0], 'FALSE', 'a save through Db is seen by the next request');
+});

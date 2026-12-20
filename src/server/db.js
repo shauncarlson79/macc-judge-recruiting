@@ -10,9 +10,10 @@
  *   forgotten when the script lock begins, so anything checked under the lock is always fresh. When the lock ends, the
  *   tabs read under it are kept (Db's own writes keep them in step), so a save doesn't read them again to build its
  *   answer (speed review, Dec 20 2026). Code that writes to a sheet without Db (setup) makes the lock forget them.
- * - The small lists only an admin changes (LOOKUP_TABS) are also kept in the script cache for 5 minutes, like Config,
- *   and all of them come back in one cache call. Reads under the lock always go to the sheet. A write through Db drops
- *   that tab's cached copy after the write is flushed; a hand edit in the sheet shows up within 5 minutes.
+ * - The small lists only an admin changes (LOOKUP_TABS, the Roster included) are also kept in the script cache for 5
+ *   minutes, like Config, and all of them come back in one cache call. Reads under the lock always go to the sheet.
+ *   A write through Db drops that tab's cached copy after the write is flushed (code that writes without Db drops them
+ *   all); a hand edit in the sheet shows up within 5 minutes.
  */
 var Db = (function () {
   'use strict';
@@ -21,7 +22,10 @@ var Db = (function () {
   var lockDepth = 0; // nested withLock calls share one lock
   var CONFIG_CACHE_KEY = 'config:v1';
   var CONFIG_CACHE_SECONDS = 300;
-  var LOOKUP_TABS = ['JudgeTypes', 'Relationships', 'ContactMethods', 'Statuses', 'OrgCategories', 'Families'];
+  // Roster joined them in the speed review (Owner OK, Dec 20 2026): every signed-in call reads it to check the session.
+  // Saves and imports in the hub drop the copy at once; a hand edit in the sheet (such as making someone inactive)
+  // takes up to 5 minutes to show.
+  var LOOKUP_TABS = ['JudgeTypes', 'Relationships', 'ContactMethods', 'Statuses', 'OrgCategories', 'Families', 'Roster'];
   var LOOKUP_CACHE_PREFIX = 'tab:v1:';
   var LOOKUP_CACHE_SECONDS = 300;
 
@@ -152,7 +156,10 @@ var Db = (function () {
     } finally {
       // Tabs read under the lock are kept for the rest of this request: Db's writes kept them in step. A write made
       // straight to a sheet (setup) can't be tracked, so then everything is read again.
-      if (memo.raw) forgetTables();
+      if (memo.raw) { // and their shared copies go too, after the flush below
+        forgetTables();
+        LOOKUP_TABS.forEach(function (n) { memo.dirty[n] = true; });
+      }
       memo.cached = null; // lookups come from the sheet or the shared cache again, as before the lock
       try { SpreadsheetApp.flush(); } finally {
         lockDepth = 0;
