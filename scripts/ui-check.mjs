@@ -456,7 +456,11 @@ async function signIn(page, email) {
   await page.click('#form-log4 button[type=submit]');
   await page.waitForSelector('#view-logdone:not([hidden])');
   check(/Maria Lopez is logged for Sam Evans\.$/.test(await page.textContent('#done-text')), 'wizard: wrong saved message');
-  await page.click('#log-another');
+  // Celebration (Dec 20 2026): a saved ask plays one effect on a layer that ignores taps (Log another is clicked
+  // while it plays), the next save plays a different one, and the layer removes itself after about 2 seconds.
+  check(await page.locator('.fx').count() === 1, 'celebration: nothing played after saving an ask');
+  const firstFx = await page.getAttribute('body', 'data-fx');
+  await page.click('#log-another', { timeout: 2000 });
   await page.waitForSelector('#view-log1:not([hidden])');
   check(await page.inputValue('#log-first') === '', 'wizard: Log another kept the last name');
   await page.fill('#log-first', 'Grace');
@@ -473,6 +477,9 @@ async function signIn(page, email) {
   await page.click('#log-anyway');
   await page.waitForSelector('#view-logdone:not([hidden])');
   check(/2 asks/.test(await page.textContent('#done-goal')), 'wizard: ask count did not go up');
+  check(await page.getAttribute('body', 'data-fx') !== firstFx, 'celebration: the same effect played twice in a row');
+  await page.waitForTimeout(2300);
+  check(await page.locator('.fx').count() === 0, 'celebration: the layer was not removed');
   // The hub (PR 1d-3): counts, lists, a person's status and follow-up, and the next step.
   await page.click('#log-done');
   await page.waitForSelector('#hub:not([hidden])');
@@ -1847,8 +1854,11 @@ for (const theme of ['light', 'dark']) {
   await page.click('#form-log2 button[type=submit]');
   await page.click('#log-method label.chip:has-text("Phone call")');
   await page.click('#form-log3 button[type=submit]');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.click('#form-log4 button[type=submit]');
   await page.waitForSelector('#view-logdone:not([hidden])');
+  check(await page.locator('.fx').count() === 0, 'celebration: played with Reduce motion on');
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.click('#log-done');
   await page.waitForSelector('#view-welcome:not([hidden])');
   await page.click('#sign-out');

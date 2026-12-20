@@ -184,6 +184,24 @@
     @keyframes shine { 0% { background-position: -60% 0; opacity: .9; } 55% { background-position: 160% 0; opacity: .9; } 100% { background-position: 160% 0; opacity: 0; } }
     @media (prefers-reduced-motion: reduce) { .shine::after, .goal-bar i.grow { animation: none; } }
     @media (forced-colors: active) { .shine::after, .goal-bar i.grow { animation: none; } }
+    /* Celebration (Owner, Dec 20 2026): a random 1.8-second effect when an ask is saved. It floats over the page and
+       ignores taps, so the buttons work the whole time. Never for reduced motion or high-contrast mode (celebrate()). */
+    .fx { position: fixed; inset: 0; pointer-events: none; z-index: 50; overflow: hidden; }
+    .fx canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+    .fx-balloon { position: absolute; bottom: -140px; width: 64px; margin-left: -32px; animation: fx-rise var(--d) cubic-bezier(.35, .1, .55, 1) var(--w) both; }
+    .fx-balloon svg { display: block; width: 100%; height: auto; transform-origin: 50% 90%; animation: fx-sway .7s ease-in-out infinite alternate; }
+    @keyframes fx-rise { from { transform: translateY(0) scale(var(--s)); } to { transform: translateY(calc(-100vh - 200px)) scale(var(--s)); } }
+    @keyframes fx-sway { from { transform: rotate(-7deg); } to { transform: rotate(7deg); } }
+    .fx-dance { position: absolute; left: 50%; top: 38%; width: 150px; margin-left: -75px; animation: fx-pop 1.8s ease-in-out both; }
+    .fx-dance svg { display: block; width: 100%; height: auto; transform-origin: 50% 100%; animation: fx-hop .36s ease-in-out 5 alternate; }
+    .fx-note { position: absolute; top: 20%; font: 700 30px var(--body); color: var(--blue); animation: fx-note 1.2s ease-out var(--w) both; }
+    @keyframes fx-pop { 0% { transform: scale(0); opacity: 0; } 12% { transform: scale(1.15); opacity: 1; } 20% { transform: scale(1); } 85% { transform: scale(1); opacity: 1; } 100% { transform: scale(.2); opacity: 0; } }
+    @keyframes fx-hop { from { transform: translate(-16px, 0) rotate(-12deg); } 50% { transform: translate(0, -22px) rotate(0); } to { transform: translate(16px, 0) rotate(12deg); } }
+    @keyframes fx-note { from { transform: translate(0, 0) rotate(0); opacity: 0; } 20% { opacity: 1; } to { transform: translate(var(--x), -110px) rotate(20deg); opacity: 0; } }
+    .fx-bump { animation: fx-bump .5s cubic-bezier(.3, 1.6, .6, 1); transform-origin: 0 50%; }
+    @keyframes fx-bump { 0% { transform: scale(1); } 40% { transform: scale(1.18); } 100% { transform: scale(1); } }
+    @media (prefers-reduced-motion: reduce) { .fx { display: none; } .fx-bump { animation: none; } }
+    @media (forced-colors: active) { .fx { display: none; } .fx-bump { animation: none; } }
     .legend { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 14px; color: var(--muted); margin: 0; padding: 0; list-style: none; }
     .key { display: inline-block; width: 16px; height: 0; margin-right: 6px; vertical-align: middle; border-top: 2.5px solid; }
     .key-area { height: 10px; border-radius: 3px; border-top-color: var(--chart-actual); background: color-mix(in srgb, var(--chart-actual) 22%, transparent); }
@@ -5185,6 +5203,7 @@
         $('done-goal').textContent = fullName(r.actor) + ' has ' + num(r.hub.counts.asks) + (r.hub.counts.asks === 1 ? ' ask' : ' asks') +
           (g.asksPerStudent ? ' so far. The goal is ' + num(g.asksPerStudent) + '.' : ' so far.');
         show('logdone', true);
+        celebrate($('h-logdone'));
       });
     }
 
@@ -5700,6 +5719,181 @@
     var BEAT_S = 1.6;
     function motionOk() {
       return !(window.matchMedia && (matchMedia('(prefers-reduced-motion: reduce)').matches || matchMedia('(forced-colors: active)').matches));
+    }
+
+    // Celebration (Owner, Dec 20 2026): each saved ask plays one random effect, never the same one twice in a row, for
+    // about 1.8 seconds. It draws on a layer that ignores taps, adds no wait, loads nothing and calls no server, and the
+    // layer always removes itself. celebrate(heading) plays one; the heading gives a small bounce.
+    var FX_MS = 1800;
+    var FX_COLORS = ['#e9c46a', '#1f6fb2', '#6fb1ee', '#9c3f8f', '#d47fc6', '#1d7a4a', '#5fd08f', '#f4a261'];
+    var fx = { layer: null, raf: 0, timer: 0, last: '' };
+    function fxPick(a) { return a[Math.floor(Math.random() * a.length)]; }
+    function fxRand(lo, hi) { return lo + Math.random() * (hi - lo); }
+    function fxStop() {
+      cancelAnimationFrame(fx.raf); clearTimeout(fx.timer); fx.raf = 0;
+      if (fx.layer && fx.layer.parentNode) fx.layer.parentNode.removeChild(fx.layer);
+      fx.layer = null;
+    }
+    function fxLayer() {
+      fxStop();
+      var el = document.createElement('div');
+      el.className = 'fx';
+      el.setAttribute('aria-hidden', 'true');
+      document.body.appendChild(el);
+      fx.layer = el;
+      fx.timer = setTimeout(fxStop, FX_MS + 400); // cleans up even if a frame never comes (hidden tab)
+      return el;
+    }
+    // Canvas effects share one small particle loop. spawn adds the first pieces; step (optional) adds more as time passes.
+    function fxCanvas(spawn, step, draw) {
+      var el = fxLayer(), c = document.createElement('canvas'), dpr = Math.min(2, window.devicePixelRatio || 1);
+      var W = window.innerWidth, H = window.innerHeight;
+      c.width = Math.round(W * dpr); c.height = Math.round(H * dpr);
+      el.appendChild(c);
+      var ctx = c.getContext('2d');
+      if (!ctx) { fxStop(); return; }
+      ctx.scale(dpr, dpr);
+      var parts = [], t0 = 0, prev = 0, world = { W: W, H: H, add: function (p) { parts.push(p); } };
+      spawn(world);
+      function frame(now) {
+        if (fx.layer !== el) return;
+        if (!t0) t0 = prev = now;
+        var t = now - t0, dt = Math.min(0.05, (now - prev) / 1000);
+        prev = now;
+        if (t > FX_MS) { fxStop(); return; }
+        if (step) step(world, t);
+        var fade = t > FX_MS - 350 ? (FX_MS - t) / 350 : 1;
+        ctx.clearRect(0, 0, W, H);
+        for (var i = parts.length - 1; i >= 0; i--) {
+          var p = parts[i];
+          p.life -= dt;
+          if (p.life <= 0 || p.y > H + 40) { parts.splice(i, 1); continue; }
+          p.vx *= p.drag; p.vy = p.vy * p.drag + p.g * dt;
+          p.px = p.x; p.py = p.y;
+          p.x += p.vx * dt; p.y += p.vy * dt; p.r += p.vr * dt;
+          ctx.globalAlpha = fade * Math.min(1, p.life / (p.fadeIn || 0.25));
+          draw(ctx, p, t);
+        }
+        ctx.globalAlpha = 1;
+        fx.raf = requestAnimationFrame(frame);
+      }
+      fx.raf = requestAnimationFrame(frame);
+    }
+    function fxConfetti() { // two party cannons, one in each bottom corner
+      fxCanvas(function (w) {
+        for (var side = 0; side < 2; side++) {
+          for (var i = 0; i < 70; i++) {
+            var a = ((side ? -120 : -60) + fxRand(-16, 16)) * Math.PI / 180, sp = fxRand(w.H * 0.9, w.H * 1.5);
+            w.add({ x: side ? w.W + 10 : -10, y: w.H + 10, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, g: 1100, drag: 0.975,
+              r: fxRand(0, 6.3), vr: fxRand(-10, 10), w: fxRand(7, 12), h: fxRand(4, 7), c: fxPick(FX_COLORS), life: 3,
+              round: Math.random() < 0.2, ph: fxRand(0, 6.3) });
+          }
+        }
+      }, null, function (ctx, p, t) {
+        ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.r);
+        ctx.scale(1, Math.cos(p.ph + t / 90)); // flutter
+        ctx.fillStyle = p.c;
+        if (p.round) { ctx.beginPath(); ctx.arc(0, 0, p.h * 0.7, 0, 6.3); ctx.fill(); } else ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+        ctx.restore();
+      });
+    }
+    function fxFireworks() { // four rockets, spaced out, small bursts and no screen flash
+      var rockets = [], launched = 0, plan = [0, 300, 620, 900];
+      fxCanvas(function () {}, function (w, t) {
+        while (launched < plan.length && t >= plan[launched]) {
+          rockets.push({ x: w.W * (0.2 + 0.6 * ((launched * 0.37 + Math.random() * 0.3) % 1)), y: w.H, ty: w.H * fxRand(0.18, 0.38),
+            c: fxPick(FX_COLORS), c2: fxPick(FX_COLORS) });
+          launched++;
+        }
+        for (var i = rockets.length - 1; i >= 0; i--) {
+          var r = rockets[i];
+          r.y -= w.H * 0.035;
+          w.add({ x: r.x + fxRand(-1.5, 1.5), y: r.y, vx: 0, vy: 40, g: 0, drag: 1, r: 0, vr: 0, c: '#f6d98c', life: 0.18, s: 2, fadeIn: 0.18 });
+          if (r.y > r.ty) continue;
+          for (var k = 0; k < 64; k++) {
+            var a = (k / 64) * 6.283 + fxRand(-0.05, 0.05), sp = fxRand(170, 380) * Math.min(1.4, w.W / 600 + 0.6);
+            w.add({ x: r.x, y: r.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, g: 140, drag: 0.965, r: 0, vr: 0,
+              c: k % 3 ? r.c : r.c2, life: fxRand(0.8, 1.1), s: fxRand(3, 4.5), fadeIn: 0.6 });
+          }
+          rockets.splice(i, 1);
+        }
+      }, function (ctx, p) {
+        ctx.strokeStyle = p.c; ctx.lineWidth = p.s; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(p.px, p.py); ctx.lineTo(p.x, p.y); ctx.stroke();
+      });
+    }
+    function fxStars(heading) { // gold stars pop out of the "Saved!" heading's text
+      fxCanvas(function (w) {
+        var b = null;
+        try { var rg = document.createRange(); rg.selectNodeContents(heading); b = rg.getBoundingClientRect(); } catch (e) { b = null; }
+        var ox = b && b.width ? b.left + b.width / 2 : w.W / 2, oy = b && b.height ? b.top + b.height / 2 : w.H / 3;
+        for (var i = 0; i < 28; i++) {
+          var a = (i / 28) * 6.283 + fxRand(-0.1, 0.1), sp = fxRand(260, 560);
+          w.add({ x: ox, y: oy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, g: 260, drag: 0.93, r: fxRand(0, 6.3), vr: fxRand(-6, 6),
+            c: i % 4 ? '#e9c46a' : fxPick(FX_COLORS), life: fxRand(1.1, 1.5), s: fxRand(7, 13), fadeIn: 0.5 });
+        }
+      }, null, function (ctx, p) {
+        ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.r);
+        ctx.fillStyle = p.c; ctx.beginPath();
+        for (var i = 0; i < 10; i++) {
+          var rr = i % 2 ? p.s * 0.45 : p.s, a = -Math.PI / 2 + i * Math.PI / 5;
+          ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+        }
+        ctx.closePath(); ctx.fill();
+        ctx.restore();
+      });
+    }
+    var FX_BALLOON = '<svg viewBox="0 0 64 140" xmlns="http://www.w3.org/2000/svg">' +
+      '<path d="M32 86 C 28 100, 38 112, 30 124 S 34 136, 32 140" fill="none" stroke="#8a97a8" stroke-width="1.5"/>' +
+      '<path d="M28 84 L36 84 L32 78 Z" fill="{c}"/><ellipse cx="32" cy="40" rx="28" ry="36" fill="{c}"/>' +
+      '<ellipse cx="22" cy="26" rx="6" ry="10" fill="#fff" opacity=".35" transform="rotate(-20 22 26)"/></svg>';
+    function fxBalloons() {
+      var el = fxLayer(), n = window.innerWidth < 600 ? 7 : 11;
+      for (var i = 0; i < n; i++) {
+        var b = document.createElement('div');
+        b.className = 'fx-balloon';
+        b.style.left = ((i + 0.5) / n * 100 + fxRand(-4, 4)) + '%';
+        b.style.setProperty('--d', fxRand(1.3, 1.7).toFixed(2) + 's');
+        b.style.setProperty('--w', fxRand(0, 0.25).toFixed(2) + 's');
+        b.style.setProperty('--s', fxRand(0.8, 1.15).toFixed(2));
+        b.innerHTML = FX_BALLOON.split('{c}').join(FX_COLORS[i % FX_COLORS.length]); // safe-html: fixed SVG and a color from FX_COLORS, no user data
+        b.firstChild.style.animationDelay = (-Math.random()).toFixed(2) + 's';
+        el.appendChild(b);
+      }
+    }
+    var FX_STAR = '<svg viewBox="0 0 120 130" xmlns="http://www.w3.org/2000/svg">' +
+      '<path d="M18 70 Q 4 52 10 36" fill="none" stroke="#b3790a" stroke-width="6" stroke-linecap="round"/>' +
+      '<path d="M102 70 Q 116 52 110 36" fill="none" stroke="#b3790a" stroke-width="6" stroke-linecap="round"/>' +
+      '<path d="M48 104 L42 126 M72 104 L78 126" stroke="#b3790a" stroke-width="6" stroke-linecap="round"/>' +
+      '<path d="M60 6 L74 40 L112 42 L82 66 L93 104 L60 83 L27 104 L38 66 L8 42 L46 40 Z" fill="#e9c46a" stroke="#b3790a" stroke-width="3" stroke-linejoin="round"/>' +
+      '<circle cx="50" cy="54" r="5" fill="#16324f"/><circle cx="70" cy="54" r="5" fill="#16324f"/>' +
+      '<path d="M48 66 Q 60 78 72 66" fill="none" stroke="#16324f" stroke-width="4" stroke-linecap="round"/>' +
+      '<circle cx="42" cy="66" r="4" fill="#f4a261" opacity=".6"/><circle cx="78" cy="66" r="4" fill="#f4a261" opacity=".6"/></svg>';
+    function fxDance() { // our own gold star character hops side to side with music notes
+      var el = fxLayer(), d = document.createElement('div');
+      d.className = 'fx-dance';
+      d.innerHTML = FX_STAR; // safe-html: fixed SVG, no user data
+      el.appendChild(d);
+      ['\u266A', '\u266B', '\u266A', '\u266B'].forEach(function (ch, i) {
+        var n = document.createElement('span');
+        n.className = 'fx-note';
+        n.textContent = ch;
+        n.style.left = (i % 2 ? 62 : 22) + '%';
+        n.style.setProperty('--x', (i % 2 ? 30 : -30) + 'px');
+        n.style.setProperty('--w', (0.15 + i * 0.3).toFixed(2) + 's');
+        d.appendChild(n);
+      });
+    }
+    var FX_EFFECTS = { confetti: fxConfetti, balloons: fxBalloons, fireworks: fxFireworks, dance: fxDance, stars: fxStars };
+    function celebrate(heading) {
+      if (!heading || !motionOk()) return;
+      var name = fxPick(Object.keys(FX_EFFECTS).filter(function (k) { return k !== fx.last; }));
+      fx.last = name;
+      try { FX_EFFECTS[name](heading); } catch (e) { fxStop(); return; } // a celebration never breaks the Saved! screen
+      document.body.setAttribute('data-fx', name); // the last effect played; the UI check reads it
+      heading.classList.remove('fx-bump');
+      void heading.offsetWidth; // restart the bounce
+      heading.classList.add('fx-bump');
     }
     function heartbeat(root, lines, ends, big, clip, size) {
       if (!motionOk()) return;
