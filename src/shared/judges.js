@@ -278,6 +278,35 @@ var Judges = (function () {
     return by;
   }
 
+  /**
+   * Speed (Dec 20 2026): the invites that could be the same person as a judge, or a close match, found by lookup
+   * instead of checking every invite against every judge. Every samePerson or nearPerson match shares the judge's
+   * email, phone digits (7 or more), or last name, so the candidates always include them all, in the invites' own
+   * order. Callers still apply samePerson / nearPerson to the candidates, so the rules and results are unchanged.
+   * Returns a function: judge -> invites.
+   */
+  function candidates(invites) {
+    var list = invites || [], byEmail = Object.create(null), byPhone = Object.create(null), byLast = Object.create(null);
+    var put = function (map, key, i) { if (key) (map[key] = map[key] || []).push(i); };
+    list.forEach(function (x, i) {
+      if (!x) return;
+      put(byEmail, A.normalizeEmail(x.email || ''), i);
+      var p = digits(x.phone);
+      put(byPhone, p.length >= 7 ? p : '', i);
+      put(byLast, nameKey(x.last_name), i);
+    });
+    return function (judge) {
+      if (!judge) return [];
+      var seen = Object.create(null), at = [];
+      var add = function (found) { (found || []).forEach(function (i) { if (!seen[i]) { seen[i] = true; at.push(i); } }); };
+      var email = A.normalizeEmail(judge.email || ''), phone = digits(judge.phone), last = nameKey(judge.last_name);
+      if (email) add(byEmail[email]);
+      if (phone.length >= 7) add(byPhone[phone]);
+      if (last) add(byLast[last]);
+      return at.sort(function (a, b) { return a - b; }).map(function (i) { return list[i]; });
+    };
+  }
+
   /** Active judges who are the same person as this invite (an ask being logged): their ids. */
   function judgesFor(invite, rows) {
     return activeRows(rows).filter(function (r) { return samePerson(r, invite); }).map(function (r) { return trimmed(r.id); });
@@ -306,18 +335,20 @@ var Judges = (function () {
       var iid = trimmed(inv.id);
       if (iid && !seen[iid]) { seen[iid] = true; marks.push(iid); }
     };
+    var near = candidates(invites);
     activeRows(rows).forEach(function (r) {
       var id = trimmed(r.id);
       if (only && !only[id]) return;
       var m = first[id];
       var ref = m ? trimmed(m.credited_to_id) : '';
-      (invites || []).forEach(function (x) { if (x && trimmed(x.id) && samePerson(r, x)) mark(x); });
+      var maybe = near(r);
+      maybe.forEach(function (x) { if (x && trimmed(x.id) && samePerson(r, x)) mark(x); });
       if (ref) {
-        var inv = findInvite(r, ref, invites, roster);
+        var inv = findInvite(r, ref, maybe, roster);
         if (inv && trimmed(inv.id) && !trimmed(m.invite_id)) links.push({ judge_id: id, invite_id: trimmed(inv.id), credited_to_id: ref, auto: false });
         return;
       }
-      var found = (invites || []).filter(function (x) { return x && trimmed(x.id) && who[trimmed(x.credited_to_id)] && samePerson(r, x); });
+      var found = maybe.filter(function (x) { return x && trimmed(x.id) && who[trimmed(x.credited_to_id)] && samePerson(r, x); });
       if (!found.length) return;
       var groups = Object.create(null), n = 0;
       found.forEach(function (x) { var g = groupOf(trimmed(x.credited_to_id)); if (!groups[g]) { groups[g] = true; n++; } });
@@ -368,15 +399,17 @@ var Judges = (function () {
     var ids = Object.create(null);
     (invites || []).forEach(function (x) { if (x && trimmed(x.id)) ids[trimmed(x.id)] = true; });
     referrers(roster).forEach(function (p) { ok[p.id] = true; });
-    var can = (invites || []).filter(function (x) { return x && trimmed(x.id) && ok[trimmed(x.credited_to_id)]; });
+    var canBe = function (x) { return x && trimmed(x.id) && ok[trimmed(x.credited_to_id)]; };
+    var lookup = candidates(invites);
     activeRows(rows).forEach(function (r) {
       var id = trimmed(r.id), by = ref[id] || '';
+      if (by && first[id] && ids[trimmed(first[id].invite_id)]) return; // linked to an ask (a refresh or an admin's pick): settled
+      var maybe = lookup(r), can = maybe.filter(canBe);
       var exact = can.filter(function (x) { return samePerson(r, x); });
       var near = can.filter(function (x) { return nearPerson(r, x); });
       var item = null;
-      if (by && first[id] && ids[trimmed(first[id].invite_id)]) return; // linked to an ask (a refresh or an admin's pick): settled
       if (by) {
-        var mine = (invites || []).filter(function (x) { return x && group(x.credited_to_id) === group(by) && samePerson(r, x); });
+        var mine = maybe.filter(function (x) { return x && group(x.credited_to_id) === group(by) && samePerson(r, x); });
         var others = exact.filter(function (x) { return group(x.credited_to_id) !== group(by); });
         if (!mine.length && others.length) item = { kind: 'conflict', list: others };
         else if (!mine.length && near.length) item = { kind: 'close', list: near };
@@ -450,7 +483,7 @@ var Judges = (function () {
     validate: validate, checkReferrer: checkReferrer, referrers: referrers, list: list, totals: totals,
     creditFor: creditFor, findInvite: findInvite, activeRows: activeRows, fullName: fullName, typeIdFor: typeIdFor,
     samePerson: samePerson, nearPerson: nearPerson, judgesFor: judgesFor, refreshPlan: refreshPlan, creditNotes: creditNotes, slotCounts: slotCounts,
-    reviewItems: reviewItems, autoKey: autoKey
+    reviewItems: reviewItems, autoKey: autoKey, candidates: candidates
   };
 })();
 
