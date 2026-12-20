@@ -417,3 +417,23 @@ test('updateInvite: a repeated request id adds one follow-up', () => {
   assert.equal(env.context.updateInvite(parent, 'r-s1', saved, change, 'f0110w-up-0002').ok, true, 'a new id is a new follow-up');
   assert.equal(env.spreadsheet.getSheetByName('Contacts').getLastRow(), 4);
 });
+
+// Review of PR 100: a repeat that was waiting on the lock must find the first save's id as soon as it gets the lock.
+test('logInvite: the request id is kept before the lock is let go, and dropped if the save fails', () => {
+  const env = setupEnv();
+  const parent = env.signIn('parent@example.com');
+  const Db = env.context.Db, plainLock = Db.withLock;
+  const kept = () => [...env.cache.keys()].some((k) => k.startsWith('req:v1:'));
+  let heldWhenDone = null;
+  Db.withLock = (fn) => plainLock(() => { const out = fn(); heldWhenDone = kept(); return out; });
+  assert.equal(env.context.logInvite(parent, 'r-s1', ENTRY, false, 'lock-order-0001').ok, true);
+  assert.equal(heldWhenDone, true, 'kept while the lock was still held');
+  Db.withLock = plainLock;
+  env.cache.clear();
+  const flush = env.context.SpreadsheetApp.flush;
+  env.context.SpreadsheetApp.flush = () => { throw new Error('Service error'); };
+  const r = env.context.logInvite(parent, 'r-s1', { ...ENTRY, first_name: 'Ada', last_name: 'Byron', email: '', phone: '' }, false, 'lock-order-0002');
+  env.context.SpreadsheetApp.flush = flush;
+  assert.equal(r && r.ok, false);
+  assert.equal(kept(), false, 'a save that failed is not remembered as done');
+});

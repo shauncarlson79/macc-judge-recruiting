@@ -2328,6 +2328,96 @@ for (const [width, theme] of [[390, 'light'], [390, 'dark'], [1280, 'light'], [1
   await page.close();
 }
 
+{
+  // Instant saves, review of PR 100: a family with two students, the browser's Back, and two updates to one person.
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(base);
+  await signIn(page, 'parent@example.com');
+  await page.waitForSelector('#view-picker:not([hidden])');
+  await page.click('.person:has-text("Sam")');
+  await page.waitForSelector('#hub:not([hidden])');
+  const preview = (k, v) => page.evaluate(([k, v]) => { window[k] = v; }, [k, v]);
+  const named = async (name) => page.locator(`#hub .prow:has-text("${name}")`).count();
+  const pick = async (who) => {
+    await page.click('#change-person');
+    await page.waitForSelector('#view-picker:not([hidden])');
+    await page.click(`.person:has-text("${who}")`);
+    await page.waitForSelector('#hub:not([hidden])');
+    await page.waitForTimeout(400);
+  };
+  const logOne = async (first, last, credit) => {
+    await page.click('#go-log');
+    await page.waitForSelector('#view-log1:not([hidden])');
+    await page.fill('#log-first', first);
+    await page.fill('#log-last', last);
+    await page.click('#form-log1 button[type=submit]');
+    await page.click('#log-rel label.chip >> nth=0');
+    await page.click('#log-type label.chip:has-text("Community")');
+    await page.click('#form-log2 button[type=submit]');
+    await page.click('#log-method label.chip >> nth=0');
+    await page.click('#form-log3 button[type=submit]');
+    if (credit) await page.selectOption('#log-credit', { label: credit });
+    await page.click('#form-log4 button[type=submit]');
+    await page.waitForSelector('#view-logdone:not([hidden])');
+  };
+  // An ask credited to Sky, answered while Sam's hub is on screen, leaves Sam's hub as it is.
+  await preview('previewSlow', ['logInvite']);
+  await logOne('Hal', 'Sibling', 'Sky Evans');
+  await page.click('#log-done');
+  await page.waitForSelector('#hub:not([hidden])');
+  await page.waitForFunction(() => !/Saving/.test(document.getElementById('msg-welcome').textContent), null, { timeout: 6000 });
+  await preview('previewSlow', null);
+  check(/Sam Evans/.test(await page.textContent('#recruiting-as')) && await named('Hal Sibling') === 0, 'instant review: Sky\u2019s ask showed on Sam\u2019s hub');
+  await logOne('Ivy', 'Mine');
+  await page.click('#log-done');
+  await page.waitForSelector('#hub:not([hidden])');
+  await page.waitForFunction(() => /Saved/.test(document.getElementById('msg-welcome').textContent) || !document.getElementById('hub').hidden);
+  await page.click('#hub .prow:has-text("Ivy Mine")');
+  await page.waitForSelector('#view-person:not([hidden])');
+  check(/Ivy Mine/.test(await page.textContent('#h-person')), 'instant review: Sam\u2019s person page did not open after Sky\u2019s save');
+  await page.click('#person-back');
+  // A failed update on Sam's hub isn't shown on Sky's, can't be lost from there, and is back when Sam's hub reloads.
+  await preview('previewFail', ['updateInvite']);
+  await page.click('#hub .prow:has-text("Ivy Mine")');
+  await page.waitForSelector('#view-person:not([hidden])');
+  await page.click('#person-status label.chip:has-text("Said yes")');
+  await page.click('#form-person button[type=submit]');
+  await page.waitForSelector('#hub-fail:not([hidden])');
+  await pick('Sky');
+  check(await page.isHidden('#hub-fail'), 'instant review: Sam\u2019s failed update showed on Sky\u2019s hub');
+  await pick('Sam');
+  check(!(await page.isHidden('#hub-fail')) && await page.locator('#list-yes .prow:has-text("Ivy Mine")').count() === 1, 'instant review: switching back lost the kept update');
+  await preview('previewFail', null);
+  await page.click('#hub-fail button:has-text("Try again")');
+  await page.waitForFunction(() => /Saved\. Ivy\u2019s update/.test(document.getElementById('msg-welcome').textContent));
+  // Two quick updates to one person: the first fails, the second saves; Open goes back to what's saved, with the first change.
+  await preview('previewFail', ['updateInvite']);
+  await page.click('#hub .prow:has-text("Ivy Mine")');
+  await page.waitForSelector('#view-person:not([hidden])');
+  await page.fill('#person-notes', 'First change');
+  await page.click('#form-person button[type=submit]');
+  await page.waitForSelector('#hub-fail:not([hidden])');
+  await preview('previewFail', null);
+  await page.click('#hub-fail button:has-text("Open Ivy")');
+  await page.waitForSelector('#view-person:not([hidden])');
+  check(await page.inputValue('#person-notes') === 'First change', 'instant review: Open lost the change');
+  await page.click('#person-back');
+  // Leaving a failed "Got it!" with the browser's Back shows the red box on the hub.
+  await preview('previewFail', ['logInvite']);
+  await logOne('Jo', 'Back');
+  await page.waitForSelector('#done-fail:not([hidden])');
+  await page.goBack();
+  await page.waitForSelector('#view-welcome:not([hidden])');
+  check(/Jo Back isn\u2019t logged yet/.test(await page.textContent('#hub-fail')) && !(await page.isHidden('#hub-fail')), 'instant review: Back from a failed save hid its box');
+  await preview('previewFail', null);
+  await page.click('#hub-fail button:has-text("Try again")');
+  await page.waitForFunction(() => /Saved\. Jo Back is logged/.test(document.getElementById('msg-welcome').textContent));
+  check(errors.length === 0, `instant review: errors ${JSON.stringify(errors)}`);
+  await page.close();
+}
+
 await browser.close();
 
 if (problems.length) {

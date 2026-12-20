@@ -1926,8 +1926,9 @@
       say('msg-welcome', '');
       if (hubIsCurrent()) renderHub(state.hub);
       else $('hub').hidden = true;
-      renderJobs(); // a save still on its way, or one that failed
+      doneJob = null; // "Got it!" is left behind, so its save shows here (also after the browser's Back)
       show('welcome', push);
+      renderJobs(); // after show(): a save still on its way, or one that failed
       if (!hubIsFresh()) loadHub();
     }
 
@@ -2108,6 +2109,7 @@
           if (!r.ok) { if (!hubIsCurrent()) say('msg-welcome', r.message || 'Your hub didn’t load. Please try again.', 'error'); return; }
           var shown = currentActor() || state.actors[0];
           if (!shown || shown.id !== actor.id) return;
+          withPending(r); // an update still on its way, or kept after it failed, stays on screen
           state.hub = r;
           if (!$('view-welcome').hidden) renderHub(r);
         })
@@ -2447,9 +2449,11 @@
       }
     });
 
-    function showPerson(id, push) {
+    function showPerson(id, push, asIs) {
       // An update that failed to save opens with the change filled in, on top of what's saved.
-      var failed = jobs.filter(function (j) { return j.kind === 'person' && j.personId === id && j.status === 'failed'; })[0];
+      var failed = asIs ? null : jobs.filter(function (j) {
+        return j.kind === 'person' && j.personId === id && j.actorId === (state.hub && state.hub.actor && state.hub.actor.id) && j.status === 'failed';
+      })[0];
       if (failed) { openFailed(failed); return; }
       var p = state.hub.hub.people.filter(function (x) { return x.id === id; })[0];
       if (!p) { showWelcome(push); return; }
@@ -2546,16 +2550,16 @@
 
     // "Open <name>" on a failed update: the hub goes back to what's saved, and the person page opens with the change filled in.
     function openFailed(job) {
+      var h = state.hub && state.hub.actor && state.hub.actor.id === job.actorId ? state.hub.hub : null;
+      if (!h) return; // that student's hub isn't loaded: the change is kept, and its box shows on their hub
       dropJob(job);
       retryIds[job.key] = job.requestId; // unchanged, it goes with the same id
-      var h = state.hub && state.hub.actor && state.hub.actor.id === job.actorId ? state.hub.hub : null;
-      if (h) {
-        h.people = h.people.map(function (x) { return x.id === job.personId ? job.before : x; });
-        h.counts.said_yes = saidYesCount(h);
-      }
+      h.people = h.people.map(function (x) { return x.id === job.personId ? JSON.parse(JSON.stringify(job.before)) : x; });
+      h.counts.said_yes = saidYesCount(h);
+      // Another update to this person still on its way (or failed) goes back on top.
+      jobs.forEach(function (j) { if (j.kind === 'person' && j.actorId === job.actorId && j.personId === job.personId) applyChange(state.hub, j); });
       renderJobs();
-      if (!h) { showWelcome(true); return; }
-      showPerson(job.personId, true);
+      showPerson(job.personId, true, true);
       var f = job.form;
       if (f.status && !$('person-status').hidden) setChip('pstatus', f.status);
       $('person-notes').value = f.notes;
@@ -5497,10 +5501,22 @@
     }
 
     /** A fresh hub from a save, with any other person's update still on its way (or kept after it failed) put back on top. */
-    function useSavedHub(r, except) {
+    // Only for the student on screen: a save credited to someone else leaves this hub alone (it loads when shown).
+    function useSavedHub(r) {
+      var shown = currentActor() || state.actors[0];
+      if (!r.actor || !shown || r.actor.id !== shown.id) return;
+      withPending(r);
       setHub(r);
-      jobs.forEach(function (j) { if (j !== except && j.kind === 'person' && j.actorId === r.actor.id) applyChange(r, j); });
       if (!$('view-welcome').hidden && hubIsCurrent()) renderHub(state.hub);
+    }
+    /** Puts every update still on its way (or kept after it failed) on top of a fresh hub, each on top of what's saved now. */
+    function withPending(r) {
+      var mine = jobs.filter(function (j) { return j.kind === 'person' && j.actorId === r.actor.id; });
+      mine.forEach(function (j) { // first what's saved now, which "Open" goes back to
+        var saved = r.hub.people.filter(function (x) { return x.id === j.personId; })[0];
+        if (saved) j.before = JSON.parse(JSON.stringify(saved));
+      });
+      mine.forEach(function (j) { applyChange(r, j); });
     }
 
     function saidYesCount(h) {
@@ -5574,8 +5590,10 @@
     function renderJobs() {
       var onDone = !$('view-logdone').hidden;
       var box = clearEl('hub-fail');
+      var shown = currentActor() || state.actors[0];
       jobs.forEach(function (j) {
         if (j === doneJob && onDone) return; // shown on its own screen
+        if (j.kind === 'person' && (!shown || j.actorId !== shown.id)) return; // on that student's hub only
         if (j.status === 'failed' || j.status === 'duplicate') box.appendChild(jobBox(j));
       });
       box.hidden = !box.firstChild;
