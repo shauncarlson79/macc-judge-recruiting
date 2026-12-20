@@ -113,15 +113,21 @@ var InvitesApi = (function () {
    * them (src/shared/judges.js creditFor). The parent is the one being
    * recruited as: the signed-in parent, or a parent an admin is seeing the app as (gate() already checked canActFor).
    */
-  function familyStats(s, parentId, lk, goals, cfg, reg) {
-    var tid = function (v) { return String(v == null ? '' : v).trim(); }; // hand-edited cells may carry spaces
+  function tid(v) { return String(v == null ? '' : v).trim(); } // hand-edited cells may carry spaces
+
+  /** The active students in this parent's family (never the parent), with trimmed ids. */
+  function familyStudents(roster, parentId) {
     var pid = tid(parentId);
-    var parent = s.roster.filter(function (r) { return Access.isValidMember(r) && tid(r.id) === pid; })[0];
+    var parent = roster.filter(function (r) { return Access.isValidMember(r) && tid(r.id) === pid; })[0];
     var fam = parent ? tid(parent.family_id) : '';
     if (!fam) return [];
-    var students = activeStudents(s.roster)
+    return activeStudents(roster)
       .filter(function (r) { return r.role === 'student' && tid(r.family_id) === fam && tid(r.id) !== pid; })
       .map(function (r) { return { id: tid(r.id), first_name: r.first_name, last_initial: r.last_initial, last_name: tid(r.last_name) }; });
+  }
+
+  function familyStats(s, parentId, lk, goals, cfg, reg) {
+    var students = familyStudents(s.roster, parentId);
     if (!students.length) return [];
     var invites = Db.readTable('Invites');
     var today = todayFor(cfg);
@@ -132,6 +138,32 @@ var InvitesApi = (function () {
       return {
         id: st.id, first_name: st.first_name, last_initial: st.last_initial, last_name: st.last_name, asks: c.asks, said_yes: c.said_yes,
         judges: got.judges, slots: got.slots, no_slots: got.no_slots
+      };
+    });
+  }
+
+  /**
+   * Every ask credited to a student in this parent's family, for the lists in the parent's "Me" view (Owner, Dec 20
+   * 2026): one entry per student, shaped like a hub (actor, people, counts). The parent's own tiles and next step never
+   * count them. Their credit notes and slot counts join the hub's, which are keyed by invite id.
+   */
+  function familyAsks(s, parentId, lk, goals, cfg, reg, out) {
+    var students = familyStudents(s.roster, parentId);
+    if (!students.length) return [];
+    var invites = Db.readTable('Invites');
+    var contacts = Db.readTable('Contacts');
+    var today = todayFor(cfg);
+    var add = function (into, from) { Object.keys(from || {}).forEach(function (k) { into[k] = from[k]; }); };
+    return students.map(function (st) {
+      var theirs = invites.filter(function (r) { return tid(r.credited_to_id) === st.id; });
+      var ids = {};
+      theirs.forEach(function (r) { ids[r.id] = true; });
+      var h = Invites.hub(theirs, contacts.filter(function (c) { return ids[c.invite_id]; }), lk.statuses, goals, today, lk.judgeTypes, cfg.timezone);
+      add(out.credit_notes, Judges.creditNotes(theirs, reg.rows, reg.matches, s.roster, st.id, lk.statuses));
+      add(out.slot_counts, Judges.slotCounts(theirs, reg.rows, lk.statuses, reg.matches));
+      return {
+        actor: { id: st.id, first_name: st.first_name, last_initial: st.last_initial, last_name: st.last_name, role: 'student' },
+        hub: { people: h.people, counts: h.counts }
       };
     });
   }
@@ -173,7 +205,11 @@ var InvitesApi = (function () {
     };
     // A parent recruiting as themselves (or an admin seeing the app as that parent) also sees each of their family's
     // students against the same goals.
-    if (actor && actor.role === 'parent') out.family = familyStats(s, actorId, lk, goals, cfg, reg);
+    // Their asks show in the lists too, each with whose it is, so the parent can follow up without switching.
+    if (actor && actor.role === 'parent') {
+      out.family = familyStats(s, actorId, lk, goals, cfg, reg);
+      out.family_asks = familyAsks(s, actorId, lk, goals, cfg, reg, out);
+    }
     return out;
   }
 
