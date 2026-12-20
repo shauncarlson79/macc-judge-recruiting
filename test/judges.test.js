@@ -684,3 +684,32 @@ test('judgeSave: an edit that keeps the referrer keeps when the credit was decid
   assert.equal(plain(env.context.judgeSave(admin, { ...ENTRY, id, referred_by_id: other })).ok, true);
   assert.notEqual(plain(env.context.Db.readTable('Matches'))[0].decided_at, '2026-11-02T12:00:00.000Z');
 });
+
+// Speed (Dec 20 2026): matching looks invites up by email, phone, and last name instead of checking each one against
+// every judge. The lookup must never miss a same-person or close match, and must keep the invites' order.
+test('Judges.candidates: every samePerson or nearPerson invite is found, in the invites\u2019 order', () => {
+  let seed = 11;
+  const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+  const pick = (a) => a[Math.floor(rnd() * a.length)];
+  const FIRST = ['Robert', 'Bob', 'Kate', 'Katelyn', 'Katherine', 'Jim', 'James', 'Ann', 'Zoë', 'A', ''];
+  const LAST = ['Smith', ' smith', 'Jones', "O'Brien", 'OBrien', 'García', 'Lee', ''];
+  const person = () => ({
+    first_name: pick(FIRST), last_name: pick(LAST),
+    email: rnd() < 0.5 ? pick(['a@example.com', ' A@Example.com', 'b@example.com', 'not-an-email', '']) : '',
+    phone: rnd() < 0.5 ? pick(['555-0100', '(555) 0100', '555 0101', '12345', '218-555-0100']) : '',
+  });
+  for (let trial = 0; trial < 200; trial++) {
+    const invites = Array.from({ length: 30 }, (_, i) => ({ id: 'i' + i, ...person() }));
+    if (trial % 4 === 0) invites.splice(5, 0, null); // a damaged row
+    const find = Judges.candidates(invites);
+    for (let j = 0; j < 10; j++) {
+      const judge = person();
+      const want = invites.filter((x) => Judges.samePerson(judge, x) || Judges.nearPerson(judge, x));
+      const got = find(judge);
+      assert.ok(want.every((x) => got.includes(x)), 'no match is missed');
+      assert.deepEqual(got.map((x) => invites.indexOf(x)), got.map((x) => invites.indexOf(x)).slice().sort((a, b) => a - b), 'in order');
+    }
+  }
+  assert.deepEqual(Judges.candidates([])({ email: 'a@example.com' }), []);
+  assert.deepEqual(Judges.candidates(null)(null), []);
+});

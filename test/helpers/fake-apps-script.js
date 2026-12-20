@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const crypto = require('node:crypto');
+const zlib = require('node:zlib');
 
 class FakeRange {
   constructor(sheet, row, col, numRows = 1, numCols = 1) {
@@ -71,6 +72,11 @@ class FakeSpreadsheet {
   addEditor(email) { if (this.failShare) throw new Error('Invalid email'); this.editors.push(email); return this; }
 }
 
+const signed = (buf) => [...buf].map((b) => (b > 127 ? b - 256 : b));
+function fakeBlob(buf, contentType = '') {
+  return { buf, getBytes: () => signed(buf), getDataAsString: () => buf.toString('utf8'), getContentType: () => contentType };
+}
+
 /** A sheet someone else made, with one tab holding these values (row 1 = column names). */
 function sheetFile(values, name = 'Club roster', id) {
   const ss = new FakeSpreadsheet(name, id);
@@ -131,7 +137,8 @@ function createEnv({ trackerId = 'fake-tracker', spreadsheet = new FakeSpreadshe
     CacheService: {
       getScriptCache: () => ({
         get: (k) => (cache.has(k) ? cache.get(k) : null),
-        put: (k, v) => { cache.set(k, v); },
+        // Like Apps Script, a value over 100 KB is refused.
+        put: (k, v) => { if (String(v).length > 100 * 1024) throw new Error('Argument too large: value'); cache.set(k, v); },
         remove: (k) => { cache.delete(k); },
         getAll: (keys) => Object.fromEntries(keys.filter((k) => cache.has(k)).map((k) => [k, cache.get(k)])),
         removeAll: (keys) => { keys.forEach((k) => cache.delete(k)); },
@@ -145,6 +152,12 @@ function createEnv({ trackerId = 'fake-tracker', spreadsheet = new FakeSpreadshe
       // Apps Script returns Java bytes (-128..127).
       computeDigest: (alg, text) => [...crypto.createHash(alg).update(String(text), 'utf8').digest()].map((b) => (b > 127 ? b - 256 : b)),
       getUuid: () => crypto.randomUUID(),
+      // Blobs and gzip, with Java's signed bytes (-128..127) as Apps Script uses.
+      newBlob: (data, contentType) => fakeBlob(typeof data === 'string' ? Buffer.from(data, 'utf8') : Buffer.from(data.map((b) => b & 255)), contentType),
+      gzip: (blob) => fakeBlob(zlib.gzipSync(blob.buf), 'application/x-gzip'),
+      ungzip: (blob) => fakeBlob(zlib.gunzipSync(blob.buf)),
+      base64Encode: (bytes) => Buffer.from(typeof bytes === 'string' ? Buffer.from(bytes, 'utf8') : bytes.map((b) => b & 255)).toString('base64'),
+      base64Decode: (text) => signed(Buffer.from(String(text), 'base64')),
     },
   };
   const context = vm.createContext({ ...globals });

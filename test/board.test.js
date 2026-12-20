@@ -534,3 +534,55 @@ test('clubBoard: a board cached before the 7-day gains and ties (no week) is reb
   assert.ok(r.week && typeof r.week.asks === 'number');
   assert.ok(r.students.by_asks.top.every((x) => typeof x.tied === 'number'));
 });
+
+// Speed review (Dec 20 2026): the hub's club asks without building the whole board, and a cached board that stays
+// under the script cache's 100 KB limit.
+test('Board.totalAsks: the same count as the full board, parents\u2019 asks included', () => {
+  const invites = INVITES.concat([inv('p1', 'r-pa', 'st-asked', '2026-11-20'), inv('p2', 'r-pa', 'st-asked', '2026-11-20', 'jt-parent'),
+    inv('n1', 'nobody', 'st-asked', '2026-11-20'), inv(' ', 'r-s1', 'st-asked', '2026-11-20'), { ...inv('t1', ' r-s1 ', 'st-asked', '2026-11-21') }]);
+  const full = Board.build({ invites, statuses: STATUSES, judgeTypes: TYPES, roster: ROSTER, families: FAMS, recruitingStart: '2026-11-01', today: '2026-11-30' });
+  assert.equal(Board.totalAsks(invites, TYPES, ROSTER), full.total_asks);
+  assert.equal(Board.totalAsks([], TYPES, ROSTER), 0);
+});
+
+test('clubBoard: a board bigger than 100 KB is still cached (gzipped), and reads back the same', () => {
+  const env = setupEnv();
+  const Db = env.context.Db;
+  const many = [];
+  for (let i = 0; i < 400; i++) many.push(student('big' + i, 'Student' + i + 'Firstname', 'L', 'fam-a', { last_name: 'Longlastname' + i }));
+  Db.appendRows('Roster', many);
+  Db.appendRows('Invites', many.map((s, i) => ({ id: 'bi' + i, credited_to_id: s.id, status_id: 'st-asked', judge_type_id: 'jt-community', created_at: '2026-11-' + String(1 + (i % 29)).padStart(2, '0') + 'T15:00:00Z' })));
+  const token = env.signIn('admin@example.com');
+  const first = plain(env.context.clubBoard(token));
+  const raw = env.cache.get('club-board:v1');
+  assert.ok(raw && raw.startsWith('gz:'), 'cached, compressed');
+  const json = JSON.stringify(JSON.parse(Buffer.from(require('node:zlib').gunzipSync(Buffer.from(raw.slice(3), 'base64'))).toString('utf8')));
+  assert.ok(json.length > 100 * 1024, 'too big to cache as plain JSON (' + json.length + ' bytes)');
+  Db.forgetAll();
+  const second = plain(env.context.clubBoard(token));
+  assert.deepEqual(second, first, 'the cached copy gives the same answer');
+});
+
+test('clubBoard: a plain JSON copy cached before compression is still used', () => {
+  const env = setupEnv();
+  const token = env.signIn('parent@example.com');
+  const fresh = plain(env.context.clubBoard(token));
+  const saved = JSON.parse(require('node:zlib').gunzipSync(Buffer.from(env.cache.get('club-board:v1').slice(3), 'base64')).toString('utf8'));
+  saved.total_asks = 99; // marks the copy, to see it was used
+  env.cache.set('club-board:v1', JSON.stringify(saved));
+  assert.equal(plain(env.context.clubBoard(token)).total_asks, 99);
+  assert.notEqual(fresh.total_asks, 99);
+  env.cache.set('club-board:v1', 'gz:not really gzip');
+  assert.equal(plain(env.context.clubBoard(token)).total_asks, fresh.total_asks, 'a damaged copy is rebuilt');
+});
+
+test('hubData: with no cached board, club asks are counted without building the board', () => {
+  const env = setupEnv();
+  const token = env.signIn('parent@example.com');
+  const board = plain(env.context.clubBoard(token));
+  env.cache.delete('club-board:v1');
+  const hub = plain(env.context.hubData(token, 'r-s1'));
+  assert.equal(hub.ok, true);
+  assert.equal(hub.club.asks, board.total_asks);
+  assert.equal(env.cache.has('club-board:v1'), false, 'the board was not built for one number');
+});

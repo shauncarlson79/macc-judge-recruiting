@@ -6,8 +6,10 @@
  * - Every write holds the script lock, so two people saving at once can't collide.
  * - Cells are plain text; values that a spreadsheet would treat as a formula are stored as text.
  * - Nothing here logs or returns data to anyone; callers decide what a person may see.
- * - Speed: each request (one Apps Script execution) opens the spreadsheet once and reads each tab once. A tab read is
- *   reused until a write or the script lock begins or ends, so anything checked under the lock is always fresh.
+ * - Speed: each request (one Apps Script execution) opens the spreadsheet once and reads each tab once. Reads are
+ *   forgotten when the script lock begins, so anything checked under the lock is always fresh. When the lock ends, the
+ *   tabs read under it are kept (Db's own writes keep them in step), so a save doesn't read them again to build its
+ *   answer (speed review, Dec 20 2026). Code that writes to a sheet without Db (setup) makes the lock forget them.
  * - The small lists only an admin changes (LOOKUP_TABS) are also kept in the script cache for 5 minutes, like Config,
  *   and all of them come back in one cache call. Reads under the lock always go to the sheet. A write through Db drops
  *   that tab's cached copy after the write is flushed; a hand edit in the sheet shows up within 5 minutes.
@@ -26,9 +28,10 @@ var Db = (function () {
   // Per-execution memory. Apps Script starts every request with fresh globals, so none of this outlives one request.
   // cached: the lookup tabs found in the script cache (null until first asked); dirty: lookup tabs written under the lock.
   // grids: each tab's cells as last read or written by this request, so a run of writes to one tab reads it once.
-  var memo = { ss: null, sheets: Object.create(null), tables: Object.create(null), grids: Object.create(null), cached: null, dirty: Object.create(null) };
+  // raw: something outside Db asked for the spreadsheet or a tab under the lock, so it may have written to it directly.
+  var memo = { ss: null, sheets: Object.create(null), tables: Object.create(null), grids: Object.create(null), cached: null, dirty: Object.create(null), raw: false };
 
-  /** Forgets every tab read (not the open spreadsheet). Called whenever the lock begins or ends. */
+  /** Forgets every tab read (not the open spreadsheet). Called when the lock begins, and when it ends after raw access. */
   // The cached lookups go too: one fetched before the lock may be one another request has since changed and dropped.
   function forgetTables() { memo.tables = Object.create(null); memo.grids = Object.create(null); memo.cached = null; }
 
@@ -51,7 +54,7 @@ var Db = (function () {
   function locked(fn) { return lockDepth > 0 ? fn() : withLock(fn); }
 
   /** Forgets everything, as a new request would. Tests call it between browser calls. */
-  function forgetAll() { memo = { ss: null, sheets: Object.create(null), tables: Object.create(null), grids: Object.create(null), cached: null, dirty: Object.create(null) }; }
+  function forgetAll() { memo = { ss: null, sheets: Object.create(null), tables: Object.create(null), grids: Object.create(null), cached: null, dirty: Object.create(null), raw: false }; }
 
   function isLookup(name) { return LOOKUP_TABS.indexOf(name) >= 0; }
 
@@ -143,10 +146,14 @@ var Db = (function () {
     lock.waitLock(LOCK_WAIT_MS);
     lockDepth = 1;
     forgetTables(); // someone else may have written while we waited
+    memo.raw = false;
     try {
       return fn();
     } finally {
-      forgetTables(); // our own writes, including any made straight to a sheet (setup)
+      // Tabs read under the lock are kept for the rest of this request: Db's writes kept them in step. A write made
+      // straight to a sheet (setup) can't be tracked, so then everything is read again.
+      if (memo.raw) forgetTables();
+      memo.cached = null; // lookups come from the sheet or the shared cache again, as before the lock
       try { SpreadsheetApp.flush(); } finally {
         lockDepth = 0;
         // After the flush, so no one can cache the old rows again between our write and its save.
@@ -165,6 +172,9 @@ var Db = (function () {
     var rows = memo.tables[name];
     if (!rows && lockDepth === 0 && isLookup(name)) rows = cachedLookups()[name]; // under the lock: always the sheet
     if (!rows) {
+      // Only a copy read from the sheet just now may go in the shared cache: one kept from this request's lock may
+      // already be older than another request's write (review of PR 99).
+      var fresh = !memo.grids[name];
       var values = gridOf(name);
       var headers = gridHeaders(values);
       rows = !headers.length ? [] : values.slice(1)
@@ -175,7 +185,7 @@ var Db = (function () {
           return obj;
         });
       memo.tables[name] = rows;
-      if (lockDepth === 0 && isLookup(name)) {
+      if (fresh && lockDepth === 0 && isLookup(name)) {
         try { CacheService.getScriptCache().put(LOOKUP_CACHE_PREFIX + name, JSON.stringify(rows), LOOKUP_CACHE_SECONDS); } catch (e) { /* too big to cache: fine */ }
       }
     }
@@ -300,9 +310,13 @@ var Db = (function () {
     dropLookupCache(LOOKUP_TABS);
   }
 
+  /** open() and sheet() for code outside Db, which may write without Db: the lock then forgets its reads (see raw). */
+  function openRaw() { memo.raw = true; return open(); }
+  function sheetRaw(name, ss) { memo.raw = true; return sheet(name, ss); }
+
   return {
-    open: open,
-    sheet: sheet,
+    open: openRaw,
+    sheet: sheetRaw,
     headersOf: headersOf,
     toCell: toCell,
     fromCell: fromCell,
