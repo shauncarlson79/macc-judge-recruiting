@@ -713,3 +713,59 @@ test('Judges.candidates: every samePerson or nearPerson invite is found, in the 
   assert.deepEqual(Judges.candidates([])({ email: 'a@example.com' }), []);
   assert.deepEqual(Judges.candidates(null)(null), []);
 });
+
+// S5 (speed review, Dec 20 2026): Refresh now and Save all send their writes together, a few per tab.
+test('judgesRefresh and judgesAssign: 20 judges are written in a handful of sheet writes, with the same result', () => {
+  const env = setupEnv();
+  const Db = env.context.Db;
+  const admin = env.signIn('admin@example.com');
+  const judges = [], asks = [];
+  for (let i = 0; i < 20; i++) {
+    judges.push({ id: 'rj-' + i, first_name: 'Judge' + i, last_name: 'Ng', email: `j${i}@example.com`, slots: '1', active: 'TRUE' });
+    asks.push(inv('i-' + i, i % 2 ? 'r-s1' : 'r-s3', { first_name: 'Judge' + i, last_name: 'Ng', email: `j${i}@example.com` }));
+    asks.push(inv('i-other' + i, 'r-s1', { first_name: 'Other' + i, last_name: 'Ng', email: `o${i}@example.com` }));
+  }
+  Db.appendRows('RegisteredJudges', judges);
+  Db.appendRows('Invites', asks);
+  const sh = env.spreadsheet.getSheetByName('Invites');
+  const protos = [sh.getRange(1, 1).constructor.prototype, sh.getRangeList([]).constructor.prototype];
+  const count = (fn) => {
+    let n = 0; const saved = [];
+    protos.forEach((P) => ['setValues', 'setValue'].forEach((k) => { const f = P[k]; saved.push([P, k, f]); P[k] = function () { n++; return f.apply(this, arguments); }; }));
+    try { return [plain(fn()), n]; } finally { saved.forEach(([P, k, f]) => { P[k] = f; }); }
+  };
+  const [r, refreshWrites] = count(() => env.context.judgesRefresh(admin));
+  assert.deepEqual(r.refresh, { marked: 20, linked: 20, credited: 20 });
+  assert.ok(refreshWrites <= 8, `Refresh now: ${refreshWrites} writes`);
+  const status = Object.fromEntries(Db.readTable('Invites').map((x) => [x.id, x.status_id]));
+  for (let i = 0; i < 20; i++) { assert.equal(status['i-' + i], 'st-registered'); assert.equal(status['i-other' + i], 'st-asked'); }
+  assert.equal(Db.readTable('Matches').filter((m) => m.method === 'auto' && m.invite_id.startsWith('i-')).length, 20);
+  assert.equal(Db.readTable('RegisteredJudges').filter((j) => j.referred_by_text === 'Sam Evans').length, 10);
+  // Save all: every judge to Robin's family.
+  const [a, assignWrites] = count(() => env.context.judgesAssign(admin, judges.map((j) => ({ id: j.id, referred_by_id: 'r-s3' }))));
+  assert.equal(a.ok, true, a.message);
+  assert.ok(assignWrites <= 8, `Save all: ${assignWrites} writes`);
+  assert.equal(Db.readTable('RegisteredJudges').filter((j) => j.referred_by_text === 'Robin S.').length, 20);
+  assert.deepEqual([...new Set(Db.readTable('Matches').map((m) => m.credited_to_id))], ['r-s3']); // Robin's already: kept as auto
+  assert.equal(env.lock.held, false);
+});
+
+// Review of PR 102: Save all changes "Keep as is" choices only once its sheet writes went through.
+test('judgesAssign: if the sheet write fails, a kept Unassigned choice stays kept', () => {
+  const env = setupEnv();
+  const admin = env.signIn('admin@example.com');
+  const id = env.context.judgeSave(admin, { ...ENTRY, referred_by_id: '' }).saved;
+  env.props.set('UNASSIGNED_KEEP_' + id, 'auto:i-kept');
+  const sh = env.spreadsheet.getSheetByName('RegisteredJudges');
+  const protos = [sh.getRange(1, 1).constructor.prototype, sh.getRangeList([]).constructor.prototype];
+  const saved = protos.map((P) => [P, P.setValues, P.setValue]);
+  protos.forEach((P) => { P.setValues = () => { throw new Error('Sheets error'); }; P.setValue = P.setValues; });
+  try {
+    assert.throws(() => env.context.JudgesApi.judgesAssign(admin, [{ id, referred_by_id: 'r-s1' }]), /Sheets error/);
+  } finally { saved.forEach(([P, a, b]) => { P.setValues = a; P.setValue = b; }); }
+  assert.equal(env.props.get('UNASSIGNED_KEEP_' + id), 'auto:i-kept');
+  assert.equal(env.lock.held, false);
+  // When it goes through, the choice is dropped (the judge has a referrer now).
+  assert.equal(plain(env.context.judgesAssign(admin, [{ id, referred_by_id: 'r-s1' }])).ok, true);
+  assert.equal(env.props.get('UNASSIGNED_KEEP_' + id), undefined);
+});

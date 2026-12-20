@@ -34,6 +34,21 @@ class FakeRange {
   setDataValidation(v) { this.sheet.validations.push({ row: this.row, col: this.col, numRows: this.numRows, v }); return this; }
 }
 
+// Sheet.getRangeList: single cells in A1 notation ("C12"), one value or number format for all of them.
+class FakeRangeList {
+  constructor(sheet, a1s) {
+    this.cells = a1s.map((a1) => {
+      const m = /^([A-Z]+)([0-9]+)$/.exec(a1);
+      if (!m) throw new Error('getRangeList: only single cells here, got ' + a1);
+      const col = [...m[1]].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0);
+      return { row: Number(m[2]), col };
+    });
+    this.sheet = sheet;
+  }
+  setValue(v) { this.cells.forEach(({ row, col }) => this.sheet.write(row, col, v)); return this; }
+  setNumberFormat(f) { this.cells.forEach(({ row, col }) => this.sheet.formats.push({ row, col, numRows: 1, numCols: 1, f })); return this; }
+}
+
 class FakeSheet {
   constructor(name) { this.name = name; this.rows = []; this.frozen = 0; this.formats = []; this.formulas = []; this.styles = []; this.notes = []; this.validations = []; }
   cell(r, c) { return (this.rows[r - 1] && this.rows[r - 1][c - 1] !== undefined) ? this.rows[r - 1][c - 1] : ''; }
@@ -57,6 +72,7 @@ class FakeSheet {
   }
   getMaxRows() { return Math.max(1000, this.rows.length); }
   getRange(row, col, numRows, numCols) { return new FakeRange(this, row, col, numRows, numCols); }
+  getRangeList(a1s) { return new FakeRangeList(this, a1s); }
   // Like Apps Script: from A1 to the last row and column with data, at least one cell.
   getDataRange() { return new FakeRange(this, 1, 1, Math.max(this.getLastRow(), 1), Math.max(this.getLastColumn(), 1)); }
   setFrozenRows(n) { this.frozen = n; }

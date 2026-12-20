@@ -74,7 +74,7 @@ for (const [width, theme] of [[390, 'light'], [390, 'dark'], [1280, 'light'], [1
   await page.screenshot({ path: join(out, `${tag}-5-welcome.png`), fullPage: true });
 
   await page.reload();
-  await page.waitForSelector('#view-welcome:not([hidden])');
+  await page.waitForSelector('#hub:not([hidden])'); // the opening frame shows first, then the hub
   check(/Sam Evans/.test(await page.textContent('#recruiting-as')), `${tag}: sign-in not remembered after reload`);
   await page.click('#sign-out');
   await page.waitForSelector('#view-public:not([hidden])');
@@ -160,14 +160,14 @@ async function signIn(page, email) {
   await page.click('.person >> nth=2');
   await page.waitForSelector('#view-welcome:not([hidden])');
   await page.reload();
-  await page.waitForSelector('#view-welcome:not([hidden])');
+  await page.waitForSelector('#hub:not([hidden])'); // after the opening frame
   await page.goBack();
   await page.waitForSelector('#view-picker:not([hidden])');
   check(await page.locator('.person').count() === 3, 'Back after reload showed an empty picker');
   // A returning visit (fresh history): Change who's recruiting, then Back, returns to welcome.
   const again = await ctx.newPage();
   await again.goto(base);
-  await again.waitForSelector('#view-welcome:not([hidden])');
+  await again.waitForSelector('#hub:not([hidden])');
   await again.click('#change-person');
   await again.waitForSelector('#view-picker:not([hidden])');
   await again.goBack();
@@ -2482,6 +2482,70 @@ for (const [width, theme] of [[390, 'light'], [390, 'dark'], [1280, 'light'], [1
   await page.click('#hub-fail button:has-text("Try again")');
   await page.waitForFunction(() => /Saved\. Jo Back is logged/.test(document.getElementById('msg-welcome').textContent));
   check(errors.length === 0, `instant review: errors ${JSON.stringify(errors)}`);
+  await page.close();
+}
+
+{
+  // Faster open (Dec 20 2026): a device with a saved sign-in opens to the hub's frame, not the public page.
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(base);
+  await signIn(page, 'parent@example.com');
+  await page.waitForSelector('#view-picker:not([hidden])');
+  await page.click('.person >> nth=1');
+  await page.waitForSelector('#hub:not([hidden])');
+  // Slow answer: the frame shows at once, with nothing to tap that needs the sign-in.
+  await page.goto(base + '?slowopen');
+  await page.waitForSelector('#view-welcome:not([hidden])', { timeout: 1000 });
+  check(await page.isHidden('#view-public'), 'open: the public page showed for a signed-in device');
+  check(await page.textContent('#h-welcome') === 'Welcome back' && /Loading your hub/.test(await page.textContent('#msg-welcome')), 'open: no Welcome back / Loading');
+  check(await page.isVisible('#hub-skel') && await page.isHidden('#go-log') && await page.isHidden('#sign-out'), 'open: frame shows the wrong parts');
+  await audit(page, 'open frame');
+  await page.waitForSelector('#hub:not([hidden])', { timeout: 6000 });
+  check(/Welcome, /.test(await page.textContent('#h-welcome')) && await page.isHidden('#hub-skel') && await page.isVisible('#go-log'), 'open: the hub did not replace the frame');
+  // Help opened from the frame stays open when the sign-in check answers, and its Back lands on the hub (review of PR 101).
+  await page.goto(base + '?slowopen');
+  await page.waitForSelector('#view-welcome:not([hidden])', { timeout: 1000 });
+  await page.click('#go-help');
+  await page.waitForSelector('#view-help:not([hidden])');
+  await page.waitForTimeout(3600);
+  check(await page.isVisible('#view-help') && await page.isVisible('#help-print'), 'open: Help was closed (or stayed signed-out) when the sign-in check answered');
+  await page.click('#help-back');
+  await page.waitForSelector('#hub:not([hidden])');
+  // Back from Help while still opening returns to the frame.
+  await page.goto(base + '?slowopen');
+  await page.waitForSelector('#view-welcome:not([hidden])', { timeout: 1000 });
+  await page.click('#go-help');
+  await page.waitForSelector('#view-help:not([hidden])');
+  await page.click('#help-back');
+  check(await page.isVisible('#view-welcome') && await page.isVisible('#hub-skel'), 'open: Back from Help left the opening frame');
+  await page.waitForSelector('#hub:not([hidden])', { timeout: 6000 });
+  // Signed out in another tab while opening: the public page, not a stuck frame.
+  await page.goto(base + '?slowopen');
+  await page.waitForSelector('#view-welcome:not([hidden])', { timeout: 1000 });
+  const kept = await page.evaluate(() => localStorage.getItem('macc.token'));
+  await page.evaluate(() => localStorage.removeItem('macc.token'));
+  await page.waitForSelector('#view-public:not([hidden])', { timeout: 6000 });
+  await page.evaluate((t) => localStorage.setItem('macc.token', t), kept); // signed in again for the steps below
+  await page.goto(base);
+  await page.waitForSelector('#hub:not([hidden])');
+  // Server not reachable: say so, keep the sign-in, Try again works.
+  await page.addInitScript(() => { window.previewOffline = true; });
+  await page.goto(base);
+  await page.waitForSelector('#open-retry:not([hidden])');
+  check(/couldn\u2019t reach the hub/.test(await page.textContent('#msg-welcome')) && await page.isVisible('#sign-out'), 'open: no trouble message or Sign out');
+  check(await page.evaluate(() => !!localStorage.getItem('macc.token')), 'open: a dropped connection forgot the sign-in');
+  await page.evaluate(() => { window.previewOffline = false; });
+  await page.click('#open-retry');
+  await page.waitForSelector('#hub:not([hidden])');
+  check(await page.isHidden('#open-retry'), 'open: Try again stayed after the hub loaded');
+  // A sign-in that ended: the public page, as before.
+  await page.addInitScript(() => { window.previewOffline = false; window.previewEndSession = true; });
+  await page.goto(base);
+  await page.waitForSelector('#view-public:not([hidden])');
+  check(await page.evaluate(() => !localStorage.getItem('macc.token')), 'open: an ended sign-in was kept');
+  check(errors.length === 0, `open: errors ${JSON.stringify(errors)}`);
   await page.close();
 }
 
