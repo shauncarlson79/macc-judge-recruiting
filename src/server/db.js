@@ -14,6 +14,9 @@
  *   minutes, like Config, and all of them come back in one cache call. Reads under the lock always go to the sheet.
  *   A write through Db drops that tab's cached copy after the write is flushed (code that writes without Db drops them
  *   all); a hand edit in the sheet shows up within 5 minutes.
+ * - Db.batch(fn), under the lock: fn's writes change this request's copy at once (so its reads see them) and reach
+ *   the sheet together when fn returns, a few grouped writes per tab instead of one per row (speed review S5,
+ *   Dec 20 2026). If fn fails, none of its writes are made.
  */
 var Db = (function () {
   'use strict';
@@ -33,7 +36,8 @@ var Db = (function () {
   // cached: the lookup tabs found in the script cache (null until first asked); dirty: lookup tabs written under the lock.
   // grids: each tab's cells as last read or written by this request, so a run of writes to one tab reads it once.
   // raw: something outside Db asked for the spreadsheet or a tab under the lock, so it may have written to it directly.
-  var memo = { ss: null, sheets: Object.create(null), tables: Object.create(null), grids: Object.create(null), cached: null, dirty: Object.create(null), raw: false };
+  // batch: the writes Db.batch is holding back, per tab (null outside a batch).
+  var memo = { ss: null, sheets: Object.create(null), tables: Object.create(null), grids: Object.create(null), cached: null, dirty: Object.create(null), raw: false, batch: null };
 
   /** Forgets every tab read (not the open spreadsheet). Called when the lock begins, and when it ends after raw access. */
   // The cached lookups go too: one fetched before the lock may be one another request has since changed and dropped.
@@ -41,6 +45,7 @@ var Db = (function () {
 
   /** Every cell of a tab (header row first), read once and then kept in step with this request's own writes. */
   function gridOf(name) {
+    if (!memo.grids[name] && memo.batch && memo.batch[name]) flushTab(name); // rows held back for a tab not read yet
     if (!memo.grids[name]) memo.grids[name] = sheet(name).getDataRange().getValues();
     return memo.grids[name];
   }
@@ -58,7 +63,7 @@ var Db = (function () {
   function locked(fn) { return lockDepth > 0 ? fn() : withLock(fn); }
 
   /** Forgets everything, as a new request would. Tests call it between browser calls. */
-  function forgetAll() { memo = { ss: null, sheets: Object.create(null), tables: Object.create(null), grids: Object.create(null), cached: null, dirty: Object.create(null), raw: false }; }
+  function forgetAll() { memo = { ss: null, sheets: Object.create(null), tables: Object.create(null), grids: Object.create(null), cached: null, dirty: Object.create(null), raw: false, batch: null }; }
 
   function isLookup(name) { return LOOKUP_TABS.indexOf(name) >= 0; }
 
@@ -144,7 +149,7 @@ var Db = (function () {
   function withLock(fn) {
     if (lockDepth > 0) {
       lockDepth++;
-      try { return fn(); } finally { lockDepth--; forgetTables(); } // fn may have written straight to a sheet
+      try { return fn(); } finally { lockDepth--; flushBatch(); forgetTables(); } // fn may have written straight to a sheet
     }
     var lock = LockService.getScriptLock();
     lock.waitLock(LOCK_WAIT_MS);
@@ -209,11 +214,13 @@ var Db = (function () {
       var sh = sheet(name);
       // A tab this request already read is not read again (AuditLog and Sessions, never read whole, use the header row).
       var grid = memo.grids[name] || null;
-      var headers = grid ? gridHeaders(grid) : headersOf(sh);
+      var held = memo.batch && memo.batch[name] && memo.batch[name].headers; // a batch reads the header row once
+      var headers = grid ? gridHeaders(grid) : held || headersOf(sh);
       if (headers.length === 0) throw new Error('The "' + name + '" tab has no header row. Run setup() from the Apps Script editor.');
       var row = headers.map(function (h) { return toCell(obj[h]); });
       delete memo.tables[name]; // a write always drops this tab's cached read, also inside an outer lock
       lookupWritten(name);
+      if (memo.batch) { holdRows(name, sh, grid, headers, [row]); return true; }
       var range = sh.getRange((grid ? grid.length : sh.getLastRow()) + 1, 1, 1, headers.length);
       range.setNumberFormat('@');
       range.setValues([row]);
@@ -231,11 +238,13 @@ var Db = (function () {
     return locked(function () {
       var sh = sheet(name);
       var grid = memo.grids[name] || null;
-      var headers = grid ? gridHeaders(grid) : headersOf(sh);
+      var held = memo.batch && memo.batch[name] && memo.batch[name].headers;
+      var headers = grid ? gridHeaders(grid) : held || headersOf(sh);
       if (headers.length === 0) throw new Error('The "' + name + '" tab has no header row. Run setup() from the Apps Script editor.');
       var rows = objs.map(function (obj) { return headers.map(function (h) { return toCell(obj[h]); }); });
       delete memo.tables[name];
       lookupWritten(name);
+      if (memo.batch) { holdRows(name, sh, grid, headers, rows); return rows.length; }
       var range = sh.getRange((grid ? grid.length : sh.getLastRow()) + 1, 1, rows.length, headers.length);
       range.setNumberFormat('@');
       range.setValues(rows);
@@ -284,7 +293,8 @@ var Db = (function () {
       for (var i = 1; i < grid.length; i++) {
         var cells = grid[i];
         if (fromCell(cells[keyCol]).trim() === target && also(cells)) { // both sides trimmed, like Stats.series
-          runs.forEach(function (r) {
+          if (memo.batch) holdCells(name, i + 1, cells, cols, valueAt);
+          else runs.forEach(function (r) {
             var values = [];
             for (var c = r.start; c <= r.end; c++) values.push(valueAt[c]);
             sh.getRange(i + 1, r.start + 1, 1, values.length).setNumberFormat('@').setValues([values]);
@@ -295,6 +305,135 @@ var Db = (function () {
         }
       }
       return matched;
+    });
+  }
+
+  // ---- Db.batch (speed review S5) ----
+
+  function batchTab(name) {
+    if (!memo.batch[name]) memo.batch[name] = { appendFrom: 0, width: 0, headers: null, inGrid: false, rows: [], cells: Object.create(null) };
+    return memo.batch[name];
+  }
+
+  /** Appended rows held back: in this request's grid when the tab was read, else in the batch itself. */
+  function holdRows(name, sh, grid, headers, rows) {
+    var t = batchTab(name);
+    if (!t.appendFrom) {
+      t.appendFrom = (grid ? grid.length : sh.getLastRow()) + 1;
+      t.width = headers.length;
+      t.headers = grid ? null : headers;
+      t.inGrid = !!grid;
+    }
+    rows.forEach(function (r) { if (t.inGrid) grid.push(r.slice()); else t.rows.push(r.slice()); });
+  }
+
+  /** An update held back: the grid row changes now; the sheet gets the changed cells when the batch ends. */
+  function holdCells(name, sheetRow, cells, cols, valueAt) {
+    var t = batchTab(name);
+    cols.forEach(function (c) { cells[c] = valueAt[c]; });
+    if (t.appendFrom && t.inGrid && sheetRow >= t.appendFrom) return; // a row appended in this batch: written whole
+    var held = t.cells[sheetRow] || (t.cells[sheetRow] = Object.create(null));
+    cols.forEach(function (c) { held[c] = valueAt[c]; });
+  }
+
+  function colLetters(c) { // 0-based column to A1 letters
+    var s = '';
+    for (var n = c + 1; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s;
+    return s;
+  }
+
+  /** Runs of side-by-side columns in one row: [{ row, start, end, values }]. */
+  function rowRuns(row, cols, valueOf) {
+    var out = [];
+    cols.forEach(function (c) {
+      var last = out[out.length - 1];
+      if (last && last.end === c - 1) { last.end = c; last.values.push(valueOf(c)); } else out.push({ row: row, start: c, end: c, values: [valueOf(c)] });
+    });
+    return out;
+  }
+
+  /**
+   * Writes held-back cells in few calls: runs of the same columns on rows next to each other go as one block; a value
+   * repeated down a column on rows apart (an "updated_at" or a status) goes as one range list; the rest row by row.
+   * Cells that didn't change are never written.
+   */
+  function writeCells(sh, held) {
+    var segs = [];
+    Object.keys(held).map(Number).sort(function (a, b) { return a - b; }).forEach(function (row) {
+      var cols = Object.keys(held[row]).map(Number).sort(function (a, b) { return a - b; });
+      segs = segs.concat(rowRuns(row, cols, function (c) { return held[row][c]; }));
+    });
+    segs.sort(function (a, b) { return a.start - b.start || a.end - b.end || a.row - b.row; });
+    var blocks = [];
+    segs.forEach(function (sg) {
+      var last = blocks[blocks.length - 1];
+      if (last && last.start === sg.start && last.end === sg.end && last.row + last.values.length === sg.row) last.values.push(sg.values);
+      else blocks.push({ row: sg.row, start: sg.start, end: sg.end, values: [sg.values] });
+    });
+    var groups = Object.create(null), order = [], single = Object.create(null);
+    blocks.forEach(function (b) {
+      if (b.values.length > 1) { // rows next to each other: one block
+        sh.getRange(b.row, b.start + 1, b.values.length, b.end - b.start + 1).setNumberFormat('@').setValues(b.values);
+        return;
+      }
+      b.values[0].forEach(function (v, k) {
+        var key = (b.start + k) + '|' + v;
+        if (!groups[key]) { groups[key] = { col: b.start + k, value: v, rows: [] }; order.push(key); }
+        groups[key].rows.push(b.row);
+      });
+    });
+    order.forEach(function (key) {
+      var g = groups[key];
+      if (g.rows.length === 1) { (single[g.rows[0]] || (single[g.rows[0]] = Object.create(null)))[g.col] = g.value; return; }
+      for (var i = 0; i < g.rows.length; i += 200) { // a few hundred ranges per call at most
+        var a1 = g.rows.slice(i, i + 200).map(function (r) { return colLetters(g.col) + r; });
+        sh.getRangeList(a1).setNumberFormat('@').setValue(g.value);
+      }
+    });
+    Object.keys(single).map(Number).sort(function (a, b) { return a - b; }).forEach(function (row) {
+      var cols = Object.keys(single[row]).map(Number).sort(function (a, b) { return a - b; });
+      rowRuns(row, cols, function (c) { return single[row][c]; }).forEach(function (r) {
+        sh.getRange(row, r.start + 1, 1, r.values.length).setNumberFormat('@').setValues([r.values]);
+      });
+    });
+  }
+
+  /** Writes one tab's held-back rows and cells. */
+  function flushTab(name) {
+    var t = memo.batch[name];
+    delete memo.batch[name];
+    var sh = sheet(name);
+    if (t.appendFrom) {
+      var grid = memo.grids[name];
+      var rows = !t.inGrid ? t.rows : (grid || []).slice(t.appendFrom - 1).map(function (r) { return r.slice(0, t.width); });
+      if (rows.length) sh.getRange(t.appendFrom, 1, rows.length, t.width).setNumberFormat('@').setValues(rows);
+    }
+    writeCells(sh, t.cells);
+  }
+
+  function flushBatch() {
+    if (!memo.batch) return;
+    Object.keys(memo.batch).forEach(flushTab);
+  }
+
+  /**
+   * Runs fn (under the lock) with Db's writes held back and then written together. Reads inside fn see the writes at
+   * once. If fn or a write fails, this request forgets what it read, so nothing unwritten is used. Nested: joins.
+   */
+  function batch(fn) {
+    return locked(function () {
+      if (memo.batch) return fn();
+      memo.batch = Object.create(null);
+      try {
+        var out = fn();
+        flushBatch();
+        return out;
+      } catch (e) {
+        forgetTables(); // the grids hold writes that never reached the sheet
+        throw e;
+      } finally {
+        memo.batch = null;
+      }
     });
   }
 
@@ -310,6 +449,7 @@ var Db = (function () {
 
   /** Drops the cached Config and lookup tabs (setup and settings saves call it). */
   function clearConfigCache() {
+    flushBatch(); // rows held back for these tabs live in the grids dropped below
     CacheService.getScriptCache().remove(CONFIG_CACHE_KEY);
     delete memo.tables.Config; // the next config() reads the tab again
     delete memo.grids.Config;
@@ -318,8 +458,9 @@ var Db = (function () {
   }
 
   /** open() and sheet() for code outside Db, which may write without Db: the lock then forgets its reads (see raw). */
-  function openRaw() { memo.raw = true; return open(); }
-  function sheetRaw(name, ss) { memo.raw = true; return sheet(name, ss); }
+  // Writes held back by a batch go first, so code outside Db sees them.
+  function openRaw() { memo.raw = true; flushBatch(); return open(); }
+  function sheetRaw(name, ss) { memo.raw = true; flushBatch(); return sheet(name, ss); }
 
   return {
     open: openRaw,
@@ -332,6 +473,7 @@ var Db = (function () {
     append: append,
     appendRows: appendRows,
     update: update,
+    batch: batch,
     config: config,
     clearConfigCache: clearConfigCache,
     forgetAll: forgetAll

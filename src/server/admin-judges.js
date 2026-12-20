@@ -156,9 +156,14 @@ var JudgesApi = (function () {
   /**
    * Links judges to asks (Judges.refreshPlan) and writes the result. Call under the lock. only: optional
    * { judgeId: true }. actorId: the admin, or '' for the trigger and a member's new ask. Returns the counts and the
-   * invite ids marked. One AuditLog row with counts only (no names).
+   * invite ids marked. One AuditLog row with counts only (no names). The writes go out together at the end (Db.batch,
+   * speed review S5): a few grouped writes per tab, not one per ask or judge.
    */
   function applyRefresh(only, actorId, now) {
+    return Db.batch(function () { return refreshWrites(only, actorId, now); });
+  }
+
+  function refreshWrites(only, actorId, now) {
     var roster = Db.readTable('Roster');
     var invites = Db.readTable('Invites');
     var plan = Judges.refreshPlan(Db.readTable('RegisteredJudges'), Db.readTable('Matches'), invites, roster, only, keptChoices(UNASSIGNED_PREFIX));
@@ -359,13 +364,15 @@ var JudgesApi = (function () {
       var now = new Date(authNow_()).toISOString();
       var names = Object.create(null);
       Judges.referrers(roster).forEach(function (p) { names[p.id] = p.name; });
-      checked.forEach(function (c) {
-        Db.update('RegisteredJudges', 'id', c.id, { referred_by_text: names[c.ref] || '', updated_at: now });
-        rememberUnassigned(c.id, c.row, c.ref, setReferrer(c.id, c.row, c.ref, meId, now, roster));
-      });
-      Db.append('AuditLog', {
-        at: now, actor_id: meId, action: 'judges_assign', table: 'Matches', row_id: '',
-        summary: 'Set referred by for ' + checked.length + (checked.length === 1 ? ' judge' : ' judges')
+      Db.batch(function () { // every judge's writes go out together (speed review S5)
+        checked.forEach(function (c) {
+          Db.update('RegisteredJudges', 'id', c.id, { referred_by_text: names[c.ref] || '', updated_at: now });
+          rememberUnassigned(c.id, c.row, c.ref, setReferrer(c.id, c.row, c.ref, meId, now, roster));
+        });
+        Db.append('AuditLog', {
+          at: now, actor_id: meId, action: 'judges_assign', table: 'Matches', row_id: '',
+          summary: 'Set referred by for ' + checked.length + (checked.length === 1 ? ' judge' : ' judges')
+        });
       });
       return { ok: true };
     });

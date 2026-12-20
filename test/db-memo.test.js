@@ -306,3 +306,98 @@ test('Db lookup cache: the Roster is cached between requests, and a save through
   Db.forgetAll();
   assert.equal(Array.from(Db.readTable('Roster'), (r) => r.active)[0], 'FALSE', 'a save through Db is seen by the next request');
 });
+
+// S5 (speed review, Dec 20 2026): Db.batch holds writes back and sends them together when its function returns.
+function sheetCalls(env) {
+  const sh = [...env.spreadsheet.sheets.values()][0];
+  const protos = [sh.getRange(1, 1).constructor.prototype, sh.getRangeList([]).constructor.prototype];
+  const n = { writes: 0 }, saved = [];
+  protos.forEach((P) => ['setValues', 'setValue'].forEach((k) => {
+    if (!P[k]) return;
+    const f = P[k]; saved.push([P, k, f]);
+    P[k] = function () { n.writes++; return f.apply(this, arguments); };
+  }));
+  n.stop = () => saved.forEach(([P, k, f]) => { P[k] = f; });
+  return n;
+}
+const tabRows = (env, name) => JSON.stringify(env.spreadsheet.getSheetByName(name).rows.map((r) => Array.from(r, (v) => (v === undefined ? '' : v))));
+
+test('Db.batch: leaves the sheet exactly as one-at-a-time writes would, and reads inside it see its writes', () => {
+  // The same random run of updates and appends on two copies: one write at a time, and in one batch.
+  const run = (batched) => {
+    const { env, Db } = setup();
+    for (let i = 0; i < 12; i++) Db.append('Families', { id: 'f' + i, name: 'Fam ' + i, active: 'TRUE' });
+    for (let i = 0; i < 12; i++) Db.append('Invites', { id: 'i' + i, first_name: 'P' + i, status_id: 'st-asked', updated_at: '' });
+    Db.forgetAll();
+    let seed = 7;
+    const rnd = (n) => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % n; };
+    const seen = [];
+    const work = () => {
+      Db.readTable('Invites'); // read whole, like the refresh; Families and AuditLog are not read first
+      for (let k = 0; k < 120; k++) {
+        const op = rnd(6);
+        if (op === 0) Db.update('Invites', 'id', 'i' + rnd(16), { status_id: 'st-registered', updated_at: 'T' + rnd(3) });
+        else if (op === 1) Db.update('Invites', 'id', 'i' + rnd(16), { first_name: 'N' + k, last_name: '=X' + k });
+        else if (op === 2) Db.append('Invites', { id: 'i' + (12 + rnd(4)), first_name: 'New' + k, status_id: 'st-asked' });
+        else if (op === 3) Db.update('Families', 'id', 'f' + rnd(14), { name: 'Name ' + rnd(4) }, { all: true });
+        else if (op === 4) Db.appendRows('Families', [{ id: 'f' + (12 + rnd(2)), name: 'Added ' + k, active: 'TRUE' }]);
+        else Db.append('AuditLog', { at: 'k' + k, actor_id: 'r1', action: 'test', summary: 'step ' + k });
+        if (k % 20 === 19) seen.push(JSON.stringify([Db.readTable('Invites'), Db.readTable('Families'), Db.readTable('AuditLog').length]));
+      }
+    };
+    const n = sheetCalls(env);
+    try { Db.withLock(() => (batched ? Db.batch(work) : work())); } finally { n.stop(); }
+    return { env, seen, writes: n.writes };
+  };
+  const one = run(false), all = run(true);
+  ['Invites', 'Families', 'AuditLog'].forEach((t) => assert.equal(tabRows(all.env, t), tabRows(one.env, t), t + ' ends the same'));
+  assert.deepEqual(all.seen, one.seen, 'reads inside the batch saw every write so far');
+  assert.ok(all.writes * 3 < one.writes, `far fewer writes (${all.writes} vs ${one.writes})`);
+});
+
+test('Db.batch: a value repeated on rows apart goes as one write; cells that didn’t change are never written', () => {
+  const { env, Db } = setup();
+  for (let i = 0; i < 10; i++) Db.append('Invites', { id: 'i' + i, first_name: 'P' + i, status_id: 'st-asked', notes: 'keep' });
+  Db.forgetAll();
+  const n = sheetCalls(env);
+  try {
+    Db.withLock(() => Db.batch(() => {
+      ['i1', 'i4', 'i7', 'i9'].forEach((id) => Db.update('Invites', 'id', id, { status_id: 'st-registered' }));
+    }));
+  } finally { n.stop(); }
+  assert.equal(n.writes, 1);
+  const rows = Db.readTable('Invites');
+  assert.deepEqual(rows.filter((r) => r.status_id === 'st-registered').map((r) => r.id), ['i1', 'i4', 'i7', 'i9']);
+  assert.ok(rows.every((r) => r.notes === 'keep'));
+});
+
+test('Db.batch: if its function fails, nothing is written and the request reads the sheet again', () => {
+  const { env, Db } = setup();
+  Db.append('Families', { id: 'f1', name: 'Alpha', active: 'TRUE' });
+  Db.forgetAll();
+  const before = tabRows(env, 'Families') + tabRows(env, 'AuditLog');
+  assert.throws(() => Db.withLock(() => Db.batch(() => {
+    Db.update('Families', 'id', 'f1', { name: 'Changed' });
+    Db.append('Families', { id: 'f2', name: 'Beta', active: 'TRUE' });
+    Db.append('AuditLog', { at: 'now', action: 'test' });
+    assert.deepEqual(names(Db.readTable('Families')), ['Changed', 'Beta']);
+    throw new Error('stop');
+  })), /stop/);
+  assert.equal(tabRows(env, 'Families') + tabRows(env, 'AuditLog'), before, 'nothing reached the sheet');
+  assert.deepEqual(names(Db.readTable('Families')), ['Alpha'], 'the unwritten change is not used');
+  assert.equal(env.lock.held, false);
+});
+
+test('Db.batch: code that writes without Db, or a nested lock, sees the held-back writes first', () => {
+  const { env, Db } = setup();
+  Db.append('Families', { id: 'f1', name: 'Alpha', active: 'TRUE' });
+  Db.forgetAll();
+  Db.withLock(() => Db.batch(() => {
+    Db.update('Families', 'id', 'f1', { name: 'Held' });
+    assert.equal(Db.sheet('Families').cell(2, 2), 'Held', 'written before code outside Db gets the tab');
+    Db.append('AuditLog', { at: 'a', action: 'one' });
+    Db.withLock(() => { Db.append('AuditLog', { at: 'b', action: 'two' }); });
+    Db.append('AuditLog', { at: 'c', action: 'three' });
+  }));
+  assert.deepEqual(Array.from(Db.readTable('AuditLog'), (r) => r.action), ['one', 'two', 'three']);
+});
