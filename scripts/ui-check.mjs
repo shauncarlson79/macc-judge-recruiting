@@ -1028,6 +1028,19 @@ async function signIn(page, email) {
   await page.click('#org-fail button:has-text("Try again")');
   await page.waitForFunction(() => /Saved/.test(document.getElementById('org-pill').textContent), null, { timeout: 8000 });
   check((await page.locator('#org-contacts li').count()) === 5, 'orgs: a retry after a lost answer logged the contact twice');
+  // A contact that fails while a later status change saves: no "Saved" beside the red box, and Back to edit puts back
+  // only the contact, so sending it again can't undo the newer status (review of PR 103).
+  await page.evaluate(() => { window.previewSlow = ['orgSave']; window.previewOrgFail = 'update'; });
+  await page.click('#org-method label.chip:has-text("Phone call")');
+  await page.click('#form-org button[type=submit]');
+  await page.click('#org-status label.chip:has-text("Contacted")');
+  await page.click('#form-org button[type=submit]');
+  await page.waitForFunction(() => !/Saving/.test(document.getElementById('org-pill').textContent) && !document.getElementById('org-fail').hidden, null, { timeout: 12000 });
+  await page.evaluate(() => { window.previewSlow = null; });
+  check(await page.isHidden('#org-pill') || !/Saved/.test(await page.textContent('#org-pill')), 'orgs: "Saved" showed beside a failed save');
+  await page.click('#org-fail button:has-text("Back to edit")');
+  check(await page.isChecked('#org-status input[value="contacted"]') && await page.isChecked('#org-method input[value="cm-phone-call"]'),
+    'orgs: Back to edit put back an older status, or lost the contact');
   await page.click('#org-back');
   // A duplicate name is caught; a new one is added and claimed, then released.
   await page.fill('#orgs-search', 'the grace bible');

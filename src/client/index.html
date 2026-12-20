@@ -4688,6 +4688,7 @@
         } else {
           job.status = 'failed';
           job.message = r.offline ? '' : r.message || 'That didn\u2019t save.';
+          orgSavedId = ''; // never "Saved" beside a red box (review of PR 103)
           state.orgs = withOrgJobs(orgBase); // the change comes off the screen
           orgChip(job, 'claimed');
         }
@@ -4717,15 +4718,15 @@
     }
 
     /** Puts what was typed back in the form; sent again unchanged, it goes with the same request id. */
+    // Only what that save changed comes back; the rest shows the org as it is now, so the same save sent again matches
+    // (same request id, never a second contact) and can't undo a newer status or notes (review of PR 103).
     function orgBackToEdit(job) {
       orgJobs = orgJobs.filter(function (j) { return j !== job; });
       retryIds[job.key] = job.requestId;
-      var f = job.form;
-      setChip('orgstatus', f.status);
-      setChip('orgmethod', f.method);
-      $('org-date').value = f.date;
-      $('org-outcome').value = f.outcome;
-      $('org-notes').value = f.notes;
+      var f = job.form, c = job.change, o = currentOrg();
+      setChip('orgstatus', c.status_id ? f.status : o ? o.status_id : f.status);
+      if (c.contact) { setChip('orgmethod', f.method); $('org-date').value = f.date; $('org-outcome').value = f.outcome; }
+      $('org-notes').value = c.notes !== undefined ? f.notes : o ? o.notes || '' : f.notes;
       renderOrgJobs();
       $('org-outcome').focus();
     }
@@ -4745,7 +4746,7 @@
         if (saving.length) {
           setPill(el, true, pagePill ? 'Saving to the club\u2019s list\u2026' : saving.length > 1 ? 'Saving ' + saving.length + ' changes\u2026' : 'Saving ' + saving[0].name + '\u2026');
           el.hidden = false;
-        } else if (orgSavedId && (!page || orgSavedId === page)) {
+        } else if (orgSavedId && (!page || orgSavedId === page) && !shown.some(function (j) { return j.status === 'failed'; })) {
           setPill(el, false, '\u2713 Saved');
           el.hidden = false;
         } else {
