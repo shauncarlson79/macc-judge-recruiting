@@ -446,3 +446,26 @@ test('Db.batch: rows held for a tab not read yet stay unwritten when the tab is 
   env.cache.clear();
   assert.deepEqual(names(Db.readTable('Families')), ['Alpha', 'Beta 2', 'Gamma']);
 });
+
+// Follow-up review of PR 102: after a caught failure inside, nothing the batch held reaches the sheet, even through a
+// later lock or raw access, and later writes in the same batch don't crash.
+test('Db.batch: after a caught inner failure, a later lock or raw access writes nothing and appends still work', () => {
+  const { env, Db } = setup();
+  Db.append('Families', { id: 'f1', name: 'Alpha', active: 'TRUE' });
+  Db.forgetAll();
+  const before = tabRows(env, 'Families') + tabRows(env, 'AuditLog');
+  assert.throws(() => Db.withLock(() => Db.batch(() => {
+    Db.readTable('Families');
+    Db.append('Families', { id: 'f2', name: 'Beta', active: 'TRUE' }); // held in the grid
+    try { Db.withLock(() => { throw new Error('inner failed'); }); } catch (e) { /* caught */ }
+    Db.withLock(() => { Db.append('AuditLog', { at: 'x', action: 'later' }); }); // a later lock that succeeds
+    Db.sheet('Families'); // raw access
+    Db.append('Families', { id: 'f3', name: 'Gamma', active: 'TRUE' }); // no crash
+  })), /nothing was saved/);
+  assert.equal(tabRows(env, 'Families') + tabRows(env, 'AuditLog'), before, 'nothing reached the sheet');
+  // The next batch works normally.
+  Db.withLock(() => Db.batch(() => { Db.append('Families', { id: 'f2', name: 'Beta', active: 'TRUE' }); }));
+  Db.forgetAll();
+  env.cache.clear();
+  assert.deepEqual(names(Db.readTable('Families')), ['Alpha', 'Beta']);
+});

@@ -170,7 +170,12 @@ var Db = (function () {
         lockDepth--;
         // fn may have written straight to a sheet, so the batch's held writes go first and every read is forgotten.
         // If fn failed inside a batch, the batch writes nothing at all (review of PR 102).
-        try { if (ok) flushBatch(); else if (memo.batch) memo.batchBroken = true; } finally { forgetTables(); }
+        try {
+          if (ok) flushBatch(); else breakBatch();
+        } catch (e) {
+          breakBatch(); // a flush that failed partway: the rest is dropped too
+          throw e;
+        } finally { forgetTables(); }
       }
     }
     var lock = LockService.getScriptLock();
@@ -434,8 +439,15 @@ var Db = (function () {
   }
 
   function flushBatch() {
-    if (!memo.batch) return;
+    if (!memo.batch || memo.batchBroken) return; // a broken batch writes nothing more
     Object.keys(memo.batch).forEach(flushTab);
+  }
+
+  /** A step inside a batch failed: drop what it holds (its grids are forgotten next) and make the batch fail at its end. */
+  function breakBatch() {
+    if (!memo.batch) return;
+    memo.batch = Object.create(null);
+    memo.batchBroken = true;
   }
 
   /**
