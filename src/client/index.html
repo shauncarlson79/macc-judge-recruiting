@@ -283,9 +283,27 @@
     .summary { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 0; }
     .summary dt { color: var(--muted); }
     .summary dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
-    .board { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
-    .board li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 12px; border: 2px solid var(--line); border-radius: 12px; overflow-wrap: anywhere; }
-    .board li.you { border-color: var(--blue); }
+    /* Club progress standings: a card per row with a place badge (gold for 1st), the numbers, and a thin bar of the
+       ranked number (purple asks, blue slots), scaled to the top row. */
+    .board { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
+    .board li { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; padding: 10px 14px; border: 1px solid color-mix(in srgb, var(--line) 55%, transparent); border-radius: 16px; background: var(--surface); box-shadow: var(--shadow); }
+    .board li.you { box-shadow: inset 0 0 0 2px var(--blue), var(--shadow); }
+    .board li.empty { display: block; }
+    .board .badge { width: 30px; height: 30px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font: 700 14px var(--body); font-variant-numeric: tabular-nums; background: var(--soft); color: var(--muted); }
+    .board .badge.g { background: var(--gold); color: var(--on-gold); }
+    .board .nm { font-weight: 600; overflow-wrap: break-word; min-width: 0; }
+    .board .vals { font-size: 14px; color: var(--muted); white-space: nowrap; text-align: right; }
+    .board .vals b { color: var(--fg); font-size: 16px; font-variant-numeric: tabular-nums; }
+    .board .bar { grid-column: 2 / -1; height: 4px; border-radius: 999px; background: var(--track-k); overflow: hidden; }
+    .board .bar.a { background: var(--track-a); }
+    .board .bar i { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, color-mix(in srgb, var(--chart-asks) 50%, var(--surface)), var(--chart-asks)); }
+    .board .bar.a i { background: linear-gradient(90deg, color-mix(in srgb, var(--chart-actual) 50%, var(--surface)), var(--chart-actual)); }
+    @media (max-width: 380px) { .board li { grid-template-columns: 32px minmax(0, 1fr); } .board .vals { grid-column: 2; text-align: left; } }
+    /* High contrast: the gradients drop out, so the bars use the system text color (matching each variant's selector). */
+    @media (forced-colors: active) {
+      .board .bar i, .board .bar.a i, .lb .bar i, .lb-asks .bar i { background: CanvasText; }
+      .board .badge.g { border: 2px solid CanvasText; }
+    }
     .srow { display: flex; gap: 6px; align-items: stretch; }
     .srow .prow { flex: 1; min-width: 0; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; }
     .srow .prow span { max-width: 100%; overflow-wrap: break-word; }
@@ -301,22 +319,33 @@
     .note.warn { color: var(--error); font-weight: 600; }
     .slot-alert { margin: 0; padding: 10px 12px; border-radius: 10px; border-left: 4px solid var(--gold); background: var(--soft); font-size: 15px; }
     .label { font-weight: 600; }
-    .board small { color: var(--muted); white-space: nowrap; }
-    /* Activity by person (admins only): one stacked bar per person, scaled to the most active person in the period. */
+    /* Activity by person (admins only): one thin stacked bar per person, scaled to the most active person in the period.
+       Rounded pieces with a small gap between them; the rest of the track stays faint. Name, bar, total on one line from 600px. */
     .act-key { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0; padding: 0; list-style: none; font-size: 14px; color: var(--muted); }
     .act-key i, .act-bar i { display: block; }
     .act-key li { display: flex; align-items: center; gap: 6px; }
-    .act-key i { width: 12px; height: 12px; border-radius: 3px; }
-    .act-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; }
-    .act-head { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 4px; overflow-wrap: anywhere; }
-    .act-head small { color: var(--muted); font-weight: 700; white-space: nowrap; }
-    .act-bar { display: flex; height: 20px; border-radius: 4px; overflow: hidden; background: var(--soft); }
+    .act-key i { width: 10px; height: 10px; border-radius: 3px; }
+    .act-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 12px; }
+    .act-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; align-items: center; }
+    .act-list .nm { font-weight: 600; font-size: 15px; overflow-wrap: break-word; min-width: 0; }
+    .act-list .tot { font-weight: 700; font-size: 15px; font-variant-numeric: tabular-nums; text-align: right; }
+    .act-bar { grid-column: 1 / -1; display: flex; gap: 3px; height: 10px; }
+    .act-bar i { height: 100%; border-radius: 999px; min-width: 6px; }
+    .act-bar .rest { background: var(--soft); min-width: 0; }
+    @media (min-width: 600px) { .act-list li { grid-template-columns: 170px minmax(0, 1fr) 34px; } .act-list .act-bar { grid-column: 2; grid-row: 1; } .act-list .tot { grid-column: 3; grid-row: 1; } }
+    #act-students-wrap, #act-parents-wrap { gap: 10px; }
+    #act-wrap h4 { margin: 0; font-size: 14px; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
     .act-a { background: var(--chart-actual); } .act-f { background: var(--chart-pace); } .act-o { background: var(--chart-asks); }
     .act-idle { margin: 6px 0 0; padding-left: 20px; }
     #act-numbers-more .ppl td:first-child { overflow-wrap: break-word; } /* names wrap between words, never mid-name */
-    #board-weeks svg { width: 100%; height: auto; display: block; }
-    #board-weeks rect { fill: var(--blue); }
-    #board-weeks text { fill: var(--muted); font: 500 11px var(--body); }
+    /* Club asks each week: rounded columns, this week in full color, a dashed average line. */
+    #board-weeks svg { max-width: 100%; height: auto; display: block; overflow: visible; }
+    #board-weeks text { fill: var(--muted); font: 500 12px var(--body); font-variant-numeric: tabular-nums; }
+    #board-weeks .c-strong { fill: var(--fg); font-weight: 700; }
+    .w-col { fill: color-mix(in srgb, var(--chart-asks) 35%, var(--surface)); }
+    .w-col.now { fill: url(#wk-now); filter: drop-shadow(0 3px 6px color-mix(in srgb, var(--chart-asks) 40%, transparent)); }
+    .w-zero { fill: var(--line); }
+    @media (forced-colors: active) { .w-col, .w-col.now { fill: CanvasText; } .w-col.now { filter: none; } }
     .next-card { background: var(--soft); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 8px; }
     .next-card .eyebrow { color: var(--muted); }
     .next-card p { margin: 0; }
@@ -363,39 +392,41 @@
     .big-eyebrow { margin: 0 0 .2em; font-size: .7em; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
     .big-stamp { margin: 0; font-size: .7em; color: var(--muted); }
     .big-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(9em, 1fr)); gap: .7em; }
-    .big-tile { background: var(--soft); border-radius: .6em; padding: .6em .9em; }
+    .big-tile { background: var(--surface); border: 1px solid color-mix(in srgb, var(--line) 55%, transparent); border-radius: .9em; padding: .6em .9em; box-shadow: var(--shadow); }
     .big-tile b { display: block; font-size: 2em; line-height: 1.1; font-variant-numeric: tabular-nums; }
     .big-tile b small { font-size: .5em; color: var(--muted); }
     .big-tile span { font-size: .8em; color: var(--muted); }
     .big-cols { display: grid; grid-template-columns: 1.9fr 1fr; gap: 1.2em; min-height: 0; }
     .big-two { display: grid; grid-template-columns: 1fr 1fr; gap: 1em; }
-    .big-panel { background: var(--soft); border-radius: .6em; padding: .8em 1em; display: flex; flex-direction: column; gap: .5em; min-width: 0; min-height: 0; }
+    .big-panel { background: var(--surface); border: 1px solid color-mix(in srgb, var(--line) 55%, transparent); border-radius: .9em; box-shadow: var(--shadow); padding: .8em 1em; display: flex; flex-direction: column; gap: .5em; min-width: 0; min-height: 0; }
     .big-panel h3 { margin: 0; font-size: 1em; }
     .lb { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .3em; }
     /* Header and rows share one font size, so their em-sized columns line up; only the header's words are smaller. */
     .lb li, .lb-head { display: grid; grid-template-columns: 2.4em minmax(0, 1fr) 4.6em 4.6em; gap: .5em; align-items: center; }
     .lb-bars li, .lb-bars .lb-head { grid-template-columns: 2.6em minmax(0, 1.3fr) minmax(0, 2fr) 5.4em 5.4em; column-gap: 1em; }
     .lb li > *, .lb-head > * { order: 1; }
-    .lb .bar { order: 2; display: none; height: .55em; border-radius: 999px; background: var(--line); overflow: hidden; }
-    .lb .bar i { display: block; height: 100%; border-radius: 999px; background: var(--blue); }
+    /* A thin bar of the ranked number: blue for slots, purple for asks. */
+    .lb .bar { order: 2; display: none; height: .4em; border-radius: 999px; background: var(--track-a); overflow: hidden; }
+    .lb .bar i { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, color-mix(in srgb, var(--chart-actual) 50%, var(--surface)), var(--chart-actual)); }
+    .lb-asks .bar { background: var(--track-k); }
+    .lb-asks .bar i { background: linear-gradient(90deg, color-mix(in srgb, var(--chart-asks) 50%, var(--surface)), var(--chart-asks)); }
     .lb-bars .bar, .lb-bars .lb-head .bar { display: block; }
-    .lb li.gold .bar { background: rgba(22, 50, 79, .18); }
-    .lb li.gold .bar i { background: var(--on-gold); }
+    .lb-head .bar { visibility: hidden; }
     #big-lb.one { grid-template-columns: 1fr; }
     .lb .v, .lb-head .v { order: 3; }
     .lb .s, .lb-head .s { order: 4; }
-    .lb li { background: var(--surface); border-radius: .5em; padding: .3em .7em; }
-    .lb .p { font-weight: 700; }
+    .lb li { background: var(--soft); border-radius: .5em; padding: .3em .7em; }
+    /* Place badge; the top places get a gold badge and a gold edge on a light gold row. */
+    .lb li .p { width: 1.7em; height: 1.7em; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: .8em; font-variant-numeric: tabular-nums; background: var(--surface); color: var(--muted); border: 1px solid var(--line); }
+    .lb-head .p { font-weight: 700; }
     .lb li.empty { display: block; font-size: .9em; }
     .lb .n { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .lb .v { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
-    /* Green arrow: gained in the last 7 days. Darker green on the gold rows (contrast). */
-    .lb .up { color: var(--up); font-size: .6em; font-weight: 700; margin-right: .3em; vertical-align: .15em; }
-    .lb li.gold .up { color: #145c37; }
+    /* Green chip: gained in the last 7 days. */
+    .lb .up { display: inline-block; color: var(--ok); background: var(--ok-bg); border-radius: 999px; padding: .1em .45em; font-size: .55em; font-weight: 700; margin-right: .4em; vertical-align: .2em; line-height: 1.3; }
     .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
     .lb .tied { font-style: italic; font-weight: 500; font-size: .62em; color: var(--muted); margin-left: .6em; white-space: nowrap; }
     .lb .tied svg { width: 1em; height: 1em; vertical-align: -.12em; margin-right: .25em; fill: none; stroke: currentColor; stroke-width: 2; }
-    .lb li.gold .tied { color: var(--on-gold); }
     /* Tied people sit in one joined block: a faint tint, dashed lines between them, and a bar down the left. */
     .lb li.tie { position: relative; margin-bottom: -.3em; border-radius: 0; }
     .lb li.tie:not(.gold) { background: color-mix(in srgb, var(--blue) 8%, var(--surface)); }
@@ -404,9 +435,13 @@
     .lb li.tie:not(.tN) { border-bottom: 1px dashed color-mix(in srgb, var(--blue) 35%, transparent); }
     .lb li.tie::before { content: ''; position: absolute; left: .25em; top: 0; bottom: 0; width: .18em; background: color-mix(in srgb, var(--blue) 55%, transparent); }
     .lb li.tie.t1::before { top: .4em; } .lb li.tie.tN::before { bottom: .4em; }
-    .lb .s { color: var(--blue); }
-    .lb li.gold { background: var(--gold); color: var(--on-gold); }
-    .lb li.gold .s { color: var(--on-gold); }
+    .lb li.gold { background: color-mix(in srgb, var(--gold) 16%, var(--surface)); box-shadow: inset .3em 0 0 var(--gold); }
+    :root[data-theme="dark"] .lb li.gold { background: color-mix(in srgb, var(--gold) 9%, var(--surface)); }
+    @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .lb li.gold { background: color-mix(in srgb, var(--gold) 9%, var(--surface)); } }
+    .lb li.gold .p { background: var(--gold); color: var(--on-gold); border-color: var(--gold); }
+    .lb li.gold.tie::before { display: none; } /* the gold edge already marks the block */
+    /* The ranked column reads strongest; the other is muted. */
+    .lb li .v:not(.on) { color: var(--muted); font-weight: 600; }
     .lb-head { padding: 0 .7em .3em; margin-bottom: .1em; border-bottom: 2px solid var(--line); }
     .lb-head span { font-size: .62em; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
     .lb-head .v { text-align: right; }
@@ -467,9 +502,10 @@
     .big-ms li.empty { border-left-color: var(--line); }
     /* Leaderboard: this week's strip, then one block with Show more. */
     .big-week { display: grid; grid-template-columns: repeat(3, 1fr); gap: .8em; }
-    .big-week div { background: var(--soft); border-radius: .6em; padding: .5em .9em; display: flex; align-items: baseline; gap: .4em; flex-wrap: wrap; }
-    .big-week b { font-size: 1.6em; font-variant-numeric: tabular-nums; color: var(--up); }
-    .big-week span { font-size: .8em; font-weight: 600; color: var(--muted); }
+    .big-week div { background: var(--surface); border: 1px solid color-mix(in srgb, var(--line) 55%, transparent); border-radius: .9em; padding: .4em .9em; display: flex; align-items: center; gap: .5em; flex-wrap: wrap; box-shadow: var(--shadow); }
+    .big-week b { font-size: 1.6em; font-variant-numeric: tabular-nums; }
+    .big-week .pill { font-size: .9em; font-variant-numeric: tabular-nums; }
+    .big-week > div > span:last-child { font-size: .8em; font-weight: 600; color: var(--muted); }
     .big-lb-foot { display: flex; justify-content: space-between; align-items: center; gap: 1em; flex-wrap: wrap; padding-top: .3em; }
     .big-lb-foot p { margin: 0; font-size: .8em; font-weight: 600; color: var(--muted); }
     .big-lb-foot .btn { width: auto; min-height: 48px; padding: 0 1.2em; font-size: .7em; }
@@ -890,7 +926,7 @@
           <tfoot><tr><td>Club total</td><td id="board-people-asks"></td><td id="board-people-slots"></td></tr></tfoot></table>
           </div></details>
         </section>
-        <section class="stack" aria-labelledby="h-board-weeks"><h3 id="h-board-weeks">Club asks each week</h3><div id="board-weeks"></div>
+        <section class="stack" aria-labelledby="h-board-weeks"><div class="chart-head"><h3 id="h-board-weeks">Club asks each week</h3><span id="board-weeks-pill"></span></div><div id="board-weeks"></div>
           <details id="board-weeks-more"><summary>Show the numbers</summary><dl class="summary" id="board-weeks-table"></dl></details></section>
         <button type="button" class="btn btn-secondary" id="go-big">Big screen</button>
         <button type="button" class="btn btn-secondary" id="board-back">Back</button>
@@ -1324,6 +1360,7 @@
       if (heading) heading.focus();
       placeChart(name);
       if ((name === 'public' || name === 'board') && lastStats) drawChart(lastStats); // it may have been drawn while hidden
+      if (name === 'board' && state.board) drawWeeks(state.board.weeks || []); // drawn to the box's width, so again once shown
       if (name !== 'practice') stopPracticeTimer(); // the timer only runs while you can see it
       if (name !== 'big') stopBig(); // so do the big screen's refresh and turns
       document.body.classList.toggle('wide', name === 'jtable'); // the table view uses a computer's width
@@ -1495,7 +1532,7 @@
       $('board-people-wrap').hidden = true; // every person's numbers never stay on screen after sign-out
       $('board-people-more').open = false; // and the next admin starts with it closed
       $('act-wrap').hidden = true; $('act-idle-more').open = false; $('act-numbers-more').open = false;
-      ['board-students', 'board-families', 'board-weeks', 'board-weeks-table', 'board-people', 'act-students', 'act-parents', 'act-idle', 'act-numbers'].forEach(function (id) { var el = $(id); while (el.firstChild) el.removeChild(el.firstChild); });
+      ['board-students', 'board-families', 'board-weeks', 'board-weeks-pill', 'board-weeks-table', 'board-people', 'act-students', 'act-parents', 'act-idle', 'act-numbers'].forEach(function (id) { var el = $(id); while (el.firstChild) el.removeChild(el.firstChild); });
       say('msg-board', '');
       ['orgs-list', 'org-info', 'org-contacts', 'org-reassign', 'oa-student'].forEach(function (id) { var el = $(id); while (el.firstChild) el.removeChild(el.firstChild); });
       ['org-contacts-wrap', 'org-release-confirm', 'org-reassign-confirm', 'oa-student-wrap', 'org-reassign-wrap', 'form-org', 'org-claim', 'orgs-add-note'].forEach(function (id) { $(id).hidden = true; });
@@ -4210,42 +4247,94 @@
       var list = $(id);
       while (list.firstChild) list.removeChild(list.firstChild);
       if (!cut.top.length) { list.appendChild(text('li', 'No one yet.', 'empty')); return; }
+      // The bar shows the ranked number against the top row's (nothing for slots before the first registered judge).
+      var max = unit === 'slots' && !slotsReady ? 0 : cut.top.reduce(function (m, r) { return Math.max(m, r.value || 0); }, 0);
       var row = function (r, you) {
         var li = document.createElement('li');
         if (you) li.className = 'you';
-        li.appendChild(text('span', r.place + '. ' + r.name + (you ? ' (you)' : '')));
+        // Place badge, gold for first; screen readers hear "1. Name".
+        var badge = text('span', String(r.place), 'badge' + (r.place === 1 && r.value > 0 ? ' g' : ''));
+        badge.appendChild(text('span', '. ', 'sr'));
+        li.appendChild(badge);
+        li.appendChild(text('span', r.name + (you ? ' (you)' : ''), 'nm'));
         // Slots read "– slots" until the first registered judge is entered, so a 0 doesn't look like no one tried.
-        var part = function (v, u) { return u === 'slots' && !slotsReady ? '\u2013 slots' : countOf(v, u); };
-        li.appendChild(text('small', part(r.value, unit) + (otherUnit ? ' \u00b7 ' + part(r.other, otherUnit) : '')));
+        var vals = document.createElement('small');
+        vals.className = 'vals';
+        var part = function (v, u, strong) {
+          var shown = u === 'slots' && !slotsReady ? '\u2013' : num(v);
+          var words = u === 'slots' && !slotsReady ? ' slots' : countOf(v, u).slice(num(v).length);
+          if (strong) vals.appendChild(text('b', shown)); else vals.appendChild(document.createTextNode(shown));
+          vals.appendChild(document.createTextNode(words));
+        };
+        part(r.value, unit, true);
+        if (otherUnit) { vals.appendChild(document.createTextNode(' \u00b7 ')); part(r.other, otherUnit, false); }
+        li.appendChild(vals);
+        var bar = text('span', '', 'bar' + (unit === 'slots' ? ' a' : ''));
+        bar.setAttribute('aria-hidden', 'true');
+        var fill = document.createElement('i');
+        fill.style.width = (max > 0 ? 100 * (r.value || 0) / max : 0) + '%';
+        bar.appendChild(fill);
+        li.appendChild(bar);
         list.appendChild(li);
       };
       // Every student and family is listed (Owner, Dec 9 2026); the viewer's own rows are marked in place.
       cut.top.forEach(function (r) { row(r, Boolean(r.you)); });
     }
 
+    // Club asks each week: rounded columns on a light grid, this week in full color with its number, the busiest week
+    // numbered too, and a dashed line at the weekly average. Drawn to the box's width; redrawn on resize.
     function drawWeeks(weeks) {
       var box = $('board-weeks'), table = $('board-weeks-table');
       while (box.firstChild) box.removeChild(box.firstChild);
       while (table.firstChild) table.removeChild(table.firstChild);
       $('board-weeks-more').hidden = !weeks.length;
+      var now = weeks.length ? weeks[weeks.length - 1].asks : 0;
+      fillPill('board-weeks-pill', weeks.length ? (now > 0 ? '\u25b2 ' : '') + num(now) + ' this week' : '', now > 0 ? 'pill-ok' : 'pill-muted');
       if (!weeks.length) { box.appendChild(text('p', 'No weeks yet.', 'empty')); return; }
-      var max = Math.max(1, Math.max.apply(null, weeks.map(function (w) { return w.asks; })));
-      var W = 320, H = 140, pad = 18, bw = (W - 8) / weeks.length;
-      var svg = svgEl('svg', { viewBox: '0 0 ' + W + ' ' + H, role: 'img',
-        'aria-label': 'Club asks per week, from ' + fmtDate(weeks[0].start) + ': ' + weeks.map(function (w) { return w.asks; }).join(', ') });
+      var max = Math.max.apply(null, weeks.map(function (w) { return w.asks; }));
+      var step = niceStep(Math.max(max, 3), 3), yMax = Math.ceil(Math.max(max, 3) / step) * step;
+      var avg = weeks.reduce(function (t, w) { return t + w.asks; }, 0) / weeks.length;
+      var W = Math.max(280, Math.round(box.clientWidth || 320)), H = 170, T = 22, B = 24, L = 10, R = 64;
+      var pw, ph = H - T - B, n = weeks.length;
+      var root = svg('svg', { viewBox: '0 0 ' + W + ' ' + H, width: W, height: H, role: 'img',
+        'aria-label': 'Club asks per week, from ' + fmtDate(weeks[0].start) + ': ' + weeks.map(function (w) { return w.asks; }).join(', ') + '. Weekly average ' + avg.toFixed(1) + '.' }, box);
+      // The left scale fits its biggest number.
+      var probe = svgText(root, 0, -99, num(yMax), 'end');
+      L = Math.ceil(textWidth(probe, 12)) + 10;
+      root.removeChild(probe);
+      pw = W - L - R;
+      var y = function (v) { return T + ph * (1 - v / yMax); };
+      var grad = svg('linearGradient', { id: 'wk-now', x1: 0, y1: 0, x2: 0, y2: 1 }, svg('defs', {}, root));
+      svg('stop', { offset: '0', 'stop-color': 'var(--chart-asks)' }, grad);
+      svg('stop', { offset: '1', 'stop-color': 'color-mix(in srgb, var(--chart-asks) 60%, var(--surface))' }, grad);
+      for (var v = 0; v <= yMax + 1e-9; v += step) {
+        svg('line', { x1: L, x2: L + pw, y1: y(v), y2: y(v), 'class': v ? 'c-grid' : 'c-base' }, root);
+        svgText(root, L - 6, y(v) + 4, num(v), 'end');
+      }
+      // One busiest week gets a number: the latest one before this week, unless it sits right beside this week at about
+      // the same height, where the two numbers would overlap (review on #93).
+      var peak = -1;
+      weeks.forEach(function (w, i) { if (i < n - 1 && w.asks === max && max > 0) peak = i; });
+      if (peak === n - 2 && Math.abs(y(weeks[peak].asks) - y(weeks[n - 1].asks)) < 16) peak = -1;
+      var band = pw / n, bw = Math.max(3, Math.min(24, band * .6)), every = Math.max(1, Math.ceil(n / 6)), base = T + ph;
       weeks.forEach(function (w, i) {
-        var h = Math.round((H - pad - 4) * w.asks / max);
-        svg.appendChild(svgEl('rect', { x: 4 + i * bw + 1, y: H - pad - h, width: Math.max(1, bw - 2), height: h, rx: 2 }));
-        if (weeks.length <= 8 || i % Math.ceil(weeks.length / 6) === 0) {
-          // Labels near an edge line up with it instead of being cut off (a date label is about 36 wide).
-          var cx = 4 + i * bw + bw / 2;
-          var at = cx < 20 ? { x: Math.max(0, cx - bw / 2), a: 'start' } : cx > W - 20 ? { x: Math.min(W, cx + bw / 2), a: 'end' } : { x: cx, a: 'middle' };
-          var t = svgEl('text', { x: at.x, y: H - 4, 'text-anchor': at.a });
-          t.textContent = fmtDate(w.start);
-          svg.appendChild(t);
+        var cx = L + band * i + band / 2, last = i === n - 1, x = cx - bw / 2, col;
+        if (w.asks > 0) {
+          var top = y(w.asks), r = Math.min(bw / 2, 8, base - top);
+          col = svg('path', { d: 'M' + x + ',' + base + ' V' + (top + r) + ' Q' + x + ',' + top + ' ' + (x + r) + ',' + top + ' H' + (x + bw - r) +
+            ' Q' + (x + bw) + ',' + top + ' ' + (x + bw) + ',' + (top + r) + ' V' + base + ' Z', 'class': 'w-col' + (last ? ' now' : '') }, root);
+        } else col = svg('rect', { x: x, y: base - 2, width: bw, height: 2, rx: 1, 'class': 'w-zero' }, root);
+        svg('title', {}, col).textContent = 'Week of ' + fmtDate(w.start) + ': ' + countOf(w.asks, 'asks');
+        if (w.asks > 0 && (last || i === peak)) svgText(root, cx, y(w.asks) - 6, num(w.asks), 'middle', 'c-strong');
+        // Date labels on every few weeks (always the last); labels near an edge line up with it instead of being cut off.
+        if (last || (i % every === 0 && n - 1 - i >= Math.max(2, every))) {
+          var words = last ? 'This week' : fmtDate(w.start), anchor = 'middle', lx = cx;
+          if (i === 0 && cx - L < 20) { anchor = 'start'; lx = L; }
+          svgText(root, lx, H - 6, words, anchor, last ? 'c-strong' : '');
         }
       });
-      box.appendChild(svg);
+      svg('line', { x1: L, x2: L + pw, y1: y(avg), y2: y(avg), 'class': 'c-ref' }, root);
+      svgText(root, L + pw + 6, y(avg) + 4, 'Avg ' + avg.toFixed(1), 'start');
       weeks.forEach(function (w) { table.appendChild(text('dt', 'Week of ' + fmtDate(w.start))); table.appendChild(text('dd', countOf(w.asks, 'asks'))); });
     }
 
@@ -4372,20 +4461,20 @@
         var list = clearEl('act-' + role + 's'), mine = busy.filter(function (r) { return r.role === role; });
         $('act-' + role + 's-wrap').hidden = !mine.length;
         mine.forEach(function (r) {
-          var li = document.createElement('li'), head = document.createElement('div'), bar = document.createElement('div');
-          head.className = 'act-head';
-          head.appendChild(text('span', r.name));
-          head.appendChild(text('small', num(r.total)));
+          var li = document.createElement('li'), bar = document.createElement('div');
+          li.appendChild(text('span', r.name, 'nm'));
+          li.appendChild(text('span', num(r.total), 'tot'));
           bar.className = 'act-bar';
           bar.setAttribute('role', 'img');
           bar.setAttribute('aria-label', r.name + ': ' + words(r));
+          // Each piece grows by its count; the faint rest of the track makes up the gap to the most active person.
           ['act-a', 'act-f', 'act-o'].forEach(function (cls, i) {
             if (!r.n[i]) return;
             var seg = text('i', '', cls);
-            seg.style.width = (100 * r.n[i] / max) + '%';
+            seg.style.flex = r.n[i] + ' 1 0';
             bar.appendChild(seg);
           });
-          li.appendChild(head);
+          if (r.total < max) { var rest = text('i', '', 'rest'); rest.style.flex = (max - r.total) + ' 1 0'; bar.appendChild(rest); }
           li.appendChild(bar);
           list.appendChild(li);
         });
@@ -4501,16 +4590,16 @@
     // are joined into one block. bars: a bar of each row's ranked number, for a single wide column.
     function bigList(rows, b, nameLabel, goldTo, bars) {
       var wrap = document.createElement('div');
-      if (bars) wrap.className = 'lb-bars';
       var by = bigRank(), max = rows.reduce(function (m, r) { return Math.max(m, r[by] || 0); }, 0);
+      wrap.className = (bars ? 'lb-bars ' : '') + 'lb-' + by; // the bar's color follows the ranked measure
       var head = document.createElement('div');
       head.className = 'lb-head';
       head.setAttribute('aria-hidden', 'true'); // each row reads as one line; its numbers carry their column names
       head.appendChild(text('span', '#', 'p'));
       head.appendChild(text('span', nameLabel, 'n'));
       head.appendChild(text('span', '', 'bar'));
-      head.appendChild(text('span', 'Asks', 'v' + (by === 'asks' ? ' on' : '')));
-      head.appendChild(text('span', 'Slots', 'v s' + (by === 'slots' && b.slots_ready ? ' on' : '')));
+      head.appendChild(text('span', 'Asks' + (by === 'asks' ? ' \u25bc' : ''), 'v' + (by === 'asks' ? ' on' : '')));
+      head.appendChild(text('span', 'Slots' + (by === 'slots' ? ' \u25bc' : ''), 'v s' + (by === 'slots' ? ' on' : '')));
       wrap.appendChild(head);
       var ol = document.createElement('ol');
       ol.className = 'lb';
@@ -4527,8 +4616,8 @@
         var n = text('span', r.name, 'n');
         if (r.tied > 1) n.appendChild(tiedNote(r.tied));
         li.appendChild(n);
-        li.appendChild(bigValue(num(r.asks || 0), r.r_asks, 'v', 'asks'));
-        li.appendChild(bigValue(slotText(b, r.slots), b.slots_ready ? r.r_slots : 0, 'v s', 'slots'));
+        li.appendChild(bigValue(num(r.asks || 0), r.r_asks, 'v' + (by === 'asks' ? ' on' : ''), 'asks'));
+        li.appendChild(bigValue(slotText(b, r.slots), b.slots_ready ? r.r_slots : 0, 'v s' + (by === 'slots' ? ' on' : ''), 'slots'));
         var bar = document.createElement('span');
         bar.className = 'bar';
         bar.setAttribute('aria-hidden', 'true');
@@ -4721,12 +4810,13 @@
       var wk = b.week, week = clearEl('big-week');
       week.hidden = !wk || typeof wk.asks !== 'number';
       if (!week.hidden) {
-        [[wk.asks, '\u25b2 ', wk.asks === 1 ? 'new ask this week' : 'new asks this week'],
-          [b.slots_ready ? wk.slots : null, '\u25b2 ', wk.slots === 1 ? 'new judge slot this week' : 'new judge slots this week'],
-          [wk.active_students, '', wk.active_students === 1 ? 'student active this week' : 'students active this week']].forEach(function (x) {
+        // Gains wear a green ▲ chip; the count of active students is a plain number.
+        [[wk.asks, true, wk.asks === 1 ? 'new ask this week' : 'new asks this week'],
+          [b.slots_ready ? wk.slots : null, true, wk.slots === 1 ? 'new judge slot this week' : 'new judge slots this week'],
+          [wk.active_students, false, wk.active_students === 1 ? 'student active this week' : 'students active this week']].forEach(function (x) {
           if (x[0] === null) return;
           var d = document.createElement('div');
-          d.appendChild(text('b', (x[0] > 0 ? x[1] : '') + num(x[0])));
+          d.appendChild(x[1] && x[0] > 0 ? pill('\u25b2' + num(x[0]), 'pill-ok') : text('b', num(x[0])));
           d.appendChild(text('span', x[2]));
           week.appendChild(d);
         });
@@ -5720,7 +5810,10 @@
     var resizeTimer = null;
     window.addEventListener('resize', function () {
       clearTimeout(resizeTimer);
-      resizeTimer = setTimeout(function () { if (lastStats) drawChart(lastStats, true); }, 150);
+      resizeTimer = setTimeout(function () {
+        if (lastStats) drawChart(lastStats, true);
+        if (state.board && !$('view-board').hidden) drawWeeks(state.board.weeks || []);
+      }, 150);
     });
 
     // Paints the last numbers this device saw right away, then asks the server for fresh ones.
