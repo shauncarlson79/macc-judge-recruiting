@@ -399,6 +399,16 @@
     .empty { color: var(--muted); font-size: 15px; margin: 0; }
     .warn-box { border: 2px solid var(--error); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
     .warn-box p { margin: 0; font-weight: 600; }
+    /* Faster app open (Dec 20 2026): a signed-in device opens to its hub's frame while the sign-in is checked */
+    .save-pill { display: inline-flex; align-items: center; align-self: flex-start; gap: 8px; margin: 2px 0 6px; padding: 6px 12px; border-radius: 999px; font-size: 15px; font-weight: 600; border: 1px solid var(--line); color: var(--muted); background: var(--surface); }
+    .spin { width: 14px; height: 14px; flex: none; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--muted) 35%, transparent); border-top-color: var(--muted); animation: spin .9s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
+    .skel { background: color-mix(in srgb, var(--line) 70%, transparent); border-radius: 16px; }
+    .skel-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+    #hub-skel { display: grid; gap: 12px; }
+    #view-welcome.opening #go-log, #view-welcome.opening #go-guide, #view-welcome.opening #go-orgs, #view-welcome.opening #go-board { display: none; }
+    #view-welcome.opening:not(.trouble) .links { display: none; }
     /* Roster import: rows read from a sheet (not buttons), and the skipped / to-fix lists */
     .prow.static { cursor: default; }
     .ri-list { margin: 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: 4px; font-size: 15px; overflow-wrap: anywhere; }
@@ -803,6 +813,8 @@
         <p id="recruiting-as" class="note"></p>
         <button type="button" class="btn btn-secondary" id="go-help">How to use the hub</button>
         <p class="msg" id="msg-welcome" role="status" aria-live="polite"></p>
+        <div id="hub-skel" aria-hidden="true" hidden><div class="skel" style="height:110px"></div><div class="skel-row"><div class="skel" style="height:96px"></div><div class="skel" style="height:96px"></div><div class="skel" style="height:96px"></div></div><div class="skel" style="height:150px"></div></div>
+        <button type="button" class="btn btn-primary" id="open-retry" hidden>Try again</button>
         <div id="hub" class="stack" hidden>
           <div class="next-card">
             <span class="eyebrow">Your next step</span>
@@ -1600,6 +1612,9 @@
       var list = $('people');
       while (list.firstChild) list.removeChild(list.firstChild);
       $('h-welcome').textContent = 'Welcome';
+      $('view-welcome').classList.remove('opening', 'trouble'); // the opening frame, if it was still showing
+      $('hub-skel').hidden = true;
+      $('open-retry').hidden = true;
       $('recruiting-as').textContent = '';
       $('viewas-bar').hidden = true;
       ['msg-email', 'msg-code', 'msg-welcome'].forEach(function (id) { say(id, ''); });
@@ -6340,13 +6355,62 @@
     // says it has ended, not after a dropped connection.
     // The person this device last recruited as comes along, so their hub can come back in the same answer (an admin
     // gets one only while seeing the app as someone).
-    var saved = store.get(TOKEN_KEY);
-    if (saved) {
-      call('public', 'whoAmI', [saved, store.get(ACTOR_KEY) || '', store.get(VIEWAS_KEY) === '1'], function (r) {
-        if (r.ok) { takeHub(r); signedIn(r, 'replace'); }
-        else if (r.signedIn === false) forget();
-      });
+    // Faster open (Owner approved Dec 20 2026): a device with a saved sign-in opens to the hub's frame ("Welcome back",
+    // "Loading your hub…", grey blocks) instead of the public page. Nothing new is kept on the device.
+    var openSeq = 0;
+    function showOpening() {
+      var v = $('view-welcome');
+      v.classList.add('opening');
+      v.classList.remove('trouble');
+      $('h-welcome').textContent = 'Welcome back';
+      $('recruiting-as').textContent = '';
+      $('change-person').hidden = true;
+      $('hub').hidden = true;
+      $('hub-skel').hidden = false;
+      $('open-retry').hidden = true;
+      var m = $('msg-welcome');
+      while (m.firstChild) m.removeChild(m.firstChild);
+      m.className = 'msg save-pill';
+      var sp = document.createElement('span');
+      sp.className = 'spin';
+      sp.setAttribute('aria-hidden', 'true');
+      m.appendChild(sp);
+      m.appendChild(document.createTextNode('Loading your hub…'));
+      show('welcome', 'replace');
     }
+    function endOpening() {
+      openSeq++; // an answer still on its way is no longer wanted
+      $('view-welcome').classList.remove('opening', 'trouble');
+      $('hub-skel').hidden = true;
+      $('open-retry').hidden = true;
+    }
+    function openSaved() {
+      var token = store.get(TOKEN_KEY), mine = ++openSeq;
+      if (!token) { endOpening(); show('public', 'replace'); return; }
+      var done = function (r) {
+        if (mine !== openSeq || store.get(TOKEN_KEY) !== token) return; // signed out, or tried again, meanwhile
+        r = r || {};
+        if (r.ok) { endOpening(); takeHub(r); signedIn(r, 'replace'); return; }
+        if (r.signedIn === false) { endOpening(); forget(); show('public', 'replace'); return; } // as before: the public page
+        trouble(r.message);
+      };
+      // The server couldn't be reached: say so, keep the sign-in, and offer Try again (and Sign out).
+      var trouble = function (message) {
+        if (mine !== openSeq) return;
+        $('view-welcome').classList.add('trouble');
+        $('hub-skel').hidden = true;
+        $('open-retry').hidden = false;
+        say('msg-welcome', message || 'We couldn’t reach the hub. Check your connection, then try again.', 'error');
+      };
+      google.script.run
+        .withSuccessHandler(done)
+        .withFailureHandler(function () { trouble(''); })
+        .whoAmI(token, store.get(ACTOR_KEY) || '', store.get(VIEWAS_KEY) === '1');
+    }
+    $('open-retry').addEventListener('click', function () { showOpening(); openSaved(); });
+    $('sign-out').addEventListener('click', endOpening); // signing out from the frame lands on the public page as usual
+
+    if (store.get(TOKEN_KEY)) { showOpening(); openSaved(); }
   })();
   </script>
 </body>
