@@ -16,7 +16,7 @@ const escape = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<':
 const vars = { version: 'dev', clubShort: 'Lakeside ', tournament: 'Lakeside Qualifier', tournamentWhen: 'January 28\u201330, 2027 \u00b7 Community Hall',
   signupUrl: 'https://ncfca.org/judge/' };
 
-const SHARED = ['src/shared/goals.js', 'src/shared/stats.js', 'src/shared/access.js', 'src/shared/invites.js', 'src/shared/content.js', 'src/shared/guide-library.js', 'src/shared/roster.js', 'src/shared/orgs.js', 'src/shared/board.js', 'src/shared/schema.js', 'src/shared/settings.js', 'src/shared/library.js', 'src/shared/judges.js'].map((f) => readFileSync(f, 'utf8')).join('\n');
+const SHARED = ['src/shared/goals.js', 'src/shared/stats.js', 'src/shared/access.js', 'src/shared/invites.js', 'src/shared/content.js', 'src/shared/guide-library.js', 'src/shared/roster.js', 'src/shared/roster-import.js', 'src/shared/orgs.js', 'src/shared/board.js', 'src/shared/schema.js', 'src/shared/settings.js', 'src/shared/library.js', 'src/shared/judges.js'].map((f) => readFileSync(f, 'utf8')).join('\n');
 
 // The help screen's words and pictures, as helpPage in src/server/main.js returns them ('<' escaped for the inline script).
 const readOr = (f, fallback) => { try { return readFileSync(f, 'utf8'); } catch (e) { return fallback; } };
@@ -69,6 +69,48 @@ const FAKE_SERVER = `
     return { ok: true, today: TODAY, recruiting_start: CONFIG.recruiting_start, categories: slim(orgCats), methods: slim(LOOKUPS.methods),
       retired_labels: Settings.retiredLabels([orgCats, LOOKUPS.methods]),
       statuses: Orgs.STATUSES, orgs: Orgs.list(orgRows, orgContacts, orgMe(), rosterRows) };
+  }
+  // A made-up club sheet for the roster import, in the club's column order.
+  var PREVIEW_TEMPLATE = 'https://docs.google.com/?preview-template';
+  var PREVIEW_SHEET = [RosterImport.HEADERS,
+    ['Garcia', 'Maria', 'parent', 'maria@example.com', '218-555-0101', 'Garcia'],
+    ['Garcia', 'Leo', 'student', '', '', 'Garcia'],
+    ['Garcia', 'Ana', 'student', 'ana@example.com', '', 'Garcia'],
+    ['Nguyen', 'Tran', 'parent', 'tran@example.com', '', 'Nguyen'],
+    ['Nguyen', 'Kim', 'student', '', '', 'Nguyen'],
+    ['Smith', 'Dana', 'parent', 'dana@example.com', '', 'Smith'],
+    ['Smith', 'Jesse', 'student', '', '', 'Smith'],
+    ['Evans', 'Lee', 'student', '', '', 'Evans'],
+    ['Evans', 'Pat', 'parent', 'parent@example.com', '', 'Evans'],
+    ['Evans', 'Sam', 'student', '', '', 'Evans'],
+    ['Park', 'Jamie', 'parent', '', '', 'Park']];
+  function previewImport(link, expected) {
+    if (!signedInAs) return { ok: false, signedIn: false };
+    if (signedInAs[0].role !== 'admin') return { ok: false, message: 'Only an admin can manage the roster.' };
+    if (link === PREVIEW_TEMPLATE) return { ok: false, message: 'The sheet has column names but no people yet. Add one row per person under row 1.' };
+    var id = RosterImport.sheetIdFrom(link);
+    if (!id) return { ok: false, message: 'Paste the sheet\u2019s full link from your browser\u2019s address bar (it starts with https://docs.google.com/).' };
+    if (/missing/.test(id)) return { ok: false, message: 'The hub can\u2019t open that sheet. If you made it yourself, share it (Viewer is enough) with the Google account that runs the hub (the one that owns the club\u2019s tracker sheet), then try again.' };
+    var p = RosterImport.plan(PREVIEW_SHEET, rosterRows, rosterFamilies, signedInAs[0].id);
+    if (!p.ok) return p;
+    if (expected === null) {
+      return { ok: true, sheetName: 'Club roster 2027', rows: p.rows, check: RosterImport.fingerprint(p), skipped: p.skipped, problems: p.problems, newFamilies: p.newFamilies,
+        add: p.add.map(function (a) { return { row: a.row, first_name: a.value.first_name, last_name: a.value.last_name, role: a.value.role, email: a.value.email, phone: a.value.phone, family: a.family, newFamily: a.newFamily }; }) };
+    }
+    if (!p.add.length) return { ok: false, message: 'Nobody new to add.' };
+    if (RosterImport.fingerprint(p) !== expected) return { ok: false, message: 'The sheet or the roster changed since you checked it. Please press Check the sheet again.' };
+    var made = Object.create(null);
+    p.add.forEach(function (a) {
+      if (a.newFamily && !made[a.familyKey]) { made[a.familyKey] = 'fam-' + (rosterFamilies.length + 1); rosterFamilies.push({ id: made[a.familyKey], name: a.family, active: 'TRUE' }); }
+      var v = a.value;
+      v.id = 'r' + (rosterRows.length + 1);
+      v.family_id = a.newFamily ? made[a.familyKey] : a.familyKey;
+      rosterRows.push(v);
+    });
+    syncAdminPeople();
+    var out = rosterView();
+    out.imported = { added: p.add.length, newFamilies: Object.keys(made).length, skipped: p.skipped, problems: p.problems };
+    return out;
   }
   function rosterView() {
     return {
@@ -463,6 +505,15 @@ const FAKE_SERVER = `
       var out = rosterView();
       out.saved = id;
       return out;
+    },
+    // Roster import: the real rules from src/shared/roster-import.js on a made-up sheet. Any Google Sheets link reads it,
+    // except one whose id has "missing" in it (as if not shared with the hub). The template is a stand-in link.
+    rosterImportCheck: function (token, link) { return previewImport(link, null); },
+    rosterImportAdd: function (token, link, expected) { return previewImport(link, expected); },
+    rosterTemplate: function () {
+      if (!signedInAs) return { ok: false, signedIn: false };
+      if (signedInAs[0].role !== 'admin') return { ok: false, message: 'Only an admin can manage the roster.' };
+      return { ok: true, url: PREVIEW_TEMPLATE, sharedWith: 'admin@example.com' };
     },
     // The Guide: the club's real rows from src/shared/guide-library.js, plus one email to show the subject and Copy buttons.
     // Template library: the real rules from src/shared/library.js. Until a tab has rows the starters show, and the

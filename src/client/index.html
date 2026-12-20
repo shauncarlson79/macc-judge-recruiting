@@ -399,6 +399,13 @@
     .empty { color: var(--muted); font-size: 15px; margin: 0; }
     .warn-box { border: 2px solid var(--error); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
     .warn-box p { margin: 0; font-weight: 600; }
+    /* Roster import: rows read from a sheet (not buttons), and the skipped / to-fix lists */
+    .prow.static { cursor: default; }
+    .ri-list { margin: 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: 4px; font-size: 15px; overflow-wrap: anywhere; }
+    .warn-box .ri-list { font-weight: 500; }
+    .ri-p { margin: 0 0 4px; }
+    .ri-cols th { text-align: left; }
+    .ri-cols td { vertical-align: top; padding: 6px 8px 6px 0; }
     .guide-item { border: 2px solid var(--line); border-radius: 12px; padding: 0 14px; }
     .guide-item[open] { padding-bottom: 14px; }
     .rich { overflow-wrap: anywhere; white-space: pre-line; } /* plain text pasted into the sheet keeps its line breaks */
@@ -1183,9 +1190,63 @@
         <h2 id="h-roster" tabindex="-1">Club roster</h2>
         <p class="note">Add the people who may sign in. Making someone inactive signs them out; nobody is deleted.</p>
         <p class="msg" id="msg-roster" role="status" aria-live="polite"></p>
+        <div class="slot-alert stack" id="roster-import-report" hidden>
+          <b id="roster-import-report-h"></b>
+          <ul class="ri-list" id="roster-import-report-list"></ul>
+        </div>
         <button type="button" class="btn btn-primary" id="roster-add">Add a person</button>
+        <button type="button" class="btn btn-secondary" id="roster-import">Import from a Google Sheet</button>
         <div class="stack" id="roster-list"></div>
         <button type="button" class="btn btn-secondary" id="roster-back">Back</button>
+      </section>
+
+      <!-- Roster import (admins only): people from a Google Sheet; checked on the server, nothing saved until Add -->
+      <section class="card" id="view-rimport" aria-labelledby="h-rimport" hidden>
+        <h2 id="h-rimport" tabindex="-1">Import from a Google Sheet</h2>
+        <p class="note">Add many people at once. People already on the roster are left as they are, and nothing is saved until you check the list and press Add.</p>
+        <p class="msg" id="msg-rimport" role="status" aria-live="polite"></p>
+        <form id="form-rimport" novalidate class="stack">
+          <h3>1. Get a sheet ready</h3>
+          <button type="button" class="btn btn-secondary" id="ri-template">Create a blank template sheet</button>
+          <p class="note" id="ri-template-note">Makes a new Google Sheet with the right columns, owned by the hub&rsquo;s account and shared with you.</p>
+          <div class="slot-alert" id="ri-ready" hidden>
+            <p class="ri-p"><b>Your template is ready.</b> We shared it with <span id="ri-ready-email"></span> and put its link below. Fill in one row per person, then come back and press Check the sheet.</p>
+            <a class="link" id="ri-open" href="#" target="_blank" rel="noopener noreferrer">Open the template &#8599;</a>
+          </div>
+          <details id="ri-fmt"><summary>How to set up your own sheet</summary>
+            <div class="stack">
+              <p class="note">Row 1 holds these column names (any order; other columns are ignored). One row per person, up to 300. Only the first tab is read.</p>
+              <table class="ri-cols"><thead><tr><th scope="col">Column</th><th scope="col">What goes in it</th></tr></thead><tbody>
+                <tr><td><b>Last Name</b></td><td>Required</td></tr>
+                <tr><td><b>First Name</b></td><td>Required</td></tr>
+                <tr><td><b>Role</b></td><td>student, parent, or admin</td></tr>
+                <tr><td><b>Email</b></td><td>Needed for parents and admins to sign in. Optional for students.</td></tr>
+                <tr><td><b>Phone</b></td><td>Optional. Only admins see it.</td></tr>
+                <tr><td><b>Family Name</b></td><td>The same on every row of one family. New families are added. Admins may leave it blank.</td></tr>
+              </tbody></table>
+              <p class="note">Using your own sheet? Share it (Viewer is enough) with the Google account that runs the hub, the one that owns the club&rsquo;s tracker sheet, so the hub can read it.</p>
+            </div>
+          </details>
+          <h3>2. Paste the sheet&rsquo;s link</h3>
+          <div class="field"><label for="ri-url">Google Sheet link</label><input id="ri-url" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="500" placeholder="Paste the link from your browser&rsquo;s address bar"></div>
+          <div class="wiz-nav"><button type="button" class="btn btn-secondary" id="rimport-back">Back</button><button type="submit" class="btn btn-primary">Check the sheet</button></div>
+        </form>
+        <div class="stack" id="ri-preview" hidden>
+          <p class="msg ok" id="ri-read"></p>
+          <h3 id="ri-add-h" tabindex="-1"></h3>
+          <p class="note" id="ri-newfams" hidden></p>
+          <ul class="plist" id="ri-add"></ul>
+          <div class="slot-alert stack" id="ri-skip" hidden>
+            <b id="ri-skip-h"></b>
+            <ul class="ri-list" id="ri-skip-list"></ul>
+          </div>
+          <div class="warn-box" id="ri-fix" hidden>
+            <p id="ri-fix-h"></p>
+            <ul class="ri-list" id="ri-fix-list"></ul>
+            <p class="note">Fix them in the sheet and press Back, then Check the sheet again. Or add them later with Add a person.</p>
+          </div>
+          <div class="wiz-nav"><button type="button" class="btn btn-secondary" id="ri-pback">Back</button><button type="button" class="btn btn-primary" id="ri-go">Add</button></div>
+        </div>
       </section>
 
       <section class="card" id="view-rperson" aria-labelledby="h-rperson" hidden>
@@ -1371,8 +1432,8 @@
     var THEME_KEY = 'macc.theme'; // 'light' or 'dark'; missing = System. Kept on sign-out: it belongs to the device.
     var draft = null; // the invite being logged; kept while moving between steps
     var lastLog = null; // method, date and credit kept for "Log another" after a save
-    var VIEWS = ['public', 'email', 'code', 'picker', 'admin', 'welcome', 'log1', 'log2', 'log3', 'log4', 'logdone', 'person', 'guide', 'roster', 'rperson', 'orgs', 'orgadd', 'org', 'board', 'settings', 'sedit', 'judges', 'jedit', 'jtable', 'library', 'ledit', 'myscript', 'practice', 'print', 'big', 'help'];
-    var state = { email: '', me: null, actors: [], seq: 0, guide: null, roster: null, rperson: null, orgs: null, org: null, board: null, settings: null, sedit: null, library: null, ledit: null, mine: null, myscript: null, practice: null, print: null, big: null, judges: null, jedit: null, jt: { edit: '', adding: false, del: '' }, bigJudges: null, help: null, helpFrom: 'public' };
+    var VIEWS = ['public', 'email', 'code', 'picker', 'admin', 'welcome', 'log1', 'log2', 'log3', 'log4', 'logdone', 'person', 'guide', 'roster', 'rperson', 'rimport', 'orgs', 'orgadd', 'org', 'board', 'settings', 'sedit', 'judges', 'jedit', 'jtable', 'library', 'ledit', 'myscript', 'practice', 'print', 'big', 'help'];
+    var state = { email: '', me: null, actors: [], seq: 0, guide: null, roster: null, rperson: null, rimport: null, orgs: null, org: null, board: null, settings: null, sedit: null, library: null, ledit: null, mine: null, myscript: null, practice: null, print: null, big: null, judges: null, jedit: null, jt: { edit: '', adding: false, del: '' }, bigJudges: null, help: null, helpFrom: 'public' };
     var pending = {}; // screen name -> number of the call that disabled its buttons
 
     // Browser storage can be blocked. A copy in memory keeps this tab working; storage only adds "remember me".
@@ -1470,7 +1531,7 @@
         if (state.me && state.me.role === 'admin' && state.judges) { state.jt = { edit: '', adding: false, del: '' }; renderJTable(); show('jtable', false); }
         else if (state.me) showWelcome(false); else show('public', false);
       }
-      else if (view === 'roster' || view === 'rperson') {
+      else if (view === 'roster' || view === 'rperson' || view === 'rimport') { // the import reopens as the roster (its check may be stale)
         if (state.me && state.me.role === 'admin' && state.roster) show('roster', false);
         else if (state.me) showWelcome(false); else show('public', false);
       }
@@ -1599,7 +1660,18 @@
       ['rp-first', 'rp-last', 'rp-phone', 'rp-email', 'rp-new'].forEach(function (id) { $(id).value = ''; });
       var famSelect = $('rp-family');
       while (famSelect.firstChild) famSelect.removeChild(famSelect.firstChild);
-      ['msg-roster', 'msg-rperson'].forEach(function (id) { say(id, ''); });
+      ['msg-roster', 'msg-rperson', 'msg-rimport'].forEach(function (id) { say(id, ''); });
+      state.rimport = null; // a sheet's names, emails, and phones never stay on screen after sign-out
+      ['ri-add', 'ri-skip-list', 'ri-fix-list', 'roster-import-report-list'].forEach(function (id) { var el = $(id); while (el.firstChild) el.removeChild(el.firstChild); });
+      ['ri-url'].forEach(function (id) { $(id).value = ''; });
+      ['ri-read', 'ri-add-h', 'ri-newfams', 'ri-ready-email'].forEach(function (id) { $(id).textContent = ''; });
+      $('ri-template-note').textContent = 'Makes a new Google Sheet with the right columns, owned by the hub\u2019s account and shared with you.'; // no email left behind
+      $('ri-open').href = '#';
+      ['ri-preview', 'ri-ready', 'ri-skip', 'ri-fix', 'roster-import-report'].forEach(function (id) { $(id).hidden = true; });
+      $('form-rimport').hidden = false;
+      $('ri-template').hidden = false;
+      $('ri-template-note').hidden = false;
+      $('ri-fmt').open = false;
       $('h-rperson').textContent = 'Add a person';
       ['rp-new-wrap', 'rp-status', 'go-roster', 'go-settings'].forEach(function (id) { $(id).hidden = true; });
       state.settings = null;
@@ -3476,6 +3548,7 @@
         syncActors(r);
         renderRoster(r);
         say('msg-roster', '');
+        $('roster-import-report').hidden = true;
         show('roster', push);
       });
     }
@@ -3513,8 +3586,141 @@
       $('rp-status').hidden = !p;
       say('msg-rperson', '');
       say('msg-roster', ''); // so cancelling this form never leaves an earlier "Saved." showing
+      $('roster-import-report').hidden = true;
       show('rperson', push);
     }
+
+    // ---- Roster import (rosterImportCheck, rosterImportAdd, rosterTemplate; admins only, checked on the server;
+    // rules in src/shared/roster-import.js). Check reads the sheet and shows who would be added; nothing is saved until
+    // Add, which sends only the link and the check code shown, so the server reads and checks the sheet again itself.
+    var SHEET_LINK = /^https:\/\/docs\.google\.com\//; // a template link from the server is opened only if it is Google's
+
+    function myRosterEmail() {
+      var meId = String(state.me.id).trim();
+      var row = state.roster && state.roster.people.filter(function (p) { return p.id === meId; })[0];
+      return row && row.email ? row.email : '';
+    }
+
+    function showRosterImport(push) {
+      if (!state.roster) return;
+      if (!state.rimport) state.rimport = { url: '', template: '', sharedWith: '', preview: null };
+      var mail = myRosterEmail();
+      $('ri-template-note').textContent = 'Makes a new Google Sheet with the right columns, owned by the hub\u2019s account and shared with you' + (mail ? ' (' + mail + ').' : '.');
+      $('ri-template').hidden = Boolean(state.rimport.template); // one template is enough; its link stays below
+      $('ri-template-note').hidden = Boolean(state.rimport.template);
+      $('ri-ready').hidden = !state.rimport.template;
+      $('form-rimport').hidden = false;
+      $('ri-preview').hidden = true;
+      state.rimport.preview = null;
+      say('msg-rimport', '');
+      say('msg-roster', '');
+      show('rimport', push);
+    }
+
+    function clearEls(ids) { ids.forEach(function (id) { var el = $(id); while (el.firstChild) el.removeChild(el.firstChild); }); }
+
+    function rowLine(item, detail) {
+      return text('li', 'Row ' + item.row + ' \u00b7 ' + item.name + ': ' + detail);
+    }
+
+    function renderImportPreview(r) {
+      clearEls(['ri-add', 'ri-skip-list', 'ri-fix-list']);
+      $('ri-read').textContent = 'Read ' + r.rows + (r.rows === 1 ? ' row' : ' rows') + (r.sheetName ? ' from \u201c' + r.sheetName + '\u201d' : '') + '. Nothing is saved yet.';
+      $('ri-add-h').textContent = r.add.length ? 'Will be added (' + r.add.length + ')' : 'Nobody new to add';
+      var fams = r.newFamilies || [];
+      $('ri-newfams').hidden = !fams.length;
+      $('ri-newfams').textContent = fams.length ? (fams.length === 1 ? 'One new family: ' : fams.length + ' new families: ') + fams.join(', ') + '.' : '';
+      r.add.forEach(function (a) {
+        var li = document.createElement('li');
+        var row = document.createElement('div');
+        row.className = 'prow static';
+        row.appendChild(text('span', a.first_name + ' ' + a.last_name));
+        var bits = [ROLE_LABEL[a.role] || a.role, a.email || 'no email'];
+        if (a.family) bits.push(a.newFamily ? a.family + ' (new family)' : a.family);
+        row.appendChild(text('small', bits.join(' \u00b7 ')));
+        li.appendChild(row);
+        $('ri-add').appendChild(li);
+      });
+      $('ri-skip').hidden = !r.skipped.length;
+      $('ri-skip-h').textContent = r.skipped.length === 1 ? '1 row will be skipped' : r.skipped.length + ' rows will be skipped';
+      r.skipped.forEach(function (x) { $('ri-skip-list').appendChild(rowLine(x, x.reason)); });
+      $('ri-fix').hidden = !r.problems.length;
+      $('ri-fix-h').textContent = r.problems.length === 1 ? '1 row needs fixing and will be skipped' : r.problems.length + ' rows need fixing and will be skipped';
+      r.problems.forEach(function (x) { $('ri-fix-list').appendChild(rowLine(x, x.message)); });
+      $('ri-go').hidden = !r.add.length;
+      $('ri-go').textContent = 'Add ' + r.add.length + (r.add.length === 1 ? ' person' : ' people');
+    }
+
+    // After an import, on the roster: what was added, and a warning naming every row that was skipped and why.
+    function renderImportReport(done) {
+      clearEls(['roster-import-report-list']);
+      var skipped = (done.skipped || []).concat(done.problems || []);
+      $('roster-import-report').hidden = !skipped.length;
+      $('roster-import-report-h').textContent = skipped.length === 1 ? '1 row was skipped:' : skipped.length + ' rows were skipped:';
+      (done.skipped || []).forEach(function (x) { $('roster-import-report-list').appendChild(rowLine(x, x.reason)); });
+      (done.problems || []).forEach(function (x) { $('roster-import-report-list').appendChild(rowLine(x, x.message)); });
+    }
+
+    $('ri-template').addEventListener('click', function () {
+      say('msg-rimport', '');
+      call('rimport', 'rosterTemplate', [store.get(TOKEN_KEY)], function (r) {
+        if (authFailed(r)) return;
+        if (!r.ok || typeof r.url !== 'string' || !SHEET_LINK.test(r.url)) { say('msg-rimport', r.message || 'The template wasn\u2019t made. Please try again.', 'error'); return; }
+        state.rimport.template = r.url;
+        state.rimport.sharedWith = String(r.sharedWith || '');
+        $('ri-open').href = r.url;
+        $('ri-ready-email').textContent = state.rimport.sharedWith || 'you';
+        $('ri-url').value = r.url;
+        $('ri-template').hidden = true;
+        $('ri-template-note').hidden = true;
+        $('ri-ready').hidden = false;
+        $('ri-open').focus();
+      });
+    });
+
+    $('form-rimport').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var url = $('ri-url').value.trim();
+      if (!url) { say('msg-rimport', 'Paste the sheet\u2019s link first.', 'error'); $('ri-url').focus(); return; }
+      say('msg-rimport', '');
+      call('rimport', 'rosterImportCheck', [store.get(TOKEN_KEY), url], function (r) {
+        if (authFailed(r)) return;
+        if (!r.ok || !Array.isArray(r.add)) { say('msg-rimport', r.message || 'The sheet couldn\u2019t be read. Please try again.', 'error'); return; }
+        state.rimport.url = url;
+        state.rimport.preview = r;
+        renderImportPreview(r);
+        $('form-rimport').hidden = true;
+        $('ri-preview').hidden = false;
+        $('ri-add-h').focus();
+      });
+    });
+
+    $('ri-pback').addEventListener('click', function () {
+      cancelCalls();
+      state.rimport.preview = null;
+      $('ri-preview').hidden = true;
+      $('form-rimport').hidden = false;
+      say('msg-rimport', '');
+      $('ri-url').focus();
+    });
+
+    $('ri-go').addEventListener('click', function () {
+      var shown = state.rimport && state.rimport.preview;
+      if (!shown || !shown.add.length) return;
+      say('msg-rimport', '');
+      call('rimport', 'rosterImportAdd', [store.get(TOKEN_KEY), state.rimport.url, String(shown.check || '')], function (r) {
+        if (authFailed(r)) return;
+        if (!r.ok || !r.imported) { say('msg-rimport', r.message || 'Nobody was added. Please try again.', 'error'); return; }
+        state.roster = r;
+        syncActors(r);
+        renderRoster(r);
+        state.rimport.preview = null;
+        show('roster', true);
+        var n = r.imported.added, f = r.imported.newFamilies;
+        say('msg-roster', 'Added ' + n + (n === 1 ? ' person' : ' people') + (f ? ' and ' + f + (f === 1 ? ' new family' : ' new families') : '') + ' from the sheet.', 'ok');
+        renderImportReport(r.imported);
+      });
+    });
 
     $('rp-family').addEventListener('change', function () {
       $('rp-new-wrap').hidden = $('rp-family').value !== NEW_FAMILY;
@@ -5129,6 +5335,8 @@
 
     $('go-roster').addEventListener('click', function () { showRoster(true); });
     $('roster-add').addEventListener('click', function () { showRosterPerson('', true); });
+    $('roster-import').addEventListener('click', function () { showRosterImport(true); });
+    $('rimport-back').addEventListener('click', function () { cancelCalls(); $('roster-import-report').hidden = true; show('roster', true); });
     $('roster-back').addEventListener('click', function () { showWelcome(true); });
     $('rperson-back').addEventListener('click', function () { cancelCalls(); show('roster', true); });
 

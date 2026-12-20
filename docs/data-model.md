@@ -41,7 +41,7 @@ Admins edit these in the app (Settings screen, `src/server/admin-settings.js`), 
 | Tab | Columns | Purpose |
 |---|---|---|
 | `Families` | `id`, `name`, `active` | One row per family. |
-| `Roster` | `id`, `email`, `first_name`, `last_initial`, `role`, `family_id`, `is_student`, `active`, `last_name`, `phone` | Who may sign in. `role` is `admin`, `parent`, or `student`. Students without an email get a row with no email and are reached through a parent. Signed-in screens show first and last name (RFC #67); the optional contact `phone` is shown only on the admin roster screens. `last_initial` is filled from `last_name` and is the fallback ("First L.") for rows saved before full last names were kept. |
+| `Roster` | `id`, `email`, `first_name`, `last_initial`, `role`, `family_id`, `is_student`, `active`, `last_name`, `phone` | Who may sign in. `role` is `admin`, `parent`, or `student`. Students without an email get a row with no email and are reached through a parent. Signed-in screens show first and last name (RFC #67); the optional contact `phone` is shown only on the admin roster screens. `last_initial` is filled from `last_name` and is the fallback ("First L.") for rows saved before full last names were kept. Admins can also add many people at once from a Google Sheet (Club roster > Import; columns Last Name, First Name, Role, Email, Phone, Family Name; rules in `src/shared/roster-import.js`): people already on the roster are skipped, never changed, and new families are added to `Families`. |
 | `Sessions` | `token_hash`, `roster_id`, `created_at`, `expires_at`, `last_seen_at` | SHA-256 hashes only; the raw token never touches the sheet. |
 
 ## Recruiting activity
