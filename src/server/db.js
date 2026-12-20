@@ -172,6 +172,9 @@ var Db = (function () {
     var rows = memo.tables[name];
     if (!rows && lockDepth === 0 && isLookup(name)) rows = cachedLookups()[name]; // under the lock: always the sheet
     if (!rows) {
+      // Only a copy read from the sheet just now may go in the shared cache: one kept from this request's lock may
+      // already be older than another request's write (review of PR 99).
+      var fresh = !memo.grids[name];
       var values = gridOf(name);
       var headers = gridHeaders(values);
       rows = !headers.length ? [] : values.slice(1)
@@ -182,7 +185,7 @@ var Db = (function () {
           return obj;
         });
       memo.tables[name] = rows;
-      if (lockDepth === 0 && isLookup(name)) {
+      if (fresh && lockDepth === 0 && isLookup(name)) {
         try { CacheService.getScriptCache().put(LOOKUP_CACHE_PREFIX + name, JSON.stringify(rows), LOOKUP_CACHE_SECONDS); } catch (e) { /* too big to cache: fine */ }
       }
     }

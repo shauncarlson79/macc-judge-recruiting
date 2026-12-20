@@ -276,3 +276,15 @@ test('Db memo: after code outside Db touched the sheet under the lock, everythin
   });
   assert.deepEqual(Array.from(Db.readTable('Roster'), (r) => r.first_name), ['Again']);
 });
+
+test('Db lookup cache: a lookup tab kept from the lock is never put in the shared cache (PR 99 review)', () => {
+  const { env, Db, raw } = setup();
+  Db.append('Families', { id: 'f1', name: 'Alpha', active: 'TRUE' });
+  Db.forgetAll();
+  Db.withLock(() => { Db.update('Families', 'id', 'f1', { name: 'Mine' }); }); // this request's write, kept after the lock
+  raw.write(2, 2, 'Theirs'); // another request writes next, under its own lock, and drops the cached copy
+  env.cache.clear();
+  assert.deepEqual(names(Db.readTable('Families')), ['Mine'], 'this request still sees its own copy');
+  Db.forgetAll(); // the next request
+  assert.deepEqual(names(Db.readTable('Families')), ['Theirs'], 'the next request is not handed the older copy');
+});
