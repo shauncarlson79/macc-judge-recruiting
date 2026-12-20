@@ -416,7 +416,7 @@ const FAKE_SERVER = `
     },
     // ui-check sets window.previewEndSession to see how a background refresh handles a sign-in that has ended.
     orgData: function () { return signedInAs && !window.previewEndSession ? orgView() : { ok: false, signedIn: false }; },
-    orgSave: function (token, actorId, c) {
+    orgSave: function (token, actorId, c, requestId) {
       if (!signedInAs) return { ok: false, signedIn: false };
       var me = orgMe();
       c = c || {};
@@ -456,7 +456,18 @@ const FAKE_SERVER = `
           orgContacts.push({ org_id: org.id, method_id: f.value.method_id, contact_date: f.value.contact_date, outcome: f.value.outcome, entered_by_id: me.id, created_at: new Date().toISOString() });
           if (org.status_id === 'claimed') org.status_id = 'contacted';
         } else if (c.action === 'release') { org.claimed_by_id = ''; org.status_id = 'open'; org.notes = ''; }
-        else return { ok: false, message: 'Nothing to save.' };
+        else if (c.action === 'update') { // contact, status, and notes together: all or none, as on the server
+          if (requestId && doneRequests[requestId]) { var again = orgView(); again.saved = org.id; return again; } // a repeat
+          var uf = null, us = null, un = null;
+          if (c.contact) { uf = Invites.validateFollowUp(c.contact, LOOKUPS.methods, TODAY, CONFIG.recruiting_start); if (!uf.ok) return uf; }
+          if (c.status_id !== undefined) { us = Orgs.validateStatus(c.status_id); if (!us.ok) return us; }
+          if (c.notes !== undefined) { un = Orgs.validateNotes(c.notes); if (!un.ok) return un; }
+          if (!uf && !us && !un) return { ok: false, message: 'Nothing to save.' };
+          if (uf) orgContacts.push({ org_id: org.id, method_id: uf.value.method_id, contact_date: uf.value.contact_date, outcome: uf.value.outcome, entered_by_id: me.id, created_at: new Date().toISOString() });
+          if (us) org.status_id = us.value; else if (uf && org.status_id === 'claimed') org.status_id = 'contacted';
+          if (un) org.notes = un.value;
+          if (requestId) doneRequests[requestId] = true;
+        } else return { ok: false, message: 'Nothing to save.' };
       }
       var o2 = orgView(); o2.saved = org.id; return o2;
     },
@@ -684,10 +695,10 @@ const FAKE_SERVER = `
       return judgesChanged();
     }
   };
-  // Instant saves: ?slow makes the two saves take 3 seconds and ?fail makes them fail to reach the server, so the
+  // Instant saves: ?slow makes the saves (and org saves) take 3 seconds and ?fail makes them fail to reach the server, so the
   // "Saving…" and "didn't save" states can be seen. ui-check sets window.previewFail (no answer, nothing saved) or
   // window.previewLost (saved, but the answer is lost) to a list of function names.
-  var SAVES = ['logInvite', 'updateInvite'];
+  var SAVES = ['logInvite', 'updateInvite', 'orgSave'];
   var doneRequests = {};
   if (/[?&]slow(?:[=&]|$)/.test(location.search)) window.previewSlow = SAVES;
   if (/[?&]fail(?:[=&]|$)/.test(location.search)) window.previewFail = SAVES;

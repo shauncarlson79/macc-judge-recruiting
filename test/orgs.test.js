@@ -260,3 +260,55 @@ test('Orgs.list: claimed-for shows the full name when one is saved (RFC #67), el
   assert.deepEqual(view.map((o) => o.claimed_for), ['Sam Evans', 'Robin S.']);
   assert.ok(!JSON.stringify(view).includes('@')); // never emails
 });
+
+// Instant org saves (Owner approved Dec 20 2026): contact, status, and notes in one call, all or none, with a request id.
+test('orgSave update: contact, status, and notes save together, or none of them; one AuditLog row', () => {
+  const env = setupEnv();
+  const Db = env.context.Db;
+  const parent = env.signIn('parent@example.com');
+  const id = env.context.orgSave(parent, 'r-s1', { action: 'add', org: NEW }).saved;
+  const contact = { method_id: methodId(env), contact_date: '2026-11-30', outcome: 'Pastor will announce it' };
+  // A bad part refuses the whole save.
+  const before = Db.readTable('AuditLog').length;
+  for (const bad of [{ contact, status_id: 'open' }, { contact, notes: 'x'.repeat(501) }, { contact: { ...contact, method_id: 'cm-nope' }, notes: 'Fine' }, {}]) {
+    const r = env.context.orgSave(parent, 'r-s1', { action: 'update', org_id: id, ...bad });
+    assert.equal(r.ok, false, JSON.stringify(bad));
+  }
+  assert.equal(Db.readTable('OrgContacts').length, 0);
+  assert.equal(Db.readTable('AuditLog').length, before);
+  assert.equal(Db.readTable('Organizations')[0].notes, 'Pastor prefers email');
+  // A contact on its own moves Claimed to Contacted, as before.
+  let r = plain(env.context.orgSave(parent, 'r-s1', { action: 'update', org_id: id, contact }));
+  assert.equal(r.ok, true, r.message);
+  assert.equal(r.orgs[0].status_id, 'contacted');
+  // All three at once.
+  r = plain(env.context.orgSave(parent, 'r-s1', { action: 'update', org_id: id, contact: { ...contact, outcome: 'Again' }, status_id: 'sharing', notes: 'Call in March' }));
+  assert.equal(r.ok, true, r.message);
+  assert.equal(r.orgs[0].status_id, 'sharing');
+  assert.equal(r.orgs[0].notes, 'Call in March');
+  assert.equal(r.orgs[0].contacts.length, 2);
+  const audit = Db.readTable('AuditLog').filter((a) => a.action === 'org_update');
+  assert.equal(audit.length, 2);
+  assert.match(audit[1].summary, /Contact logged .*Status sharing, Notes changed/);
+  assert.doesNotMatch(JSON.stringify(audit), /Again|March|Pastor/);
+  // Someone outside the family can't use it either.
+  assert.match(env.context.orgSave(env.signIn('robin@example.com'), 'r-s3', { action: 'update', org_id: id, notes: 'Mine' }).message, /Only the family/);
+});
+
+test('orgSave update: a repeat with the same request id is saved once; a bad id is refused', () => {
+  const env = setupEnv();
+  const parent = env.signIn('parent@example.com');
+  const id = env.context.orgSave(parent, 'r-s1', { action: 'add', org: NEW }).saved;
+  const change = { action: 'update', org_id: id, contact: { method_id: methodId(env), contact_date: '2026-11-30', outcome: '' } };
+  assert.equal(env.context.orgSave(parent, 'r-s1', change, 'req-0123456789abcdef').ok, true);
+  const again = plain(env.context.orgSave(parent, 'r-s1', change, 'req-0123456789abcdef'));
+  assert.equal(again.ok, true);
+  assert.equal(again.orgs[0].contacts.length, 1, 'the repeat was not logged again');
+  assert.equal(env.context.Db.readTable('OrgContacts').length, 1);
+  // Another person's same id is their own.
+  assert.equal(env.context.orgSave(env.signIn('admin@example.com'), '', change, 'req-0123456789abcdef').ok, true);
+  assert.equal(env.context.Db.readTable('OrgContacts').length, 2);
+  assert.match(env.context.orgSave(parent, 'r-s1', change, 'bad id!').message, /reload/);
+  assert.equal(env.context.Db.readTable('OrgContacts').length, 2);
+  assert.equal(env.lock.held, false);
+});
