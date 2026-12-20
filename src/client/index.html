@@ -2166,6 +2166,7 @@
           withPending(r); // an update still on its way, or kept after it failed, stays on screen
           state.hub = r;
           rememberHub(r);
+          hubWait(null); // here too, in case the hub isn't drawn now (another screen is open; review of PR 104)
           if (!$('view-welcome').hidden) renderHub(r);
         })
         .withFailureHandler(function () {
@@ -4988,6 +4989,8 @@
     function stopBig() {
       bigSeq++; // answers still on the way are dropped
       bigButton(false);
+      $('big-load').hidden = true; // a first load left behind never shows over the next open (review of PR 104)
+      $('big-upd').hidden = true;
       Object.keys(bigTimers).forEach(function (k) { clearInterval(bigTimers[k]); clearTimeout(bigTimers[k]); bigTimers[k] = null; });
       try { if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(function () {}); } catch (e) { /* not supported */ }
     }
@@ -5311,7 +5314,8 @@
         state.big = { board: got.board, stats: stats, mode: state.big ? state.big.mode : (bigAdmin() ? 'progress' : 'club'),
           turns: state.big ? state.big.turns : false, shown: state.big ? state.big.shown : BIG_STEP, at: Date.now() };
         // The board refreshed but the progress numbers didn't: say so, so a fresh time never sits on stale numbers.
-        if (!first && !got.stats) say('msg-big', 'Couldn\u2019t refresh the progress numbers. Showing the last ones.', 'error');
+        // Only when there are last ones to show; with none, the panel itself says unavailable (review of PR 104).
+        if (!first && !got.stats && stats) say('msg-big', 'Couldn\u2019t refresh the progress numbers. Showing the last ones.', 'error');
         else if (!keepMsg) say('msg-big', '');
         renderBig();
         if (first) { bigIdle(); startBigTimers(); }
@@ -5627,6 +5631,7 @@
       if (!shown || r.actor.id !== shown.id) { if (hubMemo[r.actor.id]) { withPending(r); rememberHub(r); } return; } // fresher for next time
       withPending(r);
       setHub(r);
+      hubWait(null);
       if (!$('view-welcome').hidden && hubIsCurrent()) renderHub(state.hub);
     }
     /** Puts every update still on its way (or kept after it failed) on top of a fresh hub, each on top of what's saved now. */

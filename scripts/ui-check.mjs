@@ -2589,6 +2589,7 @@ for (const [width, theme] of [[390, 'light'], [390, 'dark'], [1280, 'light'], [1
   await page.waitForSelector('#view-big:not([hidden])');
   await page.waitForTimeout(600);
   check(/unavailable/.test(await page.textContent('#big-slots-of')) && await page.isHidden('#big-meter'), 'big: a progress bar shows under "unavailable"');
+  check(!/Showing the last ones/.test(await page.textContent('#msg-big')), 'big: said it shows the last numbers when none ever loaded');
   await page.close();
 }
 
