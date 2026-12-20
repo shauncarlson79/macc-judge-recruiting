@@ -1461,7 +1461,7 @@
     var lastLog = null; // method, date and credit kept for "Log another" after a save
     // Instant saves (Dec 20 2026): Log an invite and the person page move on before the server answers.
     var jobs = []; // saves on their way, or that failed or need an answer (kept until saved or dropped)
-    var orgJobs = [], orgBase = null, orgSavedId = ''; // org saves the same way; the list as last sent; the org just saved
+    var orgJobs = [], orgBase = null, orgSavedId = '', orgSending = null; // org saves the same way; the list as last sent; the org just saved
     var doneJob = null; // the ask whose "Got it!" screen is showing
     var retryIds = {}; // what was sent -> its one-time request id, so sending the same thing again can't save it twice
     var VIEWS = ['public', 'email', 'code', 'picker', 'admin', 'welcome', 'log1', 'log2', 'log3', 'log4', 'logdone', 'person', 'guide', 'roster', 'rperson', 'rimport', 'orgs', 'orgadd', 'org', 'board', 'settings', 'sedit', 'judges', 'jedit', 'jtable', 'library', 'ledit', 'myscript', 'practice', 'print', 'big', 'help'];
@@ -1656,6 +1656,7 @@
       orgJobs = [];
       orgBase = null;
       orgSavedId = '';
+      orgSending = null;
       doneJob = null;
       retryIds = {};
       clearEl('hub-fail').hidden = true;
@@ -4610,7 +4611,10 @@
       var job = {
         orgId: o.id, name: o.name, actorId: orgActor() ? orgActor().id : '', change: change, key: key, requestId: requestIdFor(key),
         form: { method: method, date: $('org-date').value, outcome: outcome, status: status, notes: $('org-notes').value },
-        tries: 0, status: 'saving'
+        tries: 0, status: 'saving',
+        // Logging a contact on a Claimed org makes it Contacted (as the server does), so the status chip follows;
+        // left on Claimed, the next save would set it back (review of PR 103).
+        autoContacted: !change.status_id && !!change.contact && o.status_id === 'claimed'
       };
       orgJobs.push(job);
       orgSavedId = '';
@@ -4645,16 +4649,37 @@
       return d;
     }
 
+    // Org saves go to the server one at a time, in the order they were made, so an older answer can never arrive after
+    // a newer one and put back a list without the newer save (review of PR 103). The screen shows them all at once.
     function sendOrgJob(job) {
-      var token = store.get(TOKEN_KEY);
-      var tries = ++job.tries;
       job.status = 'saving';
       job.message = '';
+      job.queued = true;
+      orgChip(job, 'contacted');
       renderOrgJobs();
+      nextOrgJob();
+    }
+    function nextOrgJob() {
+      if (orgSending) return;
+      var job = orgJobs.filter(function (j) { return j.queued; })[0];
+      if (job) postOrgJob(job);
+    }
+    /** On the org's page, the status chip follows an automatic Claimed -> Contacted while it saves, and goes back if it fails. */
+    function orgChip(job, value) {
+      if (!job.autoContacted || $('view-org').hidden || state.org !== job.orgId) return;
+      if (chipValue('orgstatus') === (value === 'contacted' ? 'claimed' : 'contacted')) setChip('orgstatus', value); // unless changed by hand
+    }
+    function postOrgJob(job) {
+      var token = store.get(TOKEN_KEY);
+      var tries = ++job.tries;
+      job.queued = false;
+      orgSending = job;
       var answered = function (r) {
-        if (orgJobs.indexOf(job) < 0 || store.get(TOKEN_KEY) !== token || !state.me) return; // dropped or signed out
+        if (orgSending === job) orgSending = null;
+        var later = function () { setTimeout(nextOrgJob, 0); }; // the next save waited for this answer
+        if (orgJobs.indexOf(job) < 0 || store.get(TOKEN_KEY) !== token || !state.me) { if (state.me) later(); return; } // dropped or signed out
         r = r || { ok: false };
-        if (!r.ok && tries !== job.tries) return; // an older try that failed after a newer one was sent
+        if (!r.ok && tries !== job.tries) { later(); return; } // an older try that failed after a newer one was sent
         if (authFailed(r)) return;
         if (r.ok) {
           orgJobs = orgJobs.filter(function (j) { return j !== job; });
@@ -4664,8 +4689,10 @@
           job.status = 'failed';
           job.message = r.offline ? '' : r.message || 'That didn\u2019t save.';
           state.orgs = withOrgJobs(orgBase); // the change comes off the screen
+          orgChip(job, 'claimed');
         }
         orgRedraw();
+        later();
       };
       google.script.run
         .withSuccessHandler(answered)

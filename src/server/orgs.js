@@ -65,9 +65,6 @@ var OrgsApi = (function () {
   function rememberRequest(key) {
     if (key) { try { CacheService.getScriptCache().put(key, '1', REQUEST_SECONDS); } catch (e) { /* best effort */ } }
   }
-  function forgetRequest(key) {
-    if (key) { try { CacheService.getScriptCache().remove(key); } catch (e) { /* best effort */ } }
-  }
 
   /** ContactMethods with trimmed ids, so a stray space typed into the sheet doesn't break matching. */
   function methods() {
@@ -89,10 +86,7 @@ var OrgsApi = (function () {
     var rk = requestKey(meId, requestId);
     if (rk === null) return refuse('That didn\u2019t save. Please reload the page and try again.');
     var fresh = null;
-    var remembered = false;
-    var done;
-    try {
-    done = Db.withLock(function () {
+    var done = Db.withLock(function () {
       // Checked again under the lock: the caller may have been made inactive, demoted, or signed out (for example,
       // their email changed) while this call waited, and the student they claim for may no longer be active.
       var roster = Db.readTable('Roster');
@@ -214,16 +208,13 @@ var OrgsApi = (function () {
       }
       audit(wanted, summary);
       if (rk) {
-        SpreadsheetApp.flush(); // saved to the sheet before the id is kept (see logInvite)
+        // Saved to the sheet before the id is kept (see logInvite): a flush that fails keeps no id, so a retry saves.
+        // Once kept it is never taken back, since the write has gone through (review of PR 103).
+        SpreadsheetApp.flush();
         rememberRequest(rk);
-        remembered = true;
       }
       return { ok: true, id: wanted };
     });
-    } catch (e) {
-      if (remembered) forgetRequest(rk); // the save didn't go through after all (the flush failed): not done
-      throw e;
-    }
     if (!done.ok) return done;
     var out = data(fresh || s);
     out.saved = done.id;
