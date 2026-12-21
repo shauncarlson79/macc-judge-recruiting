@@ -141,3 +141,17 @@ test('deploy: creating a version may take longer than the other steps', async ()
     /Creating a version failed: timed out after 0\.06 seconds/,
   );
 });
+
+test('deploy: upload-only (the club template) uploads the code and stops, with no deployment ID needed', async () => {
+  const { deploy, DeployError } = await load();
+  const { impl, calls } = fakeFetch([{ status: 200, body: { access_token: fake('at') } }, { status: 200, body: {} }]);
+  const v = await deploy({ fetchImpl: impl, creds, scriptId: SCRIPT_ID, deploymentId: undefined, files, description: 'template', uploadOnly: true });
+  assert.equal(v, null);
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].init.method, 'PUT');
+  assert.ok(calls[1].url.endsWith(`/${SCRIPT_ID}/content`));
+  // Without upload-only, a missing deployment ID still stops before any network call.
+  const none = fakeFetch([]);
+  await assert.rejects(deploy({ fetchImpl: none.impl, creds, scriptId: SCRIPT_ID, deploymentId: '', files }), DeployError);
+  assert.equal(none.calls.length, 0);
+});
