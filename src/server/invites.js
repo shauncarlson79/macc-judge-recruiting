@@ -346,7 +346,8 @@ var InvitesApi = (function () {
         var from = tid(row.credited_to_id);
         var moving = credit && credit.id !== from ? credit : null;
         // Once the club links an ask to a registered judge, only the club moves it (the judge's slots move with it).
-        if (moving && stageOf(lk.statuses, row.status_id) === 'registered' && !isAdmin(g.s.me)) {
+        // Linked means Registered, or a judge on the list still credited through this ask (say the status was changed back).
+        if (moving && !isAdmin(g.s.me) && (stageOf(lk.statuses, row.status_id) === 'registered' || JudgesApi.linkedJudges(row.id, from).length)) {
           return refuse('The club linked this person to a registered judge, so only the club can change who gets credit.');
         }
         if (!status && !follow && !notes && !moving) return { ok: true }; // already credited to that person
@@ -356,7 +357,7 @@ var InvitesApi = (function () {
         if (notes) patch.notes = notes.value;
         if (moving) patch.credited_to_id = moving.id;
         if (!Db.update('Invites', 'id', wanted, patch)) return refuse('That invite wasn\u2019t found.');
-        var judgesMoved = moving ? JudgesApi.moveCredit(row.id, from, moving.id, g.s.me.id, now) : 0;
+        var judgesMoved = moving && isAdmin(g.s.me) ? JudgesApi.moveCredit(row.id, from, moving.id, g.s.me.id, now) : 0;
         if (follow) {
           Db.append('Contacts', {
             id: 'ct-' + Utilities.getUuid(), invite_id: row.id, method_id: follow.value.method_id,

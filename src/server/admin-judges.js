@@ -435,16 +435,29 @@ var JudgesApi = (function () {
   }
 
   /**
+   * The Matches rows that credit fromId with a judge through this ask, for judges still on the list (a removed judge's
+   * row stays in Matches but no longer counts). Not browser-callable.
+   */
+  function linkedJudges(inviteId, fromId) {
+    var iid = trimmed(inviteId), from = trimmed(fromId);
+    if (!iid) return [];
+    var live = Object.create(null);
+    Judges.activeRows(Db.readTable('RegisteredJudges')).forEach(function (r) { live[trimmed(r.id)] = true; });
+    return Db.readTable('Matches').filter(function (m) {
+      var jid = trimmed(m.registered_judge_id);
+      return jid && live[jid] && trimmed(m.invite_id) === iid && trimmed(m.credited_to_id) === from;
+    });
+  }
+
+  /**
    * An ask moved to someone else (InvitesApi.updateInvite, Owner, Dec 20 2026): every judge credited to the ask's old
    * owner through that ask moves with it, as a manual credit by whoever moved it. Call under the lock. Not
    * browser-callable. Returns how many judges moved.
    */
   function moveCredit(inviteId, fromId, toId, me, now) {
-    var iid = trimmed(inviteId), from = trimmed(fromId), to = trimmed(toId);
-    if (!iid || !to) return 0;
-    var moved = Db.readTable('Matches').filter(function (m) {
-      return trimmed(m.invite_id) === iid && trimmed(m.credited_to_id) === from && trimmed(m.registered_judge_id);
-    });
+    var to = trimmed(toId);
+    if (!to) return 0;
+    var moved = linkedJudges(inviteId, fromId);
     if (!moved.length) return 0;
     var names = Object.create(null);
     Judges.referrers(Db.readTable('Roster')).forEach(function (p) { names[p.id] = p.name; });
@@ -460,7 +473,8 @@ var JudgesApi = (function () {
   return {
     judgeReview: judgeReview,
     judgesData: judgesData, judgeSave: judgeSave, judgeRemove: judgeRemove, judgesAssign: judgesAssign,
-    judgesRefresh: judgesRefresh, scheduled: scheduled, applyRefresh: applyRefresh, moveCredit: moveCredit
+    judgesRefresh: judgesRefresh, scheduled: scheduled, applyRefresh: applyRefresh, moveCredit: moveCredit,
+    linkedJudges: linkedJudges
   };
 })();
 

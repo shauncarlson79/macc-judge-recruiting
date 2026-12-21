@@ -1801,7 +1801,7 @@
       ['msg-settings', 'msg-sedit'].forEach(function (id) { say(id, ''); });
       var guideBody = $('guide-body');
       while (guideBody.firstChild) guideBody.removeChild(guideBody.firstChild);
-      ['list-yes', 'list-wait', 'list-declined'].forEach(function (id) { var l = $(id); while (l.firstChild) l.removeChild(l.firstChild); });
+      ['list-reg', 'list-yes', 'list-wait', 'list-declined'].forEach(function (id) { var l = $(id); while (l.firstChild) l.removeChild(l.firstChild); });
       var who = $('list-who'); // the family's first names on the Me view's filter
       while (who.lastChild && who.lastChild.tagName !== 'LEGEND') who.removeChild(who.lastChild);
       $('family-lists').hidden = true;
@@ -2572,6 +2572,15 @@
     /** The hub (or family entry) that holds this person's asks: { actor, hub: { people, counts } }. */
     function hubOf(r, actorId) { return r && r.actor && r.actor.id === actorId ? r : familyHub(r, actorId); }
     /** Everyone whose asks this hub shows: the person recruited as, then each family student. */
+    /** A family student's card on a parent's Me hub, kept in step with that student's asks shown below it. */
+    function syncFamilyCard(r, actorId, credit) {
+      var t = familyHub(r, actorId);
+      var card = ((r && r.family) || []).filter(function (c) { return c.id === actorId; })[0];
+      if (!t || !card) return;
+      card.asks = t.hub.counts.asks;
+      card.said_yes = t.hub.counts.said_yes;
+      if (credit) { card.judges = credit.judges; card.slots = credit.slots; card.no_slots = credit.no_slots; }
+    }
     function hubActors(r) {
       if (!r || !r.actor) return [];
       return [r.actor.id].concat((r.family_asks || []).map(function (f) { return f.actor.id; }));
@@ -2579,7 +2588,7 @@
     var listWho = { hub: '', id: 'all' }; // the Everyone / Me / student filter, kept while the same hub is shown
     var rowOwner = Object.create(null); // invite id -> whose ask it is, for the tags and the person page
     function byContact(a, b) { return a.last_contact < b.last_contact ? 1 : a.last_contact > b.last_contact ? -1 : 0; }
-    function renderLists(r) {
+    function renderLists(r, keepWho) {
       var fam = r.family_asks || [];
       if (listWho.hub !== r.actor.id) listWho = { hub: r.actor.id, id: 'all' };
       var owners = [{ id: r.actor.id, tag: 'Me', people: r.hub.people }].concat(fam.map(function (f) {
@@ -2589,7 +2598,7 @@
       rowOwner = Object.create(null);
       if (fam.length) owners.forEach(function (o) { o.people.forEach(function (p) { rowOwner[p.id] = o; }); });
       $('family-lists').hidden = !fam.length;
-      if (fam.length) renderWho(owners);
+      if (fam.length && !keepWho) renderWho(owners); // a filter tap keeps its chips (and the focus on them)
       var shown = [];
       owners.forEach(function (o) { if (listWho.id === 'all' || listWho.id === o.id) shown = shown.concat(o.people); });
       if (fam.length) shown.sort(byContact);
@@ -2625,7 +2634,7 @@
     $('list-who').addEventListener('change', function (e) {
       if (!e.target || e.target.name !== 'listwho' || !hubIsCurrent()) return;
       listWho.id = e.target.value;
-      renderLists(state.hub);
+      renderLists(state.hub, true);
     });
 
     $('next-btn').addEventListener('click', function (e) {
@@ -2855,7 +2864,9 @@
       useSavedHub(r);
       var moved = job.change.credit_to;
       if (moved) {
-        delete hubMemo[moved]; // their hub gained this ask: load it fresh when shown
+        // Every saved hub may show this ask (the new person's, the old one's, a parent's Me view with both): load each
+        // fresh when shown.
+        Object.keys(hubMemo).forEach(function (id) { if (id !== job.actorId) delete hubMemo[id]; });
         loadHub(); // the hub on screen may show both people (a parent's Me view): refresh it from the server
       }
       if (!$('view-welcome').hidden) {
@@ -2880,6 +2891,8 @@
         if (dest) { dest.hub.people = dest.hub.people.filter(function (x) { return x.id !== job.personId; }); recount(dest.hub); }
       }
       h.counts.said_yes = saidYesCount(h);
+      syncFamilyCard(state.hub, job.actorId);
+      if (job.change.credit_to) syncFamilyCard(state.hub, job.change.credit_to);
       // Another update to this person still on its way (or failed) goes back on top.
       jobs.forEach(function (j) { if (j.kind === 'person' && j.actorId === job.actorId && j.personId === job.personId) applyChange(state.hub, j); });
       renderJobs();
@@ -6070,6 +6083,8 @@
         if (hubMemo[r.actor.id]) rememberHub(r);
         withPending(r);
         f.hub = { people: r.hub.people, counts: r.hub.counts };
+        syncFamilyCard(state.hub, r.actor.id, r.credit);
+        if (r.club) state.hub.club = r.club; // the student's save counts toward the club too
         ['credit_notes', 'slot_counts'].forEach(function (k) {
           state.hub[k] = state.hub[k] || {};
           Object.keys(r[k] || {}).forEach(function (id) { state.hub[k][id] = r[k][id]; });
@@ -6138,6 +6153,8 @@
           recount(dest.hub);
         }
       }
+      syncFamilyCard(r, job.actorId);
+      if (c.credit_to) syncFamilyCard(r, c.credit_to);
     }
 
     function failBox(lines, buttons) {
