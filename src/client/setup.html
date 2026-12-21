@@ -139,7 +139,7 @@
         <li><span>Come back here and click <b>Judge Hub &rsaquo; Open the hub</b>.</span></li>
       </ol>
     </div>
-    <p class="lead" id="online" hidden>Your hub is already online: click <b>Judge Hub &rsaquo; Open the hub</b> to see the changes.</p>
+    <p class="lead">Already online? Reload the hub to see your changes.</p>
     <div class="acts"><button type="button" class="btn" id="close">Close</button></div>
   </section>
 </main>
@@ -226,11 +226,20 @@
     });
   }
 
+  // What to say when the browser's own check (type, min, step) fails on a field, by its type.
+  var BAD = {
+    email: 'Please enter a valid email address.', url: 'Please enter a link that starts with https://',
+    number: 'Please enter a whole number, 1 or more.', date: 'Please enter a real date.', tel: 'That phone number doesn’t look right.'
+  };
+
   /** Quick checks before moving on; the server checks everything again. */
   function stepOk(n) {
     var ids = FIELDS[n] || [];
     for (var i = 0; i < ids.length; i++) {
       if (!value(ids[i]) && OPTIONAL.indexOf(ids[i]) < 0) { showError(ids[i], 'Please fill this in.'); return false; }
+      var el = $(ids[i]);
+      if (value(ids[i]) && el.checkValidity && !el.checkValidity()) { showError(ids[i], BAD[el.type] || 'Please check this one.'); return false; }
+      if (el.type === 'url' && value(ids[i]) && !/^https:\/\//i.test(value(ids[i]))) { showError(ids[i], BAD.url); return false; }
     }
     if (n === 2 && value('tournament_end') < value('tournament_start')) { showError('tournament_end', 'The last day can’t be before the first day.'); return false; }
     return true;
@@ -254,8 +263,6 @@
       var span = document.createElement('span'); span.textContent = t;
       li.appendChild(tick); li.appendChild(span); list.appendChild(li);
     });
-    $('how').hidden = !!r.online;
-    $('online').hidden = !r.online;
     $('finished').hidden = false;
     $('finished').querySelector('h2').focus();
   }

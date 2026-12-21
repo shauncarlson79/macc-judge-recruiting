@@ -22,6 +22,7 @@ var SetupApi = (function () {
   var START_TAB = 'Start here';
   var TRIGGER_FN = 'dailyRegisteredRefresh';
   var CACHES = ['public-stats:v1', 'club-board:v1'];
+  var DONE_KEY = 'CLUB_SETUP_AT'; // Script Property: when the setup screen last finished (ISO time)
 
   function trimmed(v) { return String(v == null ? '' : v).trim(); }
   function refuse(message) { return { ok: false, message: message }; }
@@ -49,6 +50,15 @@ var SetupApi = (function () {
   function useThisSheet(ss) {
     var props = PropertiesService.getScriptProperties();
     if (props.getProperty('TRACKER_ID') !== ss.getId()) props.setProperty('TRACKER_ID', ss.getId());
+  }
+
+  /**
+   * True once setup has finished in this sheet (not in the sheet a copy came from: its TRACKER_ID must be this one).
+   * A second run keeps the settings setup doesn't ask about and shows every saved answer.
+   */
+  function setUpBefore(ss) {
+    var props = PropertiesService.getScriptProperties();
+    return !!props.getProperty(DONE_KEY) && props.getProperty('TRACKER_ID') === ss.getId();
   }
 
   function hasTab(ss, name) { return !!ss.getSheetByName(name); }
@@ -93,8 +103,14 @@ var SetupApi = (function () {
     try { SpreadsheetApp.getUi().alert(message); } catch (e) { /* no sheet on screen: nothing to show it on */ }
   }
 
+  /**
+   * The hub's shareable address, or ''. From the sheet's menu Google gives the private test address (ending in /dev),
+   * which only editors can open, so only an /exec address counts.
+   */
   function webAppUrl() {
-    try { return trimmed(ScriptApp.getService().getUrl()); } catch (e) { return ''; }
+    var url = '';
+    try { url = trimmed(ScriptApp.getService().getUrl()); } catch (e) { url = ''; }
+    return /^https:\/\/[^\s"'<>]+\/exec$/.test(url) ? url : '';
   }
 
   function openDialog() {
@@ -109,15 +125,12 @@ var SetupApi = (function () {
     var who = owner();
     if (who.error) return who.error;
     var saved = {};
-    if (hasTab(who.ss, 'Config')) {
-      useThisSheet(who.ss);
-      var rows = Db.readTable('Config'), raw = {};
-      rows.forEach(function (r) { raw[trimmed(r.key)] = trimmed(r.value); });
-      var cfg = Schema.parseConfig(rows).values;
-      // Only values a club typed (a starter value such as "Our club" is left for them to replace).
+    // A first run starts blank (the starter values such as "Our club" are for the club to replace); a second run shows
+    // every saved answer, including ones that happen to match a starter value (Central time, for example).
+    if (setUpBefore(who.ss) && hasTab(who.ss, 'Config')) {
+      var cfg = Schema.parseConfig(Db.readTable('Config')).values;
       ClubSetup.FIELDS.forEach(function (f) {
-        var starter = Schema.SEEDS.Config.filter(function (s) { return s.key === f.key; })[0];
-        if (raw[f.key] !== undefined && raw[f.key] !== '' && (!starter || starter.value !== raw[f.key]) && cfg[f.key] !== undefined) saved[f.key] = String(cfg[f.key]);
+        if (cfg[f.key] !== undefined && cfg[f.key] !== null) saved[f.key] = String(cfg[f.key]);
       });
       var me = Db.readTable('Roster').filter(function (r) { return Access.normalizeEmail(r.email) === who.email; })[0];
       if (me) { saved.first_name = trimmed(me.first_name); saved.last_name = trimmed(me.last_name); }
@@ -145,10 +158,10 @@ var SetupApi = (function () {
     return { id: id, added: true };
   }
 
-  /** The daily judge refresh, 5-6 AM in the club's time zone. Leaves an existing one alone. Returns true if one is on. */
+  /** The daily judge refresh, 5-6 AM in the club's time zone. Replaces an existing one, so a new time zone takes effect. */
   function ensureTrigger(tz) {
-    var has = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === TRIGGER_FN; });
-    if (!has) ScriptApp.newTrigger(TRIGGER_FN).timeBased().everyDays(1).atHour(5).inTimezone(tz).create();
+    ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === TRIGGER_FN) ScriptApp.deleteTrigger(t); });
+    ScriptApp.newTrigger(TRIGGER_FN).timeBased().everyDays(1).atHour(5).inTimezone(tz).create();
     return true;
   }
 
@@ -161,9 +174,17 @@ var SetupApi = (function () {
   function save(input) {
     var who = owner();
     if (who.error) return who.error;
-    var c = ClubSetup.check(input, who.email, new Date(authNow_()));
+    // A second run keeps "Recruiting starts" and the club target (setup doesn't ask about them; Settings changes them).
+    var previous = null;
+    if (setUpBefore(who.ss) && hasTab(who.ss, 'Config')) {
+      var cfg = Schema.parseConfig(Db.readTable('Config')).values;
+      previous = { recruiting_start: cfg.recruiting_start, slot_target: cfg.slot_target };
+    }
+    var c = ClubSetup.check(input, who.email, new Date(authNow_()), previous);
     if (!c.ok) return c;
     useThisSheet(who.ss);
+    var props = PropertiesService.getScriptProperties();
+    if (!props.getProperty('MAIL_MODE')) props.setProperty('MAIL_MODE', 'live'); // sign-in codes (src/server/email.js)
     var summary = runSetup_(); // takes the lock itself; safe to repeat
     var admin;
     Db.withLock(function () {
@@ -178,10 +199,8 @@ var SetupApi = (function () {
     CACHES.forEach(function (k) { CacheService.getScriptCache().remove(k); });
     var trigger = false;
     try { trigger = ensureTrigger(c.config.timezone); } catch (e3) { trigger = false; }
-    return {
-      ok: true, tabs: summary.tabsChecked, adminAdded: admin.added, timeZone: ClubSetup.zoneLabel(c.config.timezone),
-      trigger: trigger, online: !!webAppUrl()
-    };
+    props.setProperty(DONE_KEY, new Date(authNow_()).toISOString());
+    return { ok: true, tabs: summary.tabsChecked, adminAdded: admin.added, timeZone: ClubSetup.zoneLabel(c.config.timezone), trigger: trigger };
   }
 
   function updateTabs() {
@@ -211,7 +230,10 @@ var SetupApi = (function () {
     if (who.error) { alert(who.error.message); return; }
     var url = webAppUrl();
     if (!url) {
-      alert('The hub isn’t online yet. Click Extensions > Apps Script, then Deploy > New deployment > Web app. Set Execute as: Me and Who has access: Anyone, then Deploy.');
+      textDialog('Open the hub', [
+        'To find your hub’s address: click Extensions > Apps Script, then Deploy > Manage deployments, and copy the Web app URL (it ends in /exec).',
+        'No deployment yet? Click Deploy > New deployment, click the gear and pick Web app, set Execute as: Me and Who has access: Anyone, then Deploy.'
+      ], '', 280);
       return;
     }
     textDialog('Open the hub', ['Your hub’s address. Share it with your club, and sign in with your email.'], url);

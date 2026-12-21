@@ -102,7 +102,9 @@ test('save: builds the tabs, saves settings, adds the owner as admin, sets the t
   env.spreadsheet.insertSheet('Sheet1');
   env.spreadsheet.insertSheet('Start here').write(1, 1, 'Start here');
   const r = plain(env.context.setupMenuSave(input()));
-  assert.deepEqual(r, { ok: true, tabs: 22, adminAdded: true, timeZone: 'Eastern', trigger: true, online: false });
+  assert.deepEqual(r, { ok: true, tabs: 22, adminAdded: true, timeZone: 'Eastern', trigger: true });
+  assert.equal(env.props.get('MAIL_MODE'), 'live'); // sign-in codes go out (Gemini review on #109)
+  assert.ok(env.props.get('CLUB_SETUP_AT'));
   assert.equal(env.props.get('TRACKER_ID'), 'club-copy-1');
   assert.equal(env.spreadsheet.timeZone, 'America/New_York');
   assert.equal(env.spreadsheet.getSheetByName('Sheet1'), null); // empty default tab removed
@@ -122,20 +124,61 @@ test('save: builds the tabs, saves settings, adds the owner as admin, sets the t
   assert.ok(!/Lakeside|example\.com/.test(JSON.stringify(audit))); // counts only, no names or emails
 });
 
-test('save again: changes settings, keeps one admin row and one trigger, and offers saved values back', () => {
-  const env = boundEnv({ url: 'https://script.google.com/macros/s/example/exec' });
+test('save again: changes settings, keeps one admin row, and moves the one trigger to the new time zone', () => {
+  const env = boundEnv();
   env.context.setupMenuSave(input());
+  const r = plain(env.context.setupMenuSave(input({ club_short_name: 'Lakes', timezone: 'America/Los_Angeles' })));
+  assert.equal(r.adminAdded, false);
+  assert.equal(env.context.Db.config().values.club_short_name, 'Lakes');
+  assert.equal(env.context.Db.readTable('Roster').length, 1);
+  assert.deepEqual(plain(env.triggers).map((t) => t.tz), ['America/Los_Angeles']); // replaced, not kept (Gemini review on #109)
+});
+
+test('save again: keeps Recruiting starts and the club target, and allows a first day that has passed', () => {
+  const env = boundEnv();
+  env.context.setupMenuSave(input());
+  const { Db } = env.context;
+  Db.update('Config', 'key', 'slot_target', { value: '300' });
+  Db.update('Config', 'key', 'recruiting_start', { value: '2026-11-15' });
+  Db.clearConfigCache();
+  env.context.authNow_ = () => Date.UTC(2027, 1, 19, 15, 0, 0); // during the tournament
+  const r = plain(env.context.setupMenuSave(input({ venue: 'Grace Church, 200 Main St, Lakeside' })));
+  assert.equal(r.ok, true, JSON.stringify(r));
+  const cfg = Db.config().values;
+  assert.equal(cfg.slot_target, 300);
+  assert.equal(cfg.recruiting_start, '2026-11-15');
+  assert.equal(cfg.venue, 'Grace Church, 200 Main St, Lakeside');
+  // The kept start date still has to come before the tournament.
+  assert.equal(plain(env.context.setupMenuSave(input({ tournament_start: '2026-11-01', tournament_end: '2026-11-02' }))).field, 'tournament_start');
+});
+
+test('data on a second run: every saved answer, including ones that match a starter value', () => {
+  const env = boundEnv();
+  env.context.setupMenuSave(input({ timezone: 'America/Chicago', slot_need: '356' })); // both equal the starter values
   const d = plain(env.context.setupMenuData());
   assert.equal(d.email, OWNER);
   assert.equal(d.saved.club_short_name, 'Lakeside');
-  assert.equal(d.saved.timezone, 'America/New_York');
+  assert.equal(d.saved.timezone, 'America/Chicago');
+  assert.equal(d.saved.slot_need, '356');
+  assert.equal(d.saved.lead_phone, '');
   assert.equal(d.saved.first_name, 'Alex');
-  const r = plain(env.context.setupMenuSave(input({ club_short_name: 'Lakes', timezone: 'America/Chicago' })));
-  assert.equal(r.adminAdded, false);
-  assert.equal(r.online, true);
-  assert.equal(env.context.Db.config().values.club_short_name, 'Lakes');
-  assert.equal(env.context.Db.readTable('Roster').length, 1);
-  assert.equal(env.triggers.length, 1);
+  // A copy of a sheet that was set up (the template, by mistake) starts blank: its TRACKER_ID names the other sheet.
+  const copy = boundEnv({ trackerId: 'the-template-sheet' });
+  copy.props.set('CLUB_SETUP_AT', '2026-12-01T00:00:00.000Z');
+  assert.deepEqual(plain(copy.context.setupMenuData()).saved, {});
+});
+
+test('after setup, the first admin can get a sign-in code by email', () => {
+  const env = boundEnv();
+  env.context.setupMenuSave(input());
+  env.context.requestCode(OWNER);
+  assert.equal(env.mail.length, 1);
+  assert.equal(env.mail[0].to, OWNER);
+  // A MAIL_MODE someone already chose (a test copy that logs only) is left alone.
+  const quiet = boundEnv();
+  quiet.props.set('MAIL_MODE', 'off');
+  quiet.context.setupMenuSave(input());
+  assert.equal(quiet.props.get('MAIL_MODE'), 'off');
 });
 
 test('first data call on a fresh copy offers no starter values, only the owner and the time zones', () => {
@@ -163,7 +206,12 @@ test('Update tabs and Open the hub: owner only, with plain messages', () => {
   env.context.setupMenuUpdateTabs();
   assert.match(env.ui.alerts.pop(), /already up to date/);
   env.context.setupMenuOpenHub();
-  assert.match(env.ui.alerts.pop(), /isn’t online yet/);
+  assert.match(env.ui.dialogs.pop().page.html, /Manage deployments/);
+  // From the sheet, Google gives the editors-only test address (/dev): never shown as the hub's address (Gemini review on #109).
+  const dev = boundEnv({ url: 'https://script.google.com/macros/s/example/dev' });
+  dev.context.setupMenuOpenHub();
+  assert.doesNotMatch(dev.ui.dialogs[0].page.html, /example\/dev/);
+  assert.match(dev.ui.dialogs[0].page.html, /Manage deployments/);
   const online = boundEnv({ url: 'https://script.google.com/macros/s/example/exec' });
   online.context.setupMenuOpenHub();
   assert.match(online.ui.dialogs[0].page.html, /macros\/s\/example\/exec/);

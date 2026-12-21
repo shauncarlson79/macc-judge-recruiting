@@ -208,7 +208,8 @@ function createEnv({ trackerId = 'fake-tracker', spreadsheet = new FakeSpreadshe
     });
     globals.Session = { getActiveUser: () => ({ getEmail: () => bound.user || '' }), getEffectiveUser: () => ({ getEmail: () => bound.owner || '' }) };
     globals.ScriptApp = {
-      getProjectTriggers: () => triggers.map((t) => ({ getHandlerFunction: () => t.fn })),
+      getProjectTriggers: () => triggers.map((t) => ({ t, getHandlerFunction: () => t.fn })),
+      deleteTrigger: (handle) => { const i = triggers.indexOf(handle.t); if (i >= 0) triggers.splice(i, 1); },
       newTrigger: (fn) => {
         const t = { fn };
         const b = { timeBased: () => b, everyDays: (n) => { t.days = n; return b; }, atHour: (h) => { t.hour = h; return b; },

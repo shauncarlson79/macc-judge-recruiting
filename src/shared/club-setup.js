@@ -48,11 +48,13 @@ var ClubSetup = (function () {
 
   /**
    * Checks what the setup screen sent. input: the FIELDS keys as strings. ownerEmail: the sheet owner's Google email
-   * (the first admin). now: a Date, for "recruiting starts today".
+   * (the first admin). now: a Date, for "recruiting starts today". previous: on a second run, the saved
+   * { recruiting_start, slot_target }, which are kept as they are (no "after today" check then, so a club can still fix
+   * its venue during the tournament).
    * Returns { ok: true, config: { key: value }, admin: { email, first_name, last_name, last_initial } }
    * or { ok: false, field, step, message }.
    */
-  function check(input, ownerEmail, now) {
+  function check(input, ownerEmail, now, previous) {
     var e = input && typeof input === 'object' ? input : {};
     for (var i = 0; i < FIELDS.length; i++) {
       var v = e[FIELDS[i].key];
@@ -61,21 +63,22 @@ var ClubSetup = (function () {
     var tz = trimmed(e.timezone);
     if (!zoneLabel(tz)) return fail('timezone', 'Please pick your time zone.');
     var today = goals().todayIn(tz, now);
-    var config = { recruiting_start: today, timezone: tz };
+    var start = previous && previous.recruiting_start ? String(previous.recruiting_start) : today;
+    var config = previous ? { timezone: tz } : { recruiting_start: today, timezone: tz };
     var keys = ['club_short_name', 'club_full_name', 'tournament_name', 'tournament_start', 'tournament_end', 'venue', 'slot_need',
       'judge_signup_url', 'lead_name', 'contact_email', 'lead_phone'];
     keys.forEach(function (k) { config[k] = trimmed(e[k]); });
-    if (/^\d{4}-\d{2}-\d{2}$/.test(config.tournament_start) && config.tournament_start <= today) {
+    if (!previous && /^\d{4}-\d{2}-\d{2}$/.test(config.tournament_start) && config.tournament_start <= today) {
       return fail('tournament_start', 'Please pick a first day after today.');
     }
     // The date-order checks compare only values already checked, so a blank last day isn't blamed on the first day.
-    var checked = { recruiting_start: today };
+    var checked = { recruiting_start: start };
     for (var k = 0; k < keys.length; k++) {
       var c = settings().checkSetting(keys[k], config[keys[k]], checked);
       if (!c.ok) return fail(keys[k], c.message);
       config[keys[k]] = checked[keys[k]] = c.value;
     }
-    config.slot_target = config.slot_need;
+    if (!previous) config.slot_target = config.slot_need;
 
     var email = access().normalizeEmail(trimmed(ownerEmail));
     if (!email) return fail('first_name', 'Google didn’t share your email address. Please reload the sheet and try again.');
