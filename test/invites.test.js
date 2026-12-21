@@ -341,6 +341,45 @@ test('hubData: a parent recruiting as themselves sees only their own family’s 
   assert.equal(plain(env.context.hubData(env.signIn('robin@example.com'), 'r-s3')).family, undefined);
 });
 
+test('hubData: a parent recruiting as Me gets each family student\u2019s asks for the lists, apart from their own counts (Owner, Dec 20 2026)', () => {
+  const env = setupEnv();
+  const parent = env.signIn('parent@example.com');
+  env.context.logInvite(parent, 'r-s1', ENTRY);
+  env.context.logInvite(parent, 'r-pa', { ...ENTRY, email: 'mine@example.com', first_name: 'Mine' });
+  env.context.logInvite(env.signIn('robin@example.com'), 'r-s3', { ...ENTRY, email: 'other@example.com', first_name: 'Other' });
+  const sam = env.context.Db.readTable('Invites').filter((r) => r.credited_to_id === 'r-s1')[0];
+  env.context.updateInvite(parent, 'r-s1', sam.id, { follow_up: { method_id: 'cm-phone-call', contact_date: '2026-11-30', outcome: 'Left a message' } });
+  env.context.Db.forgetAll();
+  const h = plain(env.context.hubData(parent, 'r-pa'));
+  assert.deepEqual(h.hub.people.map((p) => p.first_name), ['Mine'], 'the parent\u2019s own list and counts stay their own');
+  assert.equal(h.hub.counts.asks, 1);
+  assert.equal(h.family_asks.length, 1);
+  assert.deepEqual(h.family_asks[0].actor, { id: 'r-s1', first_name: 'Sam', last_initial: 'E', last_name: '', role: 'student' });
+  const p = h.family_asks[0].hub.people;
+  assert.deepEqual(p.map((x) => [x.first_name, x.email, x.contacts]), [['Maria', 'maria@example.com', 2]], 'Sam\u2019s ask, with its follow-up');
+  assert.equal(p[0].history[0].outcome, 'Left a message');
+  assert.equal(JSON.stringify(h.family_asks).indexOf('other@example.com'), -1, 'never another family\u2019s asks');
+  // Recruiting as a student, or signed in as one, there are no family asks.
+  assert.equal(plain(env.context.hubData(parent, 'r-s1')).family_asks, undefined);
+  assert.equal(plain(env.context.hubData(env.signIn('robin@example.com'), 'r-s3')).family_asks, undefined);
+  // A family student's ask is updated with that student as the actor, which a parent may already do.
+  assert.equal(env.context.updateInvite(parent, 'r-s1', sam.id, { notes: 'Call after 5' }).ok, true);
+  assert.match(env.context.updateInvite(parent, 'r-pa', sam.id, { notes: 'x' }).message, /wasn.t found/);
+});
+
+test('hubData: family asks carry their Registered slot counts into the hub (Owner, Dec 20 2026)', () => {
+  const env = setupEnv();
+  const parent = env.signIn('parent@example.com');
+  env.context.logInvite(parent, 'r-s1', ENTRY);
+  const inv = env.context.Db.readTable('Invites')[0];
+  env.context.Db.update('Invites', 'id', inv.id, { status_id: 'st-registered' });
+  env.context.Db.append('RegisteredJudges', { id: 'rj-1', first_name: 'Maria', last_name: 'Lopez', email: 'maria@example.com', phone: '', slots: '4', active: 'TRUE' });
+  env.context.Db.forgetAll();
+  const h = plain(env.context.hubData(parent, 'r-pa'));
+  assert.equal(h.family_asks[0].hub.people[0].stage, 'registered');
+  assert.equal(h.slot_counts[inv.id], 4);
+});
+
 test('hubData/logInvite: an admin recruiting as a parent sees that family and credits the parent', () => {
   const env = setupEnv();
   const admin = env.signIn('admin@example.com');

@@ -656,6 +656,75 @@ async function signIn(page, email) {
   await page.close();
 }
 {
+  // A parent recruiting as "Me" sees the whole family's asks, tagged and filtered, and follows up on a student's ask
+  // without switching (Owner, Dec 20 2026).
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await page.goto(base);
+  await signIn(page, 'parent@example.com');
+  await page.waitForSelector('#view-picker:not([hidden])');
+  const logAsk = async (first) => {
+    await page.click('#go-log');
+    await page.waitForSelector('#view-log1:not([hidden])');
+    await page.fill('#log-first', first);
+    await page.fill('#log-last', 'Family');
+    await page.click('#form-log1 button[type=submit]');
+    await page.click('#log-rel label.chip >> nth=0');
+    await page.click('#log-type label.chip:has-text("Community")');
+    await page.click('#form-log2 button[type=submit]');
+    await page.click('#log-method label.chip >> nth=0');
+    await page.click('#form-log3 button[type=submit]');
+    await page.waitForSelector('#view-log4:not([hidden])');
+    // Recruiting as Me, nobody is picked for credit (PR 105): credit the parent.
+    if (await page.isVisible('#log-credit') && await page.locator('#log-credit input:checked').count() === 0) await page.click('#log-credit label.chip:has-text("(me)")');
+    await page.click('#form-log4 button[type=submit]');
+    await page.waitForSelector('#view-logdone:not([hidden])');
+    await page.click('#log-done');
+    await page.waitForSelector('#hub:not([hidden])');
+  };
+  const pickPerson = async (n) => {
+    await page.click('#change-person');
+    await page.waitForSelector('#view-picker:not([hidden])');
+    await page.click(`.person >> nth=${n}`);
+    await page.waitForSelector('#hub:not([hidden])');
+  };
+  await page.click('.person >> nth=1'); // Sam
+  await page.waitForSelector('#hub:not([hidden])');
+  await logAsk('Ben');
+  check(await page.isHidden('#family-lists'), 'family asks: shown while recruiting as a student');
+  await pickPerson(0); // Me
+  await logAsk('Ann');
+  await page.waitForTimeout(600);
+  check(await page.isVisible('#family-lists'), 'family asks: not shown for a parent recruiting as Me');
+  const who = await page.locator('#list-who .chip').allTextContents();
+  check(JSON.stringify(who) === '["Everyone (2)","Me (1)","Sam (1)","Sky (0)"]', `family asks: filter was ${who}`);
+  const rows = await page.locator('#list-wait .prow > span').allTextContents();
+  check(rows.some((t) => /Ben Family\s*Sam/.test(t)) && rows.some((t) => /Ann Family\s*Me/.test(t)), `family asks: rows were ${rows}`);
+  check(/^1$/.test((await page.textContent('#h-asks')).trim()), 'family asks: the parent\u2019s own asks tile counted the family');
+  await audit(page, 'family asks');
+  await page.click('#list-who label.chip:has-text("Sam (1)")');
+  const samOnly = await page.locator('#list-wait .prow > span').allTextContents();
+  check(samOnly.length === 1 && /Ben/.test(samOnly[0]), `family asks: Sam filter showed ${samOnly}`);
+  await page.click('#list-wait .prow:has-text("Ben")');
+  await page.waitForSelector('#view-person:not([hidden])');
+  check((await page.textContent('#h-person')) === 'Ben Family', 'family asks: opened the wrong person');
+  await page.click('#person-method label.chip:has-text("Text")');
+  await page.fill('#person-note', 'Sent the link');
+  await page.click('#form-person button[type=submit]');
+  await page.waitForSelector('#hub:not([hidden])');
+  await page.waitForTimeout(800);
+  check(/Ben/.test(await page.textContent('#msg-welcome')), 'family asks: no saved message for the student\u2019s ask');
+  check(await page.isChecked('#list-who input[value="s1"]'), 'family asks: the filter reset after a save');
+  await page.click('#list-wait .prow:has-text("Ben")');
+  await page.waitForSelector('#view-person:not([hidden])');
+  check(/Sent the link/.test(await page.textContent('#person-history')), 'family asks: the follow-up was not saved to Sam\u2019s ask');
+  await page.click('#person-back');
+  await page.waitForSelector('#hub:not([hidden])');
+  await page.click('#sign-out');
+  await page.waitForSelector('#view-public:not([hidden])');
+  check(await page.locator('#list-who .chip').count() === 0, 'sign-out left the family filter in the page');
+  await page.close();
+}
+{
   // Members' Guide (PR 1e-1): scripts with Copy, an email's subject, video links, unsafe markup dropped, and sign-out.
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   const errors = [];

@@ -398,6 +398,7 @@
       #next-link { grid-column: 1 / -1; }
     }
     .plist { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+    .who-tag { margin-left: 6px; font-size: 12px; padding: 1px 8px; vertical-align: 2px; }
     .prow { width: 100%; min-height: 56px; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 14px; border: 2px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--fg); font: 600 17px var(--body); cursor: pointer; text-align: left; }
     .prow small { color: var(--muted); font-weight: 500; font-size: 14px; text-align: right; min-width: 0; overflow-wrap: anywhere; } /* long emails wrap */
     .slots-zero { color: var(--error); font-weight: 700; } /* a registered judge with 0 slots: worth a follow-up */
@@ -860,6 +861,12 @@
             <div class="tile k"><span class="lab" id="h-casks-l">Club asks</span><div class="row"><b id="h-casks">0</b></div><small class="sub" id="h-casks-p"></small><span id="h-casks-spark"></span></div>
             <div class="tile a"><span class="lab" id="h-cslots-l">Slots filled</span><div class="row"><b id="h-cslots">0</b></div><small class="sub" id="h-cslots-p"></small><span id="h-cslots-spark"></span></div>
           </div>
+          <!-- A parent recruiting as "Me": the lists hold the whole family's asks, each tagged with whose it is. -->
+          <section class="stack family-lists" id="family-lists" aria-labelledby="h-family-lists" hidden>
+            <h3 id="h-family-lists">Your family&rsquo;s asks</h3>
+            <fieldset class="chips" id="list-who"><legend class="sr">Show asks for</legend></fieldset>
+            <p class="note">Tap anyone to see their contacts or follow up.</p>
+          </section>
           <section class="stack" aria-labelledby="h-list-reg"><h3 id="h-list-reg">Registered</h3><ul class="plist" id="list-reg"></ul></section>
           <section class="stack" aria-labelledby="h-list-yes"><h3 id="h-list-yes">Said yes</h3><ul class="plist" id="list-yes"></ul></section>
           <section class="stack" aria-labelledby="h-list-wait"><h3 id="h-list-wait" tabindex="-1">Asked, not signed up yet</h3><ul class="plist" id="list-wait"></ul></section>
@@ -1552,7 +1559,7 @@
       else if (view === 'picker') showPicker(false);
       else if (view === 'welcome') showWelcome(false);
       else if (/^log[1-4]$/.test(view)) showStep(Number(view.slice(3)), false);
-      else if (view === 'person') { if (hubIsCurrent() && state.person) showPerson(state.person, false); else showWelcome(false); }
+      else if (view === 'person') { if (hubIsCurrent() && state.person) showPerson(state.person, false, false, state.personOwner); else showWelcome(false); }
       else if (view === 'guide' || view === 'myscript' || view === 'practice' || view === 'print') { // the edit form reopens as the Guide (it may be stale)
         if (state.me && state.guide) { renderGuide(state.guide); say('msg-guide', ''); show('guide', false); } else if (state.me) showWelcome(false); else show('public', false);
       }
@@ -1783,7 +1790,11 @@
       ['msg-settings', 'msg-sedit'].forEach(function (id) { say(id, ''); });
       var guideBody = $('guide-body');
       while (guideBody.firstChild) guideBody.removeChild(guideBody.firstChild);
-      ['list-yes', 'list-wait', 'list-declined'].forEach(function (id) { var l = $(id); while (l.firstChild) l.removeChild(l.firstChild); });
+      ['list-reg', 'list-yes', 'list-wait', 'list-declined'].forEach(function (id) { var l = $(id); while (l.firstChild) l.removeChild(l.firstChild); });
+      var who = $('list-who'); // the family's first names on the Me view's filter
+      while (who.lastChild && who.lastChild.tagName !== 'LEGEND') who.removeChild(who.lastChild);
+      $('family-lists').hidden = true;
+      listWho = { hub: '', id: 'all' };
       // Wipe every wizard and person screen too, so nothing about the last person stays in the page on a shared device.
       ['log-first', 'log-last', 'log-email', 'log-phone', 'log-notes', 'log-date', 'person-note', 'person-date'].forEach(function (id) { $(id).value = ''; });
       ['log-summary', 'person-info', 'person-history'].forEach(function (id) { var el = $(id); while (el.firstChild) el.removeChild(el.firstChild); });
@@ -2263,14 +2274,17 @@
       var b = document.createElement('button');
       b.type = 'button';
       b.className = 'prow';
-      b.appendChild(text('span', p.first_name + ' ' + p.last_name));
+      var owner = rowOwner[p.id];
+      var nm = text('span', p.first_name + ' ' + p.last_name);
+      if (owner) nm.appendChild(text('span', owner.tag, 'pill pill-muted who-tag'));
+      b.appendChild(nm);
       var sm = text('small', stageLabel(p));
       var slots = slotCount(p);
       if (slots !== null) { sm.appendChild(document.createTextNode(' · ')); sm.appendChild(text('span', slotsLabel(slots), slots ? '' : 'slots-zero')); }
       sm.appendChild(document.createTextNode((p.last_contact ? ' · ' + fmtDate(p.last_contact) : '') +
         (p.counts_toward_goal === false ? ' · doesn\u2019t count toward your goal' : '') + creditNote(p)));
       b.appendChild(sm);
-      b.addEventListener('click', function () { cancelCalls(); showPerson(p.id, true); }); // drop a pending "Log an invite" load
+      b.addEventListener('click', function () { cancelCalls(); showPerson(p.id, true, false, owner ? owner.id : ''); }); // drop a pending "Log an invite" load
       li.appendChild(b);
       return li;
     }
@@ -2529,18 +2543,84 @@
       noSlotsNotes(ns, r.credit && r.credit.no_slots);
       ns.hidden = !ns.firstChild;
       renderFamily(r);
-      var by = function (stages) { return h.people.filter(function (p) { return stages.indexOf(p.stage) >= 0; }); };
+      renderLists(r);
+      $('hub').hidden = false;
+      if (pending.welcome) setBusy('welcome', true); // redrawn rows stay disabled while this screen waits on a call
+    }
+
+    // ---- A parent's "Me" view lists the whole family's asks (Owner, Dec 20 2026). The server sends one hub-shaped entry per
+    // family student (family_asks); the parent's own tiles, counts and next step stay their own. Each ask is saved with
+    // the person it's credited to as the actor, which a parent may already act for.
+    function familyHub(r, actorId) {
+      return ((r && r.family_asks) || []).filter(function (f) { return f.actor && f.actor.id === actorId; })[0] || null;
+    }
+    /** The hub (or family entry) that holds this person's asks: { actor, hub: { people, counts } }. */
+    function hubOf(r, actorId) { return r && r.actor && r.actor.id === actorId ? r : familyHub(r, actorId); }
+    /** Everyone whose asks this hub shows: the person recruited as, then each family student. */
+    /** A family student's card on a parent's Me hub, kept in step with that student's asks shown below it. */
+    function syncFamilyCard(r, actorId, credit) {
+      var t = familyHub(r, actorId);
+      var card = ((r && r.family) || []).filter(function (c) { return c.id === actorId; })[0];
+      if (!t || !card) return;
+      card.asks = t.hub.counts.asks;
+      card.said_yes = t.hub.counts.said_yes;
+      if (credit) { card.judges = credit.judges; card.slots = credit.slots; card.no_slots = credit.no_slots; }
+    }
+    function hubActors(r) {
+      if (!r || !r.actor) return [];
+      return [r.actor.id].concat((r.family_asks || []).map(function (f) { return f.actor.id; }));
+    }
+    var listWho = { hub: '', id: 'all' }; // the Everyone / Me / student filter, kept while the same hub is shown
+    var rowOwner = Object.create(null); // invite id -> whose ask it is, for the tags and the person page
+    function byContact(a, b) { return a.last_contact < b.last_contact ? 1 : a.last_contact > b.last_contact ? -1 : 0; }
+    function renderLists(r, keepWho) {
+      var fam = r.family_asks || [];
+      if (listWho.hub !== r.actor.id) listWho = { hub: r.actor.id, id: 'all' };
+      var owners = [{ id: r.actor.id, tag: 'Me', people: r.hub.people }].concat(fam.map(function (f) {
+        return { id: f.actor.id, tag: f.actor.first_name, people: f.hub.people };
+      }));
+      if (!owners.some(function (o) { return o.id === listWho.id; })) listWho.id = 'all';
+      rowOwner = Object.create(null);
+      if (fam.length) owners.forEach(function (o) { o.people.forEach(function (p) { rowOwner[p.id] = o; }); });
+      $('family-lists').hidden = !fam.length;
+      if (fam.length && !keepWho) renderWho(owners); // a filter tap keeps its chips (and the focus on them)
+      var shown = [];
+      owners.forEach(function (o) { if (listWho.id === 'all' || listWho.id === o.id) shown = shown.concat(o.people); });
+      if (fam.length) shown.sort(byContact);
+      var by = function (stages) { return shown.filter(function (p) { return stages.indexOf(p.stage) >= 0; }); };
       // Registered (confirmed by the club from the NCFCA sign-ups) gets its own list at the top, apart from Said yes.
       fillList('list-reg', by(['registered']), 'No one yet. When someone you asked signs up on NCFCA, they show up here.');
-      fillList('list-yes', by(['said_yes']), h.people.length ? 'No one waiting to sign up.' : 'No one yet. You’ve got this!');
-      fillList('list-wait', by(['asked', 'interested']), h.people.length ? 'Everyone you asked has answered.' : 'No one waiting yet.');
+      fillList('list-yes', by(['said_yes']), shown.length ? 'No one waiting to sign up.' : 'No one yet. You’ve got this!');
+      fillList('list-wait', by(['asked', 'interested']), shown.length ? 'Everyone you asked has answered.' : 'No one waiting yet.');
       var declined = by(['declined']);
       fillList('list-declined', declined, '');
       $('declined-n').textContent = String(declined.length);
       $('declined-wrap').hidden = declined.length === 0;
-      $('hub').hidden = false;
-      if (pending.welcome) setBusy('welcome', true); // redrawn rows stay disabled while this screen waits on a call
     }
+    function renderWho(owners) {
+      var box = $('list-who');
+      while (box.lastChild && box.lastChild.tagName !== 'LEGEND') box.removeChild(box.lastChild);
+      var total = owners.reduce(function (n, o) { return n + o.people.length; }, 0);
+      [{ id: 'all', label: 'Everyone (' + total + ')' }].concat(owners.map(function (o) {
+        return { id: o.id, label: o.tag + ' (' + o.people.length + ')' };
+      })).forEach(function (c) {
+        var label = document.createElement('label');
+        label.className = 'chip';
+        var input = document.createElement('input');
+        input.type = 'radio';
+        input.name = 'listwho';
+        input.value = c.id;
+        input.checked = c.id === listWho.id;
+        label.appendChild(input);
+        label.appendChild(text('span', c.label));
+        box.appendChild(label);
+      });
+    }
+    $('list-who').addEventListener('change', function (e) {
+      if (!e.target || e.target.name !== 'listwho' || !hubIsCurrent()) return;
+      listWho.id = e.target.value;
+      renderLists(state.hub, true);
+    });
 
     $('next-btn').addEventListener('click', function (e) {
       var kind = e.currentTarget.dataset.kind;
@@ -2565,15 +2645,19 @@
       }
     });
 
-    function showPerson(id, push, asIs) {
+    // owner: whose ask it is, when a parent opens a family student's ask from the Me view (the hub's own person otherwise).
+    function showPerson(id, push, asIs, owner) {
+      owner = owner || (state.hub && state.hub.actor && state.hub.actor.id);
       // An update that failed to save opens with the change filled in, on top of what's saved.
       var failed = asIs ? null : jobs.filter(function (j) {
-        return j.kind === 'person' && j.personId === id && j.actorId === (state.hub && state.hub.actor && state.hub.actor.id) && j.status === 'failed';
+        return j.kind === 'person' && j.personId === id && j.actorId === owner && j.status === 'failed';
       })[0];
       if (failed) { openFailed(failed); return; }
-      var p = state.hub.hub.people.filter(function (x) { return x.id === id; })[0];
+      var src = hubOf(state.hub, owner);
+      var p = src ? src.hub.people.filter(function (x) { return x.id === id; })[0] : null;
       if (!p) { showWelcome(push); return; }
       state.person = id;
+      state.personOwner = owner;
       var lk = state.hub.lookups;
       $('h-person').textContent = p.first_name + ' ' + p.last_name;
       var dl = $('person-info');
@@ -2617,7 +2701,9 @@
 
     $('form-person').addEventListener('submit', function (e) {
       e.preventDefault();
-      var p = state.hub.hub.people.filter(function (x) { return x.id === state.person; })[0];
+      var owner = state.personOwner || state.hub.actor.id;
+      var src = hubOf(state.hub, owner);
+      var p = src ? src.hub.people.filter(function (x) { return x.id === state.person; })[0] : null;
       if (!p) return;
       var change = {};
       var status = $('person-status').hidden ? '' : chipValue('pstatus');
@@ -2638,11 +2724,11 @@
         return;
       }
       // Instant save: the hub shows the change at once and the save goes in the background (see sendJob).
-      var key = JSON.stringify([state.hub.actor.id, p.id, change]);
+      var key = JSON.stringify([owner, p.id, change]);
       // What's saved for this person: an earlier update still on its way (or failed) already shows on p, so use its copy.
-      var prior = jobs.filter(function (j) { return j.kind === 'person' && j.actorId === state.hub.actor.id && j.personId === p.id; })[0];
+      var prior = jobs.filter(function (j) { return j.kind === 'person' && j.actorId === owner && j.personId === p.id; })[0];
       var job = {
-        kind: 'person', actorId: state.hub.actor.id, personId: p.id, first: p.first_name, change: change, key: key,
+        kind: 'person', actorId: owner, personId: p.id, first: p.first_name, change: change, key: key,
         requestId: requestIdFor(key), before: JSON.parse(JSON.stringify(prior ? prior.before : p)), tries: 0, status: 'saving',
         form: { status: status, notes: $('person-notes').value, method: method, date: $('person-date').value, note: $('person-note').value }
       };
@@ -2668,16 +2754,18 @@
 
     // "Open <name>" on a failed update: the hub goes back to what's saved, and the person page opens with the change filled in.
     function openFailed(job) {
-      var h = state.hub && state.hub.actor && state.hub.actor.id === job.actorId ? state.hub.hub : null;
+      var t = hubOf(state.hub, job.actorId); // also a family student's ask in a parent's Me view
+      var h = t ? t.hub : null;
       if (!h) return; // that student's hub isn't loaded: the change is kept, and its box shows on their hub
       dropJob(job);
       retryIds[job.key] = job.requestId; // unchanged, it goes with the same id
       h.people = h.people.map(function (x) { return x.id === job.personId ? JSON.parse(JSON.stringify(job.before)) : x; });
       h.counts.said_yes = saidYesCount(h);
+      syncFamilyCard(state.hub, job.actorId);
       // Another update to this person still on its way (or failed) goes back on top.
       jobs.forEach(function (j) { if (j.kind === 'person' && j.actorId === job.actorId && j.personId === job.personId) applyChange(state.hub, j); });
       renderJobs();
-      showPerson(job.personId, true, true);
+      showPerson(job.personId, true, true, job.actorId);
       // Only what this update changed: everything else shows as saved now, so Save can't undo a newer change.
       var f = job.form, c = job.change;
       if (c.status_id && !$('person-status').hidden) setChip('pstatus', f.status);
@@ -5812,7 +5900,9 @@
     function requestIdFor(key) { var id = retryIds[key] || newRequestId(); delete retryIds[key]; return id; }
     /** True while this student's hub must not be replaced by a refresh: a save on its way, or a person's update kept on screen. */
     function savingFor(actorId) {
-      return jobs.some(function (j) { return j.actorId === actorId && (j.status === 'saving' || j.kind === 'person'); });
+      // A parent's Me hub also shows the family's asks, so a save to one of those holds it too.
+      var ids = state.hub && state.hub.actor && state.hub.actor.id === actorId ? hubActors(state.hub) : [actorId];
+      return jobs.some(function (j) { return ids.indexOf(j.actorId) >= 0 && (j.status === 'saving' || j.kind === 'person'); });
     }
     function dropJob(job) {
       jobs = jobs.filter(function (j) { return j !== job; });
@@ -5851,6 +5941,21 @@
     function useSavedHub(r) {
       var shown = currentActor() || state.actors[0];
       if (!r.actor) return;
+      // A family student's save while the parent's Me hub is on screen: their part of it is fresher now.
+      var f = shown && r.actor.id !== shown.id && hubIsCurrent() ? familyHub(state.hub, r.actor.id) : null;
+      if (f && r.hub) {
+        if (hubMemo[r.actor.id]) rememberHub(r);
+        withPending(r);
+        f.hub = { people: r.hub.people, counts: r.hub.counts };
+        syncFamilyCard(state.hub, r.actor.id, r.credit);
+        if (r.club) state.hub.club = r.club; // the student's save counts toward the club too
+        ['credit_notes', 'slot_counts'].forEach(function (k) {
+          state.hub[k] = state.hub[k] || {};
+          Object.keys(r[k] || {}).forEach(function (id) { state.hub[k][id] = r[k][id]; });
+        });
+        if (!$('view-welcome').hidden) renderHub(state.hub);
+        return;
+      }
       if (!shown || r.actor.id !== shown.id) { if (hubMemo[r.actor.id]) { withPending(r); rememberHub(r); } return; } // fresher for next time
       withPending(r);
       setHub(r);
@@ -5859,9 +5964,11 @@
     }
     /** Puts every update still on its way (or kept after it failed) on top of a fresh hub, each on top of what's saved now. */
     function withPending(r) {
-      var mine = jobs.filter(function (j) { return j.kind === 'person' && j.actorId === r.actor.id; });
+      var ids = hubActors(r);
+      var mine = jobs.filter(function (j) { return j.kind === 'person' && ids.indexOf(j.actorId) >= 0; });
       mine.forEach(function (j) { // first what's saved now, which "Open" goes back to
-        var saved = r.hub.people.filter(function (x) { return x.id === j.personId; })[0];
+        var t = hubOf(r, j.actorId);
+        var saved = t ? t.hub.people.filter(function (x) { return x.id === j.personId; })[0] : null;
         if (saved) j.before = JSON.parse(JSON.stringify(saved));
       });
       mine.forEach(function (j) { applyChange(r, j); });
@@ -5872,7 +5979,9 @@
     }
     // Shows a person's update in the hub before the server answers (same fields the server's answer will carry).
     function applyChange(r, job) {
-      var h = r.hub, p = h.people.filter(function (x) { return x.id === job.personId; })[0];
+      var t = hubOf(r, job.actorId); // the hub's own asks, or a family student's in a parent's Me view
+      if (!t) return;
+      var h = t.hub, p = h.people.filter(function (x) { return x.id === job.personId; })[0];
       if (!p) return;
       var c = job.change;
       if (c.status_id) {
@@ -5887,9 +5996,10 @@
           .sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; });
         p.contacts = (p.contacts || 0) + 1;
         if (!p.last_contact || f.contact_date > p.last_contact) p.last_contact = f.contact_date;
-        h.people.sort(function (a, b) { return a.last_contact < b.last_contact ? 1 : a.last_contact > b.last_contact ? -1 : 0; });
+        h.people.sort(byContact);
       }
       h.counts.said_yes = saidYesCount(h);
+      syncFamilyCard(r, job.actorId);
     }
 
     function failBox(lines, buttons) {
@@ -5939,9 +6049,10 @@
       var onDone = !$('view-logdone').hidden;
       var box = clearEl('hub-fail');
       var shown = currentActor() || state.actors[0];
+      var here = hubIsCurrent() ? hubActors(state.hub) : shown ? [shown.id] : []; // a parent's Me hub holds the family's too
       jobs.forEach(function (j) {
         if (j === doneJob && onDone) return; // shown on its own screen
-        if (j.kind === 'person' && (!shown || j.actorId !== shown.id)) return; // on that student's hub only
+        if (j.kind === 'person' && here.indexOf(j.actorId) < 0) return; // on that student's hub only
         if (j.status === 'failed' || j.status === 'duplicate') box.appendChild(jobBox(j));
       });
       box.hidden = !box.firstChild;

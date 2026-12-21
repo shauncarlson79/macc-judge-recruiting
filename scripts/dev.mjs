@@ -322,16 +322,28 @@ const FAKE_SERVER = `
         var got = Judges.creditFor(judgeRows, judgeMatches, st.id);
         return { id: st.id, first_name: st.first_name, last_initial: st.last_initial, last_name: st.last_name || '', asks: c.asks, said_yes: c.said_yes, judges: got.judges, slots: got.slots, no_slots: got.no_slots };
       }) : undefined;
+    // ...and every ask credited to those students, for the Me view's lists (src/server/invites.js familyAsks).
+    var notes = Judges.creditNotes(mine, judgeRows, judgeMatches, rosterRows, actorId, LOOKUPS.statuses);
+    var slotCounts = Judges.slotCounts(mine, judgeRows, LOOKUPS.statuses, judgeMatches);
+    var famAsks = parentRow
+      ? rosterRows.filter(function (r) { return r.active === 'TRUE' && r.is_student === 'TRUE' && r.role === 'student' && r.family_id === parentRow.family_id; }).map(function (st) {
+        var theirs = invites.filter(function (r) { return r.credited_to_id === st.id; });
+        var h = Invites.hub(theirs, contacts, LOOKUPS.statuses, goals, TODAY, LOOKUPS.judgeTypes);
+        Object.assign(notes, Judges.creditNotes(theirs, judgeRows, judgeMatches, rosterRows, st.id, LOOKUPS.statuses));
+        Object.assign(slotCounts, Judges.slotCounts(theirs, judgeRows, LOOKUPS.statuses, judgeMatches));
+        return { actor: { id: st.id, first_name: st.first_name, last_initial: st.last_initial, last_name: st.last_name || '', role: 'student' }, hub: { people: h.people, counts: h.counts } };
+      }) : undefined;
     return {
       family: fam,
+      family_asks: famAsks,
       ok: true, actor: actor, today: TODAY, recruiting_start: CONFIG.recruiting_start,
       can_confirm: signedInAs[0].role === 'admin',
       lookups: { judgeTypes: slim(LOOKUPS.judgeTypes), relationships: slim(LOOKUPS.relationships), methods: slim(LOOKUPS.methods), statuses: slim(LOOKUPS.statuses) },
       retired_labels: Settings.retiredLabels([LOOKUPS.judgeTypes, LOOKUPS.relationships, LOOKUPS.methods, LOOKUPS.statuses]),
       hub: Invites.hub(mine, contacts, LOOKUPS.statuses, goals, TODAY, LOOKUPS.judgeTypes),
       credit: Judges.creditFor(judgeRows, judgeMatches, actorId),
-      credit_notes: Judges.creditNotes(mine, judgeRows, judgeMatches, rosterRows, actorId, LOOKUPS.statuses),
-      slot_counts: Judges.slotCounts(mine, judgeRows, LOOKUPS.statuses, judgeMatches),
+      credit_notes: notes,
+      slot_counts: slotCounts,
       club: { slots: stats().slots, need: 356, target: 380, slot_goal: 380, asks: invites.length + 6, ask_goal: 7 * 9, judges: stats().judges }
     };
   }
