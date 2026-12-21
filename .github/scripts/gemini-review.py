@@ -16,6 +16,17 @@ Re-review rules (AGENTS.md "Gemini re-reviews"):
   - Backstop: at most 3 automatic follow-up reviews per PR. Every follow-up counts, including /review comments.
   - "@gemini-cli /review" reviews the changes since the last review; "/review full" (or Run workflow) a full review.
 
+Model routing (Owner request, Dec 21 2026):
+  - Default pass (most PRs): GEMINI_MODEL_DEFAULT on GEMINI_TIER_DEFAULT (flex = half price, best effort).
+  - Escalation pass (high-risk PRs, about 10-20%): GEMINI_MODEL_ESCALATE when the change touches a sensitive path,
+    enough core-architecture files, is a big multi-file refactor, adds state or concurrency code, the last review
+    had a HIGH or CRITICAL finding, the PR has the GEMINI_ESCALATE_LABEL label, or someone comments "/review deep".
+  - Security audit: GEMINI_MODEL_AUDIT, only on "@gemini-cli /review audit" or Run workflow with mode "audit".
+    Always the whole PR. Audits sit outside the re-review rules: they don't count toward the backstop and don't
+    start or stop automatic follow-ups.
+  - Fallbacks: a rejected or busy flex request is sent once on the standard tier; a model the API doesn't know
+    falls back to GEMINI_MODEL_ESCALATE. Both are noted on the review.
+
 Python standard library only, so nothing is installed on the runner. Configuration comes from the workflow's env.
 """
 import fnmatch
@@ -49,6 +60,22 @@ EXCLUDED_SUFFIXES = (
     ".min.js", ".min.css", ".map", ".snap", ".lock",
     ".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif", ".ico", ".bmp", ".tiff",
     ".woff", ".woff2", ".ttf", ".otf", ".eot", ".pdf", ".zip", ".gz", ".wasm",
+)
+
+DEFAULT_MODEL = "gemini-helium"
+DEFAULT_ESCALATE = "gemini-4-neon"
+DEFAULT_ESCALATE_LABEL = "gemini-deep"
+CHEAP_TIERS = {"flex": 0.5, "batch": 0.5}  # price multiplier against the standard list price
+
+# Core architecture: a change touching GEMINI_CORE_MIN_FILES or more of these goes to the escalation pass.
+# Generic names; each repo lists its own core files in the workflow.
+DEFAULT_CORE = "*schema* *db.* *database* *router* *routes.* *store.* *state.* *config.*"
+
+# Added lines matching this regex (state, locking, concurrency) send the change to the escalation pass.
+DEFAULT_STATE_PATTERNS = (
+    r"LockService|ScriptApp\.newTrigger|Promise\.(?:all|race|allSettled|any)\b|navigator\.locks|BroadcastChannel"
+    r"|SharedWorker|new Worker\(|Atomics\.|\bMutex\b|\bSemaphore\b|blockConcurrencyWhile|DurableObject"
+    r"|asyncio\.(?:gather|Lock|Semaphore)|threading\.|sync\.(?:Mutex|RWMutex|WaitGroup)|\bgo func\b"
 )
 
 DEFAULT_SENSITIVE = (
@@ -131,10 +158,28 @@ class Config:
         self.comment = e.get("COMMENT", "")
         self.api_key = e.get("GEMINI_API_KEY", "")
         self.api_base = (e.get("GEMINI_API_BASE") or "https://generativelanguage.googleapis.com").rstrip("/")
-        self.model_full = e.get("GEMINI_MODEL_FULL") or "gemini-4-neon"
-        self.model_followup = e.get("GEMINI_MODEL_FOLLOWUP") or self.model_full
-        self.thinking_full = e.get("GEMINI_THINKING_FULL", "")
-        self.thinking_followup = e.get("GEMINI_THINKING_FOLLOWUP", "")
+        self.dispatch_mode = e.get("DISPATCH_MODE", "")
+        self.model_default = e.get("GEMINI_MODEL_DEFAULT") or DEFAULT_MODEL
+        self.model_escalate = e.get("GEMINI_MODEL_ESCALATE") or DEFAULT_ESCALATE
+        self.model_audit = e.get("GEMINI_MODEL_AUDIT", "")
+        self.thinking_default_full = e.get("GEMINI_THINKING_DEFAULT_FULL", "")
+        self.thinking_default_followup = e.get("GEMINI_THINKING_DEFAULT_FOLLOWUP", "")
+        self.thinking_escalate = e.get("GEMINI_THINKING_ESCALATE", "")
+        self.thinking_audit = e.get("GEMINI_THINKING_AUDIT", "")
+        self.tier_default = e.get("GEMINI_TIER_DEFAULT", "").strip().lower()
+        self.tier_escalate = e.get("GEMINI_TIER_ESCALATE", "").strip().lower()
+        self.tier_audit = e.get("GEMINI_TIER_AUDIT", "").strip().lower()
+        self.flex_timeout = env_int(e, "GEMINI_FLEX_TIMEOUT_SECONDS", 480)
+        self.core = (e.get("GEMINI_CORE_PATHS") or DEFAULT_CORE).split()
+        self.core_min = env_int(e, "GEMINI_CORE_MIN_FILES", 2)
+        self.refactor_files = env_int(e, "GEMINI_REFACTOR_FILES", 8)
+        self.refactor_lines = env_int(e, "GEMINI_REFACTOR_LINES", 400)
+        self.escalate_label = e.get("GEMINI_ESCALATE_LABEL") or DEFAULT_ESCALATE_LABEL
+        try:
+            self.state_re = re.compile(e.get("GEMINI_STATE_PATTERNS") or DEFAULT_STATE_PATTERNS)
+        except re.error:
+            print("::warning::GEMINI_STATE_PATTERNS isn't a valid regex; using the default.")
+            self.state_re = re.compile(DEFAULT_STATE_PATTERNS)
         self.max_diff = env_int(e, "GEMINI_MAX_DIFF_KB", 100) * 1000
         self.hard_max_diff = env_int(e, "GEMINI_HARD_MAX_DIFF_KB", 400) * 1000
         self.context_budget = env_int(e, "GEMINI_CONTEXT_KB", 100) * 1000
@@ -222,14 +267,26 @@ def post_note_once(gh, pr, marker, text):
 
 # ---------------------------------------------------------------- decisions (pure, tested)
 
+REQUEST_KINDS = ("full", "deep", "audit")
+
+
 def parse_request(comment):
-    """Focus text and the "full" flag from an "@gemini-cli /review ..." comment."""
+    """Focus text and the request from an "@gemini-cli /review ..." comment. The request is "" or the leading
+    keywords ("full", "deep", "audit") in a fixed order joined by "+", so "/review deep full" gives "full+deep"."""
     rest = comment[len(PREFIX):] if comment.startswith(PREFIX) else ""
     rest = rest.replace("\r", " ").replace("\n", " ").lstrip(" ")[:300]
-    full = rest == "full" or rest.startswith("full ")
-    if full:
-        rest = rest[4:].lstrip(" ")
-    return rest, full
+    kinds = set()
+    while True:
+        word = rest.split(" ", 1)[0]
+        if word not in REQUEST_KINDS:
+            break
+        kinds.add(word)
+        rest = rest[len(word):].lstrip(" ")
+    return rest, "+".join(k for k in REQUEST_KINDS if k in kinds)
+
+
+def wants(request, kind):
+    return kind in request.split("+")
 
 
 def gemini_reviews(reviews):
@@ -250,6 +307,11 @@ def parse_marker(body):
     return data if isinstance(data, dict) and data.get("max") in RANK else None
 
 
+def is_audit(review):
+    marker = parse_marker(review.get("body"))
+    return bool(marker) and marker.get("mode") == "audit"
+
+
 def review_max(review):
     """Highest severity in a Gemini review, or None if unknown (a review posted before this script)."""
     marker = parse_marker(review.get("body"))
@@ -267,8 +329,11 @@ class Plan:
 CAP_MARKER = "<!-- gemini-auto-rereview-cap -->"
 
 
-def plan_run(event, full_flag, reviews_ok, reviews):
+def plan_run(event, request, reviews_ok, reviews):
+    """What to review. `reviews` excludes security audits, which sit outside the re-review rules."""
     total = len(reviews)
+    if wants(request, "audit") and event in ("issue_comment", "workflow_dispatch"):
+        return Plan("full", override=True, reason="security audit requested")
     if event == "pull_request":
         if not reviews_ok:
             # Fail closed: without the review list the re-review rules can't be checked.
@@ -286,11 +351,11 @@ def plan_run(event, full_flag, reviews_ok, reviews):
         return Plan("incremental", auto=True, reason="latest review had a MEDIUM or worse finding"
                     if last_max else "latest review predates severity tracking")
     if event == "issue_comment":
-        if full_flag:
-            return Plan("full", override=True, reason="/review full")
+        if wants(request, "full"):
+            return Plan("full", override=True, reason="/review " + request.replace("+", " "))
         if total == 0:
             return Plan("full", reason="/review with no earlier review")
-        return Plan("incremental", reason="/review")
+        return Plan("incremental", reason=("/review " + request.replace("+", " ")).strip())
     if event == "workflow_dispatch":
         return Plan("full", override=True, reason="Run workflow")
     return Plan("skip", reason=f"unsupported event {event!r}")
@@ -369,19 +434,71 @@ def render_diff(files):
     return "\n\n".join(chunks), right
 
 
-def choose_model(cfg, mode, files, last_max):
-    """(model, thinking, reason). Follow-ups use the cheaper model unless the change is risky."""
-    if mode == "full":
-        return cfg.model_full, cfg.thinking_full, ""
-    if last_max is None:
-        return cfg.model_full, cfg.thinking_full, "the last review's severities are unknown"
-    if RANK[last_max] >= RANK["HIGH"]:
-        return cfg.model_full, cfg.thinking_full, f"the last review had a {last_max} finding"
+TEST_PATH_RE = re.compile(r"(^|/)(tests?|__tests__|spec)/|\.(test|spec)\.[^/]+$|(^|/)test_[^/]+\.py$|_test\.[^/]+$")
+
+
+def is_test(path):
+    return bool(TEST_PATH_RE.search(path))
+
+
+def changed_lines(patch):
+    return sum(1 for line in patch.split("\n") if line[:1] in "+-" and not line.startswith(("+++", "---")))
+
+
+def added_lines(patch):
+    return (line[1:] for line in patch.split("\n") if line.startswith("+") and not line.startswith("+++"))
+
+
+def name_paths(paths, n=3):
+    return ", ".join(f"`{p}`" for p in paths[:n]) + (f" and {len(paths) - n} more" if len(paths) > n else "")
+
+
+def risk_reasons(cfg, mode, files, last_max, has_reviews, request="", labels=()):
+    """Why this change needs the escalation pass (empty list: the default pass is enough)."""
+    reasons = []
+    if wants(request, "deep"):
+        reasons.append("a deep review was requested (`/review deep`)")
+    if cfg.escalate_label in labels:
+        reasons.append(f"the PR has the `{cfg.escalate_label}` label")
+    if has_reviews and last_max is None and mode == "incremental":
+        reasons.append("the last review's severities are unknown")
+    if last_max is not None and RANK[last_max] >= RANK["HIGH"]:
+        reasons.append(f"the last review had a {last_max} finding")
     hits = [f["path"] for f in files if is_sensitive(f["path"], cfg.sensitive)]
     if hits:
-        return cfg.model_full, cfg.thinking_full, "it touches " + ", ".join(f"`{p}`" for p in hits[:3]) + (
-            f" and {len(hits) - 3} more" if len(hits) > 3 else "")
-    return cfg.model_followup, cfg.thinking_followup, ""
+        reasons.append("it touches sensitive paths: " + name_paths(hits))
+    code = [f for f in files if not is_test(f["path"])]  # tests don't count toward the core, refactor or state rules
+    core = [f["path"] for f in code if is_sensitive(f["path"], cfg.core)]
+    if len(core) >= max(cfg.core_min, 1):
+        reasons.append("it touches core files: " + name_paths(core))
+    lines = sum(changed_lines(f["patch"]) for f in code)
+    if len(code) >= cfg.refactor_files and lines >= cfg.refactor_lines:
+        reasons.append(f"it is a multi-file change ({len(code)} files, {lines} changed lines outside tests)")
+    state = sorted({f["path"] for f in code for line in added_lines(f["patch"]) if cfg.state_re.search(line)})
+    if state:
+        reasons.append("it adds state or concurrency code in " + name_paths(state))
+    return reasons
+
+
+class Route:
+    """Which model reviews this run: pass is "default", "escalation" or "audit"."""
+    def __init__(self, pass_name, model, thinking, tier, reasons=()):
+        self.pass_name, self.model, self.thinking, self.tier = pass_name, model, thinking, tier
+        self.reasons = list(reasons)
+
+    def __repr__(self):
+        return f"Route({self.pass_name!r}, {self.model!r}, {self.thinking!r}, {self.tier!r})"
+
+
+def choose_model(cfg, mode, files, last_max, has_reviews=True, request="", labels=()):
+    """Default pass for most PRs; the escalation pass for risky ones; the audit pass only when asked for."""
+    if wants(request, "audit"):
+        return Route("audit", cfg.model_audit, cfg.thinking_audit, cfg.tier_audit, ["a security audit was requested"])
+    reasons = risk_reasons(cfg, mode, files, last_max, has_reviews, request, labels)
+    if reasons:
+        return Route("escalation", cfg.model_escalate, cfg.thinking_escalate, cfg.tier_escalate, reasons)
+    thinking = cfg.thinking_default_full if mode == "full" else cfg.thinking_default_followup
+    return Route("default", cfg.model_default, thinking, cfg.tier_default)
 
 
 def gather_context(gh, files, ref, budget, per_file=40000, max_files=30):
@@ -404,7 +521,12 @@ def gather_context(gh, files, ref, budget, per_file=40000, max_files=30):
     return included, omitted
 
 
-def build_messages(cfg, pr, mode, since, focus, diff_text, context, tag):
+AUDIT_BRIEF = ("SECURITY AUDIT of the whole pull request. Take your time and go deep: trace every input from where it "
+               "enters to where it is used, and check injection, auth and permission checks, secrets, privacy leaks of "
+               "personal data, unsafe defaults, and error paths that fail open. Report security defects first.")
+
+
+def build_messages(cfg, pr, mode, since, focus, diff_text, context, tag, audit=False):
     system = (cfg.prompt.strip() + "\n" + OUTPUT_RULES.replace("{tag}", tag)).strip()
 
     def block(name, content):
@@ -413,6 +535,8 @@ def build_messages(cfg, pr, mode, since, focus, diff_text, context, tag):
     kind = ("FOLLOW-UP review: the diff holds only the changes pushed since your last review "
             f"(commit {since[:12]}). Report only problems in these changes."
             if mode == "incremental" else "FULL review of the pull request's diff.")
+    if audit:
+        kind = AUDIT_BRIEF
     parts = [
         f"Repository {cfg.repo}, pull request #{cfg.pr}.",
         kind,
@@ -487,32 +611,58 @@ def parse_response(text):
 USAGE_KEYS = ("promptTokenCount", "cachedContentTokenCount", "candidatesTokenCount", "thoughtsTokenCount")
 
 
-def call_gemini(cfg, model, thinking, system, user, transport=http_post, sleep=time.sleep):
-    url = f"{cfg.api_base}/v1beta/models/{urllib.parse.quote(model)}:generateContent"
+def unknown_model(status, text):
+    low = text.lower()
+    return status == 404 or (status == 400 and "model" in low and ("not found" in low or "not supported" in low))
+
+
+def call_gemini(cfg, route, system, user, transport=http_post, sleep=time.sleep):
+    """One review call. Returns (result, usage, notes, route actually used). Fallbacks, each noted: a rejected
+    thinking level drops to the model default; a rejected or busy flex request is sent on the standard tier; a model
+    the API doesn't know falls back to the escalation model."""
+    model, thinking, tier = route.model, route.thinking, route.tier
     headers = {"x-goog-api-key": cfg.api_key}
     usage = {k: 0 for k in USAGE_KEYS}
-    notes, retries = [], 1
+    notes, retries, swapped = [], 1, False
     while True:
+        url = f"{cfg.api_base}/v1beta/models/{urllib.parse.quote(model)}:generateContent"
         gen = {"responseMimeType": "application/json", "responseSchema": SCHEMA, "maxOutputTokens": cfg.max_output}
         if thinking:
             gen["thinkingConfig"] = {"thinkingLevel": thinking}
         body = {"systemInstruction": {"parts": [{"text": system}]},
                 "contents": [{"role": "user", "parts": [{"text": user}]}], "generationConfig": gen}
-        status, text, hdrs = transport(url, headers, body, cfg.timeout)
+        if tier and tier != "standard":
+            body["serviceTier"] = tier
+        status, text, hdrs = transport(url, headers, body, cfg.flex_timeout if tier == "flex" else cfg.timeout)
         if status == 400 and thinking and "thinking" in text.lower():
             notes.append(f"thinking level `{thinking}` was rejected, so the model default was used")
             thinking = ""
             continue
+        tier_refused = status == 400 and ("tier" in text.lower() or tier.lower() in text.lower())
+        if tier and tier != "standard" and (status in RETRYABLE or tier_refused):
+            why = "was rejected" if status == 400 else f"was busy or timed out ({status or 'no answer'})"
+            notes.append(f"the {tier} tier {why}, so the standard tier was used")
+            tier = ""
+            continue
+        if unknown_model(status, text) and not swapped and model != cfg.model_escalate:
+            notes.append(f"the API didn't recognise `{model}`, so `{cfg.model_escalate}` was used")
+            model, thinking, tier, swapped = cfg.model_escalate, cfg.thinking_escalate, cfg.tier_escalate, True
+            continue
         if status == 200:
             try:
-                meta = json.loads(text).get("usageMetadata") or {}
+                data = json.loads(text)
             except ValueError:
-                meta = {}
+                data = {}
+            meta = (data.get("usageMetadata") if isinstance(data, dict) else None) or {}
             for k in USAGE_KEYS:
                 usage[k] += int(meta.get(k) or 0)
             try:
                 result, _ = parse_response(text)
-                return result, usage, notes
+                served = (data.get("serviceTier") or {k.lower(): v for k, v in (hdrs or {}).items()}
+                          .get("x-gemini-service-tier") or tier or "standard")
+                served = str(served).lower().replace("service_tier_", "")
+                used = Route(route.pass_name, model, thinking, served, route.reasons)
+                return result, usage, notes, used
             except ReviewError as err:
                 if err.retry and retries:
                     retries -= 1
@@ -530,12 +680,13 @@ def call_gemini(cfg, model, thinking, system, user, transport=http_post, sleep=t
         raise ReviewError(f"Gemini API error {status}: {text[:500]}")
 
 
-def estimate_usd(cfg, model, usage):
+def estimate_usd(cfg, model, usage, tier=""):
     price = cfg.prices.get(model)
     if not price or len(price) < 2:
         return None
     out = usage["candidatesTokenCount"] + usage["thoughtsTokenCount"]
-    return round((usage["promptTokenCount"] * float(price[0]) + out * float(price[1])) / 1e6, 4)
+    factor = CHEAP_TIERS.get((tier or "").lower(), 1)
+    return round((usage["promptTokenCount"] * float(price[0]) + out * float(price[1])) * factor / 1e6, 4)
 
 
 # ---------------------------------------------------------------- output
@@ -568,13 +719,14 @@ def short_list(items, n=15):
     return shown + (f" and {len(items) - n} more" if len(items) > n else "")
 
 
-def build_body(model, follow_up, findings, unplaced, summary, scope, extras, marker):
+def build_body(model, follow_up, findings, unplaced, summary, scope, extras, marker, audit=False):
     counts = {s: sum(1 for f in findings if f["severity"] == s) for s in SEVERITIES}
-    lines = [f"{HEADER} ({model})" + (" - follow-up" if follow_up else ""), "",
+    suffix = " - security audit" if audit else (" - follow-up" if follow_up else "")
+    lines = [f"{HEADER} ({model}){suffix}", "",
              "**Findings:** " + " · ".join(f"{counts[s]} {s.lower()}" for s in SEVERITIES), ""]
     if summary:
         lines += [escape(summary), ""]
-    if RANK[max_severity(findings)] < RANK["MEDIUM"]:
+    if RANK[max_severity(findings)] < RANK["MEDIUM"] and not audit:
         lines += ["Nothing at MEDIUM or above, so new pushes won't start another automatic review. Comment "
                   "`@gemini-cli /review` to run one.", ""]
     if unplaced:
@@ -647,16 +799,24 @@ def skip(cfg, reason):
 
 
 def run(cfg, gh, transport=http_post, sleep=time.sleep, tag=None):
-    focus, full_flag = parse_request(cfg.comment)
+    focus, request = parse_request(cfg.comment)
+    if cfg.event == "workflow_dispatch" and cfg.dispatch_mode == "audit":
+        request = "audit"
     pr = gh.get(f"pulls/{cfg.pr}") or {}
     if pr.get("state") != "open":
         return skip(cfg, "the PR isn't open")
+    if wants(request, "audit") and not cfg.model_audit:
+        post_note_once(gh, cfg.pr, "<!-- gemini-audit-unavailable -->",
+                       "Security audit not run: no audit model is set (`GEMINI_MODEL_AUDIT` in the workflow).")
+        return skip(cfg, "no audit model is set")
     head_sha, base_ref = pr["head"]["sha"], pr["base"]["ref"]
+    labels = [lb.get("name", "") for lb in pr.get("labels") or [] if isinstance(lb, dict)]
     try:
         reviews, reviews_ok = gemini_reviews(gh.paged(f"pulls/{cfg.pr}/reviews")), True
     except GitHubError:
         reviews, reviews_ok = [], False
-    plan = plan_run(cfg.event, full_flag, reviews_ok, reviews)
+    reviews = [r for r in reviews if not is_audit(r)]
+    plan = plan_run(cfg.event, request, reviews_ok, reviews)
     if plan.mode == "skip":
         if plan.note:
             post_note_once(gh, cfg.pr, *plan.note)
@@ -711,42 +871,49 @@ def run(cfg, gh, transport=http_post, sleep=time.sleep, tag=None):
                            "`@gemini-cli /review full` to review it anyway.")
             return skip(cfg, "diff over the size limit")
 
-    model, thinking, why = choose_model(cfg, mode, files, last_max)
+    audit = wants(request, "audit")
+    route = choose_model(cfg, mode, files, last_max, bool(reviews), request, labels)
     diff_text, right_lines = render_diff(files)
     context, omitted = gather_context(gh, files, head_sha, cfg.context_budget)
     tag = tag or "DATA_" + os.urandom(6).hex()
-    system, user = build_messages(cfg, pr, mode, since, focus, diff_text, context, tag)
-    result, usage, notes = call_gemini(cfg, model, thinking, system, user, transport, sleep)
+    system, user = build_messages(cfg, pr, mode, since, focus, diff_text, context, tag, audit)
+    result, usage, notes, used = call_gemini(cfg, route, system, user, transport, sleep)
+    model = used.model
 
     findings = result["findings"]
     inline, unplaced = place(findings, right_lines)
-    follow_up = bool(reviews)
-    usd = estimate_usd(cfg, model, usage)
+    follow_up = bool(reviews) and not audit
+    usd = estimate_usd(cfg, model, usage, used.tier)
     scope = (f"Reviewed: changes since `{since[:12]}`, at `{head_sha[:12]}`." if mode == "incremental"
              else f"Reviewed: the full PR diff at `{head_sha[:12]}`.")
-    extras = []
-    if why:
-        extras.append(f"Model: `{model}` instead of `{cfg.model_followup}` because {why}.")
+    pass_text = {"default": "default pass", "escalation": "escalation pass", "audit": "security audit"}[used.pass_name]
+    extras = [f"Model: `{model}` ({pass_text}, {used.tier} tier"
+              + (f", thinking {used.thinking}" if used.thinking else "") + ")"
+              + (" because " + "; ".join(route.reasons) if route.reasons else "") + "."]
     if excluded:
         extras.append("Not reviewed (lockfiles, build output, snapshots or binaries): " + short_list(excluded) + ".")
     if omitted:
         extras.append("Full file not sent for context (size limit): " + short_list(omitted) + ".")
     extras += [f"Note: {n}." for n in notes]
-    marker = {"v": 1, "max": max_severity(findings), "mode": "follow-up" if mode == "incremental" else "full",
-              "model": model, "sha": head_sha,
+    marker = {"v": 1, "max": max_severity(findings),
+              "mode": "audit" if audit else ("follow-up" if mode == "incremental" else "full"),
+              "model": model, "pass": used.pass_name, "tier": used.tier, "sha": head_sha,
               "tokens": {"in": usage["promptTokenCount"], "cached": usage["cachedContentTokenCount"],
                          "out": usage["candidatesTokenCount"], "thinking": usage["thoughtsTokenCount"]},
               "usd": usd}
 
     def body_for(unplaced_list):
-        return build_body(model, follow_up, findings, unplaced_list, result["summary"], scope, extras, marker)
+        return build_body(model, follow_up, findings, unplaced_list, result["summary"], scope, extras, marker, audit)
 
     outcome = post_review(gh, cfg.pr, head_sha, body_for, inline, unplaced)
     write_summary(cfg, [
         ("Result", outcome), ("Review", marker["mode"] + (f" (since `{since[:12]}`)" if since else "")),
-        ("Why", plan.reason), ("Model", f"`{model}`" + (f" (escalated: {why})" if why else "")),
+        ("Why", plan.reason),
+        ("Model", f"`{model}` ({pass_text}, {used.tier} tier, thinking {used.thinking or 'default'})"
+         + (": " + "; ".join(route.reasons) if route.reasons else "")),
         ("Tokens", "in {in} (cached {cached}) · out {out} · thinking {thinking}".format(**marker["tokens"])),
-        ("Estimated cost", f"${usd:.4f} (list price, cached input not discounted)" if usd is not None else "n/a"),
+        ("Estimated cost", f"${usd:.4f} ({used.tier} tier list price, cached input not discounted)"
+         if usd is not None else "n/a"),
         ("Findings", " · ".join(f"{sum(1 for f in findings if f['severity'] == s)} {s.lower()}" for s in SEVERITIES)
          + f" ({len(inline)} inline)"),
         ("Diff sent", f"{diff_size(files) // 1000} KB, {len(files)} files; context {len(context)} files"),
