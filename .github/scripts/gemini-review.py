@@ -271,13 +271,22 @@ REQUEST_KINDS = ("full", "deep", "audit")
 
 
 def parse_request(comment):
-    """Focus text and the request kind ("", "full", "deep" or "audit") from an "@gemini-cli /review ..." comment."""
+    """Focus text and the request from an "@gemini-cli /review ..." comment. The request is "" or the leading
+    keywords ("full", "deep", "audit") in a fixed order joined by "+", so "/review deep full" gives "full+deep"."""
     rest = comment[len(PREFIX):] if comment.startswith(PREFIX) else ""
     rest = rest.replace("\r", " ").replace("\n", " ").lstrip(" ")[:300]
-    for kind in REQUEST_KINDS:
-        if rest == kind or rest.startswith(kind + " "):
-            return rest[len(kind):].lstrip(" "), kind
-    return rest, ""
+    kinds = set()
+    while True:
+        word = rest.split(" ", 1)[0]
+        if word not in REQUEST_KINDS:
+            break
+        kinds.add(word)
+        rest = rest[len(word):].lstrip(" ")
+    return rest, "+".join(k for k in REQUEST_KINDS if k in kinds)
+
+
+def wants(request, kind):
+    return kind in request.split("+")
 
 
 def gemini_reviews(reviews):
@@ -323,7 +332,7 @@ CAP_MARKER = "<!-- gemini-auto-rereview-cap -->"
 def plan_run(event, request, reviews_ok, reviews):
     """What to review. `reviews` excludes security audits, which sit outside the re-review rules."""
     total = len(reviews)
-    if request == "audit" and event in ("issue_comment", "workflow_dispatch"):
+    if wants(request, "audit") and event in ("issue_comment", "workflow_dispatch"):
         return Plan("full", override=True, reason="security audit requested")
     if event == "pull_request":
         if not reviews_ok:
@@ -342,11 +351,11 @@ def plan_run(event, request, reviews_ok, reviews):
         return Plan("incremental", auto=True, reason="latest review had a MEDIUM or worse finding"
                     if last_max else "latest review predates severity tracking")
     if event == "issue_comment":
-        if request == "full":
-            return Plan("full", override=True, reason="/review full")
+        if wants(request, "full"):
+            return Plan("full", override=True, reason="/review " + request.replace("+", " "))
         if total == 0:
             return Plan("full", reason="/review with no earlier review")
-        return Plan("incremental", reason="/review " + request if request else "/review")
+        return Plan("incremental", reason=("/review " + request.replace("+", " ")).strip())
     if event == "workflow_dispatch":
         return Plan("full", override=True, reason="Run workflow")
     return Plan("skip", reason=f"unsupported event {event!r}")
@@ -447,7 +456,7 @@ def name_paths(paths, n=3):
 def risk_reasons(cfg, mode, files, last_max, has_reviews, request="", labels=()):
     """Why this change needs the escalation pass (empty list: the default pass is enough)."""
     reasons = []
-    if request == "deep":
+    if wants(request, "deep"):
         reasons.append("a deep review was requested (`/review deep`)")
     if cfg.escalate_label in labels:
         reasons.append(f"the PR has the `{cfg.escalate_label}` label")
@@ -483,7 +492,7 @@ class Route:
 
 def choose_model(cfg, mode, files, last_max, has_reviews=True, request="", labels=()):
     """Default pass for most PRs; the escalation pass for risky ones; the audit pass only when asked for."""
-    if request == "audit":
+    if wants(request, "audit"):
         return Route("audit", cfg.model_audit, cfg.thinking_audit, cfg.tier_audit, ["a security audit was requested"])
     reasons = risk_reasons(cfg, mode, files, last_max, has_reviews, request, labels)
     if reasons:
@@ -629,7 +638,8 @@ def call_gemini(cfg, route, system, user, transport=http_post, sleep=time.sleep)
             notes.append(f"thinking level `{thinking}` was rejected, so the model default was used")
             thinking = ""
             continue
-        if tier and tier != "standard" and (status in RETRYABLE or (status == 400 and "tier" in text.lower())):
+        tier_refused = status == 400 and ("tier" in text.lower() or tier.lower() in text.lower())
+        if tier and tier != "standard" and (status in RETRYABLE or tier_refused):
             why = "was rejected" if status == 400 else f"was busy or timed out ({status or 'no answer'})"
             notes.append(f"the {tier} tier {why}, so the standard tier was used")
             tier = ""
@@ -795,7 +805,7 @@ def run(cfg, gh, transport=http_post, sleep=time.sleep, tag=None):
     pr = gh.get(f"pulls/{cfg.pr}") or {}
     if pr.get("state") != "open":
         return skip(cfg, "the PR isn't open")
-    if request == "audit" and not cfg.model_audit:
+    if wants(request, "audit") and not cfg.model_audit:
         post_note_once(gh, cfg.pr, "<!-- gemini-audit-unavailable -->",
                        "Security audit not run: no audit model is set (`GEMINI_MODEL_AUDIT` in the workflow).")
         return skip(cfg, "no audit model is set")
@@ -861,7 +871,7 @@ def run(cfg, gh, transport=http_post, sleep=time.sleep, tag=None):
                            "`@gemini-cli /review full` to review it anyway.")
             return skip(cfg, "diff over the size limit")
 
-    audit = request == "audit"
+    audit = wants(request, "audit")
     route = choose_model(cfg, mode, files, last_max, bool(reviews), request, labels)
     diff_text, right_lines = render_diff(files)
     context, omitted = gather_context(gh, files, head_sha, cfg.context_budget)
