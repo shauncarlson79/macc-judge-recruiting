@@ -228,9 +228,11 @@ Then check the rest of the starter content:
 
 Each morning the hub can match registered judges to members' asks. In each Apps Script project:
 
-1. Click **Triggers** (the clock on the left), then **Add Trigger**.
-2. Choose function `dailyRegisteredRefresh`, event source **Time-driven**, type **Day timer**, time **5am to 6am**.
-3. Click **Save** and **Allow** if asked.
+1. Click **Triggers** (the clock on the left), then **Add Trigger** (bottom right).
+2. Choose function `dailyRegisteredRefresh`, deployment **Head** (the default), event source **Time-driven**, type
+   **Day timer**, time **5am to 6am**. Leave the failure notice at **Notify me daily**.
+3. Click **Save** and **Allow** if asked. The trigger now shows in the list with **Last run** `-` until its first
+   morning.
 
 ## Step 12. Check staging, then production
 
