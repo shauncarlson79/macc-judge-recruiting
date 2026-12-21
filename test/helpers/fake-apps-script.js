@@ -30,6 +30,10 @@ class FakeRange {
   setValue(v) { this.sheet.write(this.row, this.col, v); return this; }
   setNumberFormat(f) { this.sheet.formats.push({ row: this.row, col: this.col, numRows: this.numRows, numCols: this.numCols, f }); return this; }
   setFontWeight(w) { this.sheet.styles.push({ row: this.row, col: this.col, w }); return this; }
+  setFontSize() { return this; }
+  setFontColor() { return this; }
+  setBackground() { return this; }
+  setHorizontalAlignment() { return this; }
   setNote(n) { this.sheet.notes.push({ row: this.row, col: this.col, n }); return this; }
   setDataValidation(v) { this.sheet.validations.push({ row: this.row, col: this.col, numRows: this.numRows, v }); return this; }
 }
@@ -76,12 +80,19 @@ class FakeSheet {
   // Like Apps Script: from A1 to the last row and column with data, at least one cell.
   getDataRange() { return new FakeRange(this, 1, 1, Math.max(this.getLastRow(), 1), Math.max(this.getLastColumn(), 1)); }
   setFrozenRows(n) { this.frozen = n; }
+  setColumnWidth() { return this; }
 }
 
 class FakeSpreadsheet {
-  constructor(name = 'Tracker', id = 'fake-file') { this.sheets = new Map(); this.name = name; this.id = id; this.editors = []; this.failShare = false; }
+  constructor(name = 'Tracker', id = 'fake-file') {
+    this.sheets = new Map(); this.name = name; this.id = id; this.editors = []; this.failShare = false; this.owner = ''; this.timeZone = '';
+  }
   getSheetByName(n) { return this.sheets.get(n) || null; }
   insertSheet(n) { const s = new FakeSheet(n); this.sheets.set(n, s); return s; }
+  deleteSheet(sh) { this.sheets.delete(sh.name); }
+  getId() { return this.id; }
+  getOwner() { return this.owner ? { getEmail: () => this.owner } : null; }
+  setSpreadsheetTimeZone(tz) { this.timeZone = tz; }
   getSheets() { return [...this.sheets.values()]; }
   getName() { return this.name; }
   getUrl() { return `https://docs.google.com/spreadsheets/d/${this.id}/edit`; }
@@ -103,7 +114,9 @@ function sheetFile(values, name = 'Club roster', id) {
 
 // files: other spreadsheets by id (for the roster import). With files given, an id that is neither the tracker nor
 // one of them can't be opened, as when a sheet isn't shared with the hub's account.
-function createEnv({ trackerId = 'fake-tracker', spreadsheet = new FakeSpreadsheet(), files = null } = {}) {
+// bound: { owner, user } makes this a script bound to `spreadsheet` (the club template's copies): the sheet's owner, the
+// Google account running the call ('' = an anonymous web-app visitor), a menu, dialogs, and project triggers.
+function createEnv({ trackerId = 'fake-tracker', spreadsheet = new FakeSpreadsheet(), files = null, bound = null } = {}) {
   const props = new Map(trackerId ? [['TRACKER_ID', trackerId]] : []);
   const events = []; // order of lock and flush calls
   const cache = new Map();
@@ -160,7 +173,10 @@ function createEnv({ trackerId = 'fake-tracker', spreadsheet = new FakeSpreadshe
         removeAll: (keys) => { keys.forEach((k) => cache.delete(k)); },
       }),
     },
-    HtmlService: {},
+    HtmlService: {
+      createHtmlOutputFromFile: (file) => ({ file, setWidth() { return this; }, setHeight() { return this; } }),
+      createHtmlOutput: (html) => ({ html, setWidth() { return this; }, setHeight() { return this; } }),
+    },
     MailApp: { sendEmail: (msg) => { mail.push(msg); } },
     Utilities: {
       DigestAlgorithm: { SHA_256: 'sha256' },
@@ -176,6 +192,32 @@ function createEnv({ trackerId = 'fake-tracker', spreadsheet = new FakeSpreadshe
       base64Decode: (text) => signed(Buffer.from(String(text), 'base64')),
     },
   };
+  const ui = { menus: [], alerts: [], dialogs: [] };
+  const triggers = [];
+  if (bound) {
+    spreadsheet.owner = bound.owner || '';
+    globals.SpreadsheetApp.getActiveSpreadsheet = () => spreadsheet;
+    globals.SpreadsheetApp.getUi = () => ({
+      createMenu: (name) => {
+        const menu = { name, items: [] };
+        const b = { addItem: (label, fn) => { menu.items.push([label, fn]); return b; }, addSeparator: () => b, addToUi: () => { ui.menus.push(menu); } };
+        return b;
+      },
+      alert: (m) => { ui.alerts.push(m); },
+      showModalDialog: (page, title) => { ui.dialogs.push({ page, title }); },
+    });
+    globals.Session = { getActiveUser: () => ({ getEmail: () => bound.user || '' }), getEffectiveUser: () => ({ getEmail: () => bound.owner || '' }) };
+    globals.ScriptApp = {
+      getProjectTriggers: () => triggers.map((t) => ({ getHandlerFunction: () => t.fn })),
+      newTrigger: (fn) => {
+        const t = { fn };
+        const b = { timeBased: () => b, everyDays: (n) => { t.days = n; return b; }, atHour: (h) => { t.hour = h; return b; },
+          inTimezone: (tz) => { t.tz = tz; return b; }, create: () => { triggers.push(t); return t; } };
+        return b;
+      },
+      getService: () => ({ getUrl: () => bound.url || null }),
+    };
+  }
   const context = vm.createContext({ ...globals });
   const root = path.join(__dirname, '..', '..', 'src');
   // Every .js file under src/, in the same order scripts/deploy.mjs uploads them to Apps Script (each folder sorted by
@@ -208,7 +250,7 @@ function createEnv({ trackerId = 'fake-tracker', spreadsheet = new FakeSpreadshe
   }
   // Runs setup() the way the Owner does: set the one-time ALLOW_SETUP flag first.
   const runSetup = () => { props.set('ALLOW_SETUP', 'yes'); return context.setup(); };
-  return { context, spreadsheet, props, cache, lock, opened, events, runSetup, mail, created };
+  return { context, spreadsheet, props, cache, lock, opened, events, runSetup, mail, created, ui, triggers };
 }
 
 module.exports = { createEnv, FakeSpreadsheet, sheetFile };
