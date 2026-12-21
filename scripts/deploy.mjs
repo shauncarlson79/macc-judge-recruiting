@@ -14,6 +14,8 @@ const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const API = 'https://script.googleapis.com/v1/projects';
 const ID_RE = /^[A-Za-z0-9_-]{10,120}$/;
 const DEFAULT_TIMEOUT_MS = 30000;
+// Saving a version of a large project can take Google over a minute, most often on a new project's first deploys.
+const VERSION_TIMEOUT_MS = 120000;
 
 export class DeployError extends Error {}
 
@@ -76,7 +78,8 @@ async function call(fetchImpl, url, init, step, timeoutMs) {
 }
 
 /** Runs the three Apps Script API steps. Returns the new version number. */
-export async function deploy({ fetchImpl = fetch, creds, scriptId, deploymentId, files, description, timeoutMs = DEFAULT_TIMEOUT_MS }) {
+export async function deploy({ fetchImpl = fetch, creds, scriptId, deploymentId, files, description, timeoutMs = DEFAULT_TIMEOUT_MS,
+  versionTimeoutMs = VERSION_TIMEOUT_MS }) {
   if (!ID_RE.test(scriptId || '')) throw new DeployError('SCRIPT_ID is missing or not a valid ID.');
   if (!ID_RE.test(deploymentId || '')) throw new DeployError('DEPLOYMENT_ID is missing or not a valid ID.');
   const desc = String(description || 'deploy').slice(0, 100);
@@ -100,7 +103,7 @@ export async function deploy({ fetchImpl = fetch, creds, scriptId, deploymentId,
 
   const version = await call(fetchImpl, `${API}/${scriptId}/versions`, {
     method: 'POST', headers, body: JSON.stringify({ description: desc }),
-  }, 'Creating a version', timeoutMs);
+  }, 'Creating a version', Math.max(timeoutMs, versionTimeoutMs));
   if (!Number.isInteger(version.versionNumber)) throw new DeployError('Creating a version failed: no version number returned.');
 
   await call(fetchImpl, `${API}/${scriptId}/deployments/${deploymentId}`, {

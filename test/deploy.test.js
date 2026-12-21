@@ -121,3 +121,23 @@ test('deploy: a stalled request times out with a clear message', async () => {
     /Getting an access token failed: timed out after 0\.05 seconds/,
   );
 });
+
+test('deploy: creating a version may take longer than the other steps', async () => {
+  const { deploy } = await load();
+  const answers = [{ access_token: 'tok' }, {}, { versionNumber: 7 }, {}];
+  let n = 0;
+  // Every step answers at once except "Creating a version", which answers after 120 ms: past timeoutMs, within versionTimeoutMs.
+  const slowVersion = (url, init) => new Promise((resolve, reject) => {
+    const body = answers[n++];
+    const ms = url.endsWith('/versions') ? 120 : 0;
+    const t = setTimeout(() => resolve({ ok: true, status: 200, json: async () => body }), ms);
+    init.signal.addEventListener('abort', () => { clearTimeout(t); reject(init.signal.reason); });
+  });
+  const version = await deploy({ fetchImpl: slowVersion, creds, scriptId: SCRIPT_ID, deploymentId: DEPLOYMENT_ID, files, timeoutMs: 50, versionTimeoutMs: 1000 });
+  assert.equal(version, 7);
+  n = 0;
+  await assert.rejects(
+    deploy({ fetchImpl: slowVersion, creds, scriptId: SCRIPT_ID, deploymentId: DEPLOYMENT_ID, files, timeoutMs: 50, versionTimeoutMs: 60 }),
+    /Creating a version failed: timed out after 0\.06 seconds/,
+  );
+});

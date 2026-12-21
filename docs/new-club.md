@@ -25,7 +25,7 @@ Plan on about an hour.
 ## Step 1. Turn on the Apps Script API
 
 1. Signed in as the club account, open https://script.google.com/home/usersettings.
-2. Turn **Google Apps Script API** to **On**.
+2. Click **Google Apps Script API**, then turn its switch **On**.
 
 ## Step 2. Create the two tracker sheets
 
@@ -43,7 +43,7 @@ Do this once for production and once for staging.
 1. Open https://script.google.com and click **New project**. Click **Untitled project** and name it
    **YOURCLUB Judge Hub** (or **YOURCLUB Judge Hub – STAGING**).
 2. Click **Project Settings** (the gear on the left).
-   1. Copy the **Script ID**.
+   1. Under **IDs**, click **Copy** next to the **Script ID**. (It's only here, not in the deploy box.)
    2. Under **Script Properties**, click **Add script property** and add these two:
 
       | Property | Value |
@@ -64,7 +64,8 @@ You now have, for each copy: a Script ID, a Deployment ID and a Web app URL. The
 
 ## Step 4. Open Cloud Shell and get the code
 
-1. Signed in as the club account, open https://shell.cloud.google.com. Wait for the prompt.
+1. Signed in as the club account, open https://shell.cloud.google.com. The first time, click **Continue**, then
+   **Authorize**. Wait for the `$` prompt in the terminal, the dark panel at the bottom. Paste each command there.
 2. Get the code:
 
    ```bash
@@ -103,14 +104,14 @@ So you don't have to retype the IDs, save them in a small file in Cloud Shell. R
 your time zone, then paste the whole block:
 
 ```bash
-cat > ~/hub-ids.sh <<'EOF'
-export PROD_SCRIPT_ID=PRODUCTION_SCRIPT_ID
-export PROD_DEPLOYMENT_ID=PRODUCTION_DEPLOYMENT_ID
-export STAGING_SCRIPT_ID=STAGING_SCRIPT_ID
-export STAGING_DEPLOYMENT_ID=STAGING_DEPLOYMENT_ID
-export HUB_TIME_ZONE=America/Chicago
-EOF
+echo 'export PROD_SCRIPT_ID=PRODUCTION_SCRIPT_ID' > ~/hub-ids.sh
+echo 'export PROD_DEPLOYMENT_ID=PRODUCTION_DEPLOYMENT_ID' >> ~/hub-ids.sh
+echo 'export STAGING_SCRIPT_ID=STAGING_SCRIPT_ID' >> ~/hub-ids.sh
+echo 'export STAGING_DEPLOYMENT_ID=STAGING_DEPLOYMENT_ID' >> ~/hub-ids.sh
+echo 'export HUB_TIME_ZONE=America/Chicago' >> ~/hub-ids.sh
 ```
+
+Check it: `cat ~/hub-ids.sh` should show exactly five `export` lines with your IDs.
 
 For the time zone, use the same name you picked for the sheets: `America/New_York` (Eastern), `America/Chicago`
 (Central), `America/Denver` (Mountain), `America/Phoenix` (Arizona), `America/Los_Angeles` (Pacific),
@@ -122,7 +123,9 @@ For the time zone, use the same name you picked for the sheets: `America/New_Yor
 npx --yes @google/clasp@3.4.1 login --no-localhost
 ```
 
-Open the link it prints, choose the club account, click **Allow**, and paste the code it shows back into Cloud Shell.
+Open the long link it prints, choose the club account, click **Continue**, and leave every box ticked. Google then
+opens a page that says **This site can't be reached** (localhost). That's expected: copy that page's **whole address**
+from the address bar, paste it into Cloud Shell and press Enter. Cloud Shell should say `You are logged in as ...`.
 clasp is Google's Apps Script tool. It saves a sign-in file (`~/.clasprc.json`) that the deploy uses. Never share that
 file.
 
@@ -148,21 +151,24 @@ SCRIPT_ID=$PROD_SCRIPT_ID DEPLOYMENT_ID=$PROD_DEPLOYMENT_ID npm run deploy -- --
 
 Do this in each Apps Script project, staging first.
 
-1. Open the project at https://script.google.com. Reload the page if it still looks empty.
+1. Open the project at https://script.google.com. **Reload the page (F5)** if you already had it open: until you do,
+   it still shows the empty starter `Code.gs` instead of the hub's files.
 2. **Allow permissions:** in the file list, open **server/main.gs**. In the function menu at the top, pick `health`
    and click **Run**. Click through the permission screens and **Allow**.
 3. **Unlock setup:** in **Project Settings → Script Properties**, add `ALLOW_SETUP` with the value `yes` and save.
 4. **Build the tabs:** go back to the editor and open **server/schema.gs** (not shared/schema.gs: the function menu
    only lists the open file's functions). Pick `setup` and click **Run**. It creates every tab and fills in starter
    settings and lists. It removes `ALLOW_SETUP` when it finishes.
-5. **Set the time zone** (skip this if your club is on Central time): open that copy's tracker sheet, go to the
+5. **Delete the empty Sheet1 tab:** open that copy's tracker sheet. At the bottom, right-click the **Sheet1** tab, click
+   **Delete**, then **OK**. The hub doesn't use it.
+6. **Set the time zone** (skip this if your club is on Central time): open that copy's tracker sheet, go to the
    **Config** tab, find the row whose `key` is `timezone`, and change its `value` to the same name you used in Step 5
    (for example `America/New_York`). The app may take up to 5 minutes to notice.
 
 `setup` never deletes or overwrites anything, so it's safe to run again later.
 
 The time zone is set in three places, and all three must match: the sheet (Step 2), the app's code (`HUB_TIME_ZONE`
-in Step 5, used by every deploy), and the Config tab (part 5 above).
+in Step 5, used by every deploy), and the Config tab (part 6 above).
 
 ## Step 9. Add yourself as the first admin
 
@@ -222,9 +228,11 @@ Then check the rest of the starter content:
 
 Each morning the hub can match registered judges to members' asks. In each Apps Script project:
 
-1. Click **Triggers** (the clock on the left), then **Add Trigger**.
-2. Choose function `dailyRegisteredRefresh`, event source **Time-driven**, type **Day timer**, time **5am to 6am**.
-3. Click **Save** and **Allow** if asked.
+1. Click **Triggers** (the clock on the left), then **Add Trigger** (bottom right).
+2. Choose function `dailyRegisteredRefresh`, deployment **Head** (the default), event source **Time-driven**, type
+   **Day timer**, time **5am to 6am**. Leave the failure notice at **Notify me daily**.
+3. Click **Save** and **Allow** if asked. The trigger now shows in the list with **Last run** `-` until its first
+   morning.
 
 ## Step 12. Check staging, then production
 
@@ -269,6 +277,8 @@ and click **Deploy**. The link stays the same.
 | --- | --- |
 | `Getting an access token failed (HTTP 400): reauth related error (invalid_rapt)` | Google wants you to sign in again. Run `npx --yes @google/clasp@3.4.1 logout`, then `npx --yes @google/clasp@3.4.1 login --no-localhost` (choose the club account), then run the deploy again. Logging in without logging out first doesn't fix it. |
 | `User has not enabled the Apps Script API` | Do Step 1 with the club account. |
+| `Creating a version failed: timed out after ...` | Google usually saved the version anyway. In the Apps Script project, click **Deploy → Manage deployments**, the pencil, pick the newest **Version**, and click **Deploy** (and **Authorize access** if asked). |
+| Cloud Shell shows a `>` prompt and waits | A command wasn't finished. Press **Ctrl+C** and paste it again. |
 | `Uploading code failed (HTTP 403)` or `(HTTP 404)` | The Script ID is wrong, or Cloud Shell is signed in to a different account. Check `~/hub-ids.sh` with `cat ~/hub-ids.sh`. |
 | `git pull` says local changes would be overwritten | Run `git checkout -- .` then paste the update block again. |
 | `setup() is locked` | Add `ALLOW_SETUP` = `yes` in Script Properties, then run `setup` again. |
