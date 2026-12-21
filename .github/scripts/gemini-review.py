@@ -467,14 +467,14 @@ def risk_reasons(cfg, mode, files, last_max, has_reviews, request="", labels=())
     hits = [f["path"] for f in files if is_sensitive(f["path"], cfg.sensitive)]
     if hits:
         reasons.append("it touches sensitive paths: " + name_paths(hits))
-    core = [f["path"] for f in files if is_sensitive(f["path"], cfg.core)]
+    code = [f for f in files if not is_test(f["path"])]  # tests don't count toward the core, refactor or state rules
+    core = [f["path"] for f in code if is_sensitive(f["path"], cfg.core)]
     if len(core) >= max(cfg.core_min, 1):
         reasons.append("it touches core files: " + name_paths(core))
-    code = [f for f in files if not is_test(f["path"])]
     lines = sum(changed_lines(f["patch"]) for f in code)
     if len(code) >= cfg.refactor_files and lines >= cfg.refactor_lines:
         reasons.append(f"it is a multi-file change ({len(code)} files, {lines} changed lines outside tests)")
-    state = sorted({f["path"] for f in files for line in added_lines(f["patch"]) if cfg.state_re.search(line)})
+    state = sorted({f["path"] for f in code for line in added_lines(f["patch"]) if cfg.state_re.search(line)})
     if state:
         reasons.append("it adds state or concurrency code in " + name_paths(state))
     return reasons
