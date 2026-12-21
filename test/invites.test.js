@@ -380,6 +380,114 @@ test('hubData: family asks carry their Registered slot counts into the hub (Owne
   assert.equal(h.slot_counts[inv.id], 4);
 });
 
+test('updateInvite credit_to: a parent moves an ask within the family, never to another family (Owner, Dec 20 2026)', () => {
+  const env = setupEnv();
+  env.context.Db.append('Roster', { id: 'r-s2', email: '', first_name: 'Sky', last_initial: 'E', role: 'student', family_id: 'fam-a', is_student: 'TRUE', active: 'TRUE' });
+  env.context.Db.forgetAll();
+  const parent = env.signIn('parent@example.com');
+  env.context.logInvite(parent, 'r-s1', ENTRY);
+  const id = env.context.Db.readTable('Invites')[0].id;
+  // To another family, to an admin, or to nobody: refused, and nothing changes.
+  ['r-s3', 'r-admin', 'nobody', '', 7].forEach((to) => {
+    assert.match(env.context.updateInvite(parent, 'r-s1', id, { credit_to: to }).message, /Pick someone/, String(to));
+  });
+  const r = plain(env.context.updateInvite(parent, 'r-s1', id, { credit_to: 'r-s2', notes: 'Moved' }));
+  assert.equal(r.ok, true);
+  assert.equal(r.actor.id, 'r-s1', 'the answer is the hub it was saved from');
+  assert.deepEqual(r.hub.people, [], 'gone from Sam');
+  const inv = env.context.Db.readTable('Invites')[0];
+  assert.equal(inv.credited_to_id, 'r-s2');
+  assert.equal(inv.notes, 'Moved');
+  assert.equal(inv.entered_by_id, 'r-pa', 'who logged it stays the same');
+  assert.equal(plain(env.context.hubData(parent, 'r-s2')).hub.people[0].contacts, 1, 'the contacts move with it');
+  const audit = env.context.Db.readTable('AuditLog').filter((a) => a.action === 'invite_update').pop();
+  assert.match(audit.summary, /Credit moved from r-s1 to r-s2/);
+  assert.equal(audit.summary.indexOf('Maria'), -1, 'no names in the AuditLog');
+  // Saved as Sam now, it looks missing; and to the parent themselves works too.
+  assert.match(env.context.updateInvite(parent, 'r-s1', id, { credit_to: 'r-pa' }).message, /wasn.t found/);
+  assert.equal(env.context.updateInvite(parent, 'r-s2', id, { credit_to: 'r-pa' }).ok, true);
+  assert.equal(env.context.Db.readTable('Invites')[0].credited_to_id, 'r-pa');
+  // A student can't move their own ask to anyone else.
+  const robin = env.signIn('robin@example.com');
+  env.context.logInvite(robin, 'r-s3', { ...ENTRY, email: 'other@example.com', first_name: 'Other' });
+  const theirs = env.context.Db.readTable('Invites').filter((x) => x.credited_to_id === 'r-s3')[0].id;
+  assert.match(env.context.updateInvite(robin, 'r-s3', theirs, { credit_to: 'r-s1' }).message, /Pick someone/);
+});
+
+test('updateInvite credit_to: only an admin moves a Registered ask, and its judge moves with it (Owner, Dec 20 2026)', () => {
+  const env = setupEnv();
+  const parent = env.signIn('parent@example.com');
+  const admin = env.signIn('admin@example.com');
+  env.context.logInvite(parent, 'r-s1', ENTRY);
+  const id = env.context.Db.readTable('Invites')[0].id;
+  env.context.Db.update('Invites', 'id', id, { status_id: 'st-registered' });
+  env.context.Db.append('RegisteredJudges', { id: 'rj-1', first_name: 'Maria', last_name: 'Lopez', email: 'maria@example.com', phone: '', slots: '4', referred_by_text: 'Sam E.', active: 'TRUE' });
+  env.context.Db.append('Matches', { registered_judge_id: 'rj-1', invite_id: id, credited_to_id: 'r-s1', method: 'auto', decided_by_id: '', decided_at: '2026-11-29T00:00:00Z' });
+  env.context.Db.forgetAll();
+  assert.match(env.context.updateInvite(parent, 'r-s1', id, { credit_to: 'r-pa' }).message, /only the club can change who gets credit/);
+  assert.equal(env.context.Db.readTable('Invites')[0].credited_to_id, 'r-s1');
+  // The admin can move it to anyone, another family included.
+  const r = plain(env.context.updateInvite(admin, 'r-s1', id, { credit_to: 'r-s3' }));
+  assert.equal(r.ok, true);
+  assert.equal(env.context.Db.readTable('Invites')[0].credited_to_id, 'r-s3');
+  const m = env.context.Db.readTable('Matches')[0];
+  assert.deepEqual([m.credited_to_id, m.method, m.decided_by_id, m.invite_id], ['r-s3', 'manual', 'r-admin', id]);
+  assert.match(env.context.Db.readTable('RegisteredJudges')[0].referred_by_text, /^Robin/);
+  assert.match(env.context.Db.readTable('AuditLog').filter((a) => a.action === 'invite_update').pop().summary, /with 1 judge/);
+  // An admin's hub carries everyone they may move an ask to (never an admin).
+  const h = plain(env.context.hubData(admin, 'r-s3'));
+  assert.deepEqual(h.credit_choices.map((c) => c.id).sort(), ['r-pa', 'r-s1', 'r-s3']);
+  assert.equal(plain(env.context.hubData(parent, 'r-s1')).credit_choices, undefined, 'only admins get the whole club');
+});
+
+test('updateInvite credit_to: a judge still linked to an ask keeps a parent out; a removed judge stays put (Owner, Dec 20 2026)', () => {
+  const env = setupEnv();
+  const parent = env.signIn('parent@example.com');
+  const admin = env.signIn('admin@example.com');
+  env.context.logInvite(parent, 'r-s1', ENTRY);
+  const id = env.context.Db.readTable('Invites')[0].id;
+  // Linked to a judge on the list, but the status isn't Registered (say an admin changed it back).
+  env.context.Db.append('RegisteredJudges', { id: 'rj-1', first_name: 'Maria', last_name: 'Lopez', email: 'maria@example.com', phone: '', slots: '4', referred_by_text: 'Sam E.', active: 'TRUE' });
+  env.context.Db.append('RegisteredJudges', { id: 'rj-2', first_name: 'Gone', last_name: 'Judge', email: 'gone@example.com', phone: '', slots: '2', referred_by_text: 'Sam E.', active: 'FALSE' });
+  env.context.Db.append('Matches', { registered_judge_id: 'rj-1', invite_id: id, credited_to_id: 'r-s1', method: 'auto', decided_by_id: '', decided_at: '2026-11-29T00:00:00Z' });
+  env.context.Db.append('Matches', { registered_judge_id: 'rj-2', invite_id: id, credited_to_id: 'r-s1', method: 'auto', decided_by_id: '', decided_at: '2026-11-29T00:00:00Z' });
+  env.context.Db.forgetAll();
+  assert.match(env.context.updateInvite(parent, 'r-s1', id, { credit_to: 'r-pa' }).message, /only the club can change who gets credit/);
+  assert.equal(env.context.Db.readTable('Matches')[0].credited_to_id, 'r-s1');
+  // The admin's move takes the judge on the list, never the removed one.
+  assert.equal(plain(env.context.updateInvite(admin, 'r-s1', id, { credit_to: 'r-s3' })).ok, true);
+  const m = env.context.Db.readTable('Matches');
+  assert.deepEqual(m.map((x) => x.credited_to_id), ['r-s3', 'r-s1']);
+  assert.equal(env.context.Db.readTable('RegisteredJudges')[1].referred_by_text, 'Sam E.');
+  assert.match(env.context.Db.readTable('AuditLog').filter((a) => a.action === 'invite_update').pop().summary, /with 1 judge\(s\)/);
+  // With only the removed judge left on it, a parent may move the ask again.
+  assert.equal(plain(env.context.updateInvite(admin, 'r-s3', id, { credit_to: 'r-s1' })).ok, true);
+  env.context.Db.update('Matches', 'registered_judge_id', 'rj-1', { invite_id: 'other' });
+  env.context.Db.forgetAll();
+  assert.equal(plain(env.context.updateInvite(parent, 'r-s1', id, { credit_to: 'r-pa' })).ok, true);
+  assert.equal(env.context.Db.readTable('Matches')[1].credited_to_id, 'r-s1', 'a parent never writes Matches');
+});
+
+test('updateInvite credit_to: a move checks the roster again under the lock (Owner, Dec 20 2026)', () => {
+  const env = setupEnv();
+  const parent = env.signIn('parent@example.com');
+  const admin = env.signIn('admin@example.com');
+  env.context.logInvite(parent, 'r-s1', ENTRY);
+  const id = env.context.Db.readTable('Invites')[0].id;
+  env.context.Db.update('Invites', 'id', id, { status_id: 'st-registered' });
+  env.context.Db.forgetAll();
+  // A roster change that lands while the move waits for the lock (after the session was read).
+  const later = (patch) => {
+    const lock = env.context.Db.withLock;
+    env.context.Db.withLock = (fn) => { env.context.Db.withLock = lock; patch(); env.context.Db.forgetAll(); return lock(fn); };
+  };
+  later(() => env.context.Db.update('Roster', 'id', 'r-s3', { active: 'FALSE' })); // the person picked left
+  assert.match(env.context.updateInvite(admin, 'r-s1', id, { credit_to: 'r-s3' }).message, /Pick someone/);
+  later(() => env.context.Db.update('Roster', 'id', 'r-admin', { role: 'parent', family_id: 'fam-z' })); // no longer an admin
+  assert.match(env.context.updateInvite(admin, 'r-s1', id, { credit_to: 'r-pa' }).message, /Pick someone|only the club/);
+  assert.equal(env.context.Db.readTable('Invites')[0].credited_to_id, 'r-s1');
+});
+
 test('hubData/logInvite: an admin recruiting as a parent sees that family and credits the parent', () => {
   const env = setupEnv();
   const admin = env.signIn('admin@example.com');

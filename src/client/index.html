@@ -398,6 +398,10 @@
       #next-link { grid-column: 1 / -1; }
     }
     .plist { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+    /* Who an ask is credited to, at the top of a person page, with Change (Owner, Dec 20 2026). */
+    .owner-box { border-left: 4px solid var(--gold); background: var(--soft); border-radius: 10px; padding: 12px 14px; gap: 8px; }
+    .owner-line { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .owner-line p { margin: 0; }
     .who-tag { margin-left: 6px; font-size: 12px; padding: 1px 8px; vertical-align: 2px; }
     .prow { width: 100%; min-height: 56px; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 14px; border: 2px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--fg); font: 600 17px var(--body); cursor: pointer; text-align: left; }
     .prow small { color: var(--muted); font-weight: 500; font-size: 14px; text-align: right; min-width: 0; overflow-wrap: anywhere; } /* long emails wrap */
@@ -865,7 +869,7 @@
           <section class="stack family-lists" id="family-lists" aria-labelledby="h-family-lists" hidden>
             <h3 id="h-family-lists">Your family&rsquo;s asks</h3>
             <fieldset class="chips" id="list-who"><legend class="sr">Show asks for</legend></fieldset>
-            <p class="note">Tap anyone to see their contacts or follow up.</p>
+            <p class="note">Tap anyone to follow up or change who gets credit.</p>
           </section>
           <section class="stack" aria-labelledby="h-list-reg"><h3 id="h-list-reg">Registered</h3><ul class="plist" id="list-reg"></ul></section>
           <section class="stack" aria-labelledby="h-list-yes"><h3 id="h-list-yes">Said yes</h3><ul class="plist" id="list-yes"></ul></section>
@@ -944,6 +948,13 @@
       <!-- One invited person: change where things stand and/or log a follow-up -->
       <section class="card" id="view-person" aria-labelledby="h-person" hidden>
         <h2 id="h-person" tabindex="-1"></h2>
+        <!-- Who gets credit: a parent may move an ask within the family (not once it's Registered), an admin to anyone. -->
+        <div class="stack owner-box" id="person-credit" hidden>
+          <div class="owner-line"><p id="person-credit-text"></p><button type="button" class="link" id="person-credit-change">Change</button></div>
+          <fieldset class="chips" id="person-credit-pick" hidden><legend>Move this ask to</legend></fieldset>
+          <div class="field" id="person-credit-sel-wrap" hidden><label for="person-credit-sel">Move this ask to (admins)</label><select id="person-credit-sel"></select></div>
+          <p class="note" id="person-credit-note" aria-live="polite" hidden></p>
+        </div>
         <dl class="summary" id="person-info"></dl>
         <section class="stack" aria-labelledby="h-person-history">
           <h3 id="h-person-history">Contacts so far</h3>
@@ -1795,6 +1806,10 @@
       while (who.lastChild && who.lastChild.tagName !== 'LEGEND') who.removeChild(who.lastChild);
       $('family-lists').hidden = true;
       listWho = { hub: '', id: 'all' };
+      ['person-credit-text', 'person-credit-sel', 'person-credit-note'].forEach(function (id) { var el = $(id); while (el.firstChild) el.removeChild(el.firstChild); });
+      var pick = $('person-credit-pick'); // the family's names on a person page's Change
+      while (pick.lastChild && pick.lastChild.tagName !== 'LEGEND') pick.removeChild(pick.lastChild);
+      ownerPick = null;
       // Wipe every wizard and person screen too, so nothing about the last person stays in the page on a shared device.
       ['log-first', 'log-last', 'log-email', 'log-phone', 'log-notes', 'log-date', 'person-note', 'person-date'].forEach(function (id) { $(id).value = ''; });
       ['log-summary', 'person-info', 'person-history'].forEach(function (id) { var el = $(id); while (el.firstChild) el.removeChild(el.firstChild); });
@@ -2645,6 +2660,101 @@
       }
     });
 
+    // ---- Who gets credit for an ask, and moving it (Owner, Dec 20 2026). The server checks every move again. ----
+    /** Who this person may move an ask to: an admin, every active student and parent; a parent, their family. */
+    function creditChoices() {
+      if (isAdmin()) {
+        return ((state.hub && state.hub.credit_choices) || []).map(function (c) {
+          return { id: c.id, label: c.name + (c.role === 'parent' ? ' (parent)' : ''), family: c.family || '' };
+        });
+      }
+      if (!state.me || state.me.role !== 'parent') return [];
+      return state.actors.map(function (a) { return { id: a.id, label: fullName(a) + (a.id === state.me.id ? ' (me)' : '') }; });
+    }
+    var ownerPick = null; // { owner, person, choices } for the person page on screen
+    function renderOwner(p, owner) {
+      var src = hubOf(state.hub, owner);
+      var name = src && src.actor ? fullName(src.actor) : '';
+      var choices = creditChoices();
+      var reg = p.stage === 'registered';
+      var canMove = choices.length > 1 && (isAdmin() || !reg);
+      ownerPick = { owner: owner, person: p, choices: choices };
+      var t = clearEl('person-credit-text');
+      t.appendChild(document.createTextNode('Credited to '));
+      t.appendChild(text('b', name));
+      $('person-credit').hidden = !name;
+      $('person-credit-change').hidden = !canMove;
+      $('person-credit-pick').hidden = true;
+      $('person-credit-sel-wrap').hidden = true;
+      var note = $('person-credit-note');
+      note.textContent = reg && !isAdmin() && choices.length > 1
+        ? p.first_name + ' signed up as a judge and the club linked them to this ask, so only the club can change who gets credit.' : '';
+      note.hidden = !note.textContent;
+    }
+    function openOwnerPick() {
+      if (!ownerPick) return;
+      $('person-credit-change').hidden = true;
+      if (isAdmin()) {
+        var sel = $('person-credit-sel');
+        while (sel.firstChild) sel.removeChild(sel.firstChild);
+        var groups = Object.create(null), order = [];
+        ownerPick.choices.forEach(function (c) {
+          var g = c.family ? c.family + ' family' : 'No family';
+          if (!groups[g]) { groups[g] = document.createElement('optgroup'); groups[g].label = g; order.push(g); }
+          var o = text('option', c.label);
+          o.value = c.id;
+          groups[g].appendChild(o);
+        });
+        order.sort().forEach(function (g) { sel.appendChild(groups[g]); });
+        sel.value = ownerPick.owner;
+        $('person-credit-sel-wrap').hidden = false;
+        sel.focus();
+      } else {
+        var box = $('person-credit-pick');
+        while (box.lastChild && box.lastChild.tagName !== 'LEGEND') box.removeChild(box.lastChild);
+        ownerPick.choices.forEach(function (c) {
+          var label = document.createElement('label');
+          label.className = 'chip';
+          var input = document.createElement('input');
+          input.type = 'radio';
+          input.name = 'pcredit';
+          input.value = c.id;
+          input.checked = c.id === ownerPick.owner;
+          label.appendChild(input);
+          label.appendChild(text('span', c.label));
+          box.appendChild(label);
+        });
+        box.hidden = false;
+        var on = box.querySelector('input:checked');
+        if (on) on.focus();
+      }
+      moveNote();
+    }
+    /** The person picked to move the ask to, or '' when Change isn't open. */
+    function pickedCredit() {
+      if (!$('person-credit-sel-wrap').hidden) return $('person-credit-sel').value;
+      if (!$('person-credit-pick').hidden) return chipValue('pcredit');
+      return '';
+    }
+    function choiceName(id) {
+      var c = ownerPick && ownerPick.choices.filter(function (x) { return x.id === id; })[0];
+      return c ? c.label.replace(/ \((me|parent)\)$/, '') : '';
+    }
+    function moveNote() {
+      if (!ownerPick) return;
+      var to = pickedCredit(), p = ownerPick.person, note = $('person-credit-note');
+      if (!to || to === ownerPick.owner) { note.textContent = ''; note.hidden = true; return; }
+      // A judge credited elsewhere (another family, or not decided yet) never moves with the ask.
+      var elsewhere = state.hub && state.hub.credit_notes && state.hub.credit_notes[p.id];
+      var slots = isAdmin() && !elsewhere ? slotCount(p) : null;
+      note.textContent = 'Tap Save to move ' + p.first_name + ' ' + p.last_name + ' and every contact so far to ' + choiceName(to) + '.' +
+        (slots !== null ? ' If the club credited the judge through this ask, their ' + slotsLabel(slots) + ' move too.' : '');
+      note.hidden = false;
+    }
+    $('person-credit-change').addEventListener('click', openOwnerPick);
+    $('person-credit-pick').addEventListener('change', moveNote);
+    $('person-credit-sel').addEventListener('change', moveNote);
+
     // owner: whose ask it is, when a parent opens a family student's ask from the Me view (the hub's own person otherwise).
     function showPerson(id, push, asIs, owner) {
       owner = owner || (state.hub && state.hub.actor && state.hub.actor.id);
@@ -2658,6 +2768,7 @@
       if (!p) { showWelcome(push); return; }
       state.person = id;
       state.personOwner = owner;
+      renderOwner(p, owner);
       var lk = state.hub.lookups;
       $('h-person').textContent = p.first_name + ' ' + p.last_name;
       var dl = $('person-info');
@@ -2719,7 +2830,9 @@
         if (date > state.hub.today) { say('msg-person', 'The date can\u2019t be in the future.', 'error'); $('person-date').focus(); return; }
         change.follow_up = { method_id: method, contact_date: date, outcome: note };
       }
-      if (!change.status_id && !change.follow_up && change.notes === undefined) {
+      var moveTo = pickedCredit();
+      if (moveTo && moveTo !== owner) change.credit_to = moveTo;
+      if (!change.status_id && !change.follow_up && change.notes === undefined && !change.credit_to) {
         say('msg-person', $('person-status').hidden ? 'Edit the note or pick how you followed up.' : 'Change where things stand, edit the note, or pick how you followed up.', 'error');
         return;
       }
@@ -2730,7 +2843,8 @@
       var job = {
         kind: 'person', actorId: owner, personId: p.id, first: p.first_name, change: change, key: key,
         requestId: requestIdFor(key), before: JSON.parse(JSON.stringify(prior ? prior.before : p)), tries: 0, status: 'saving',
-        form: { status: status, notes: $('person-notes').value, method: method, date: $('person-date').value, note: $('person-note').value }
+        form: { status: status, notes: $('person-notes').value, method: method, date: $('person-date').value, note: $('person-note').value },
+        full: p.first_name + ' ' + p.last_name, toName: change.credit_to ? choiceName(change.credit_to) : ''
       };
       jobs.push(job);
       hubSeq++; // a hub refresh already on its way doesn't have this change
@@ -2748,7 +2862,16 @@
       }
       dropJob(job);
       useSavedHub(r);
-      if (!$('view-welcome').hidden) say('msg-welcome', 'Saved. ' + job.first + '’s update is in your hub.', 'ok');
+      var moved = job.change.credit_to;
+      if (moved) {
+        // Every saved hub may show this ask (the new person's, the old one's, a parent's Me view with both): load each
+        // fresh when shown.
+        Object.keys(hubMemo).forEach(function (id) { if (id !== job.actorId) delete hubMemo[id]; });
+        loadHub(); // the hub on screen may show both people (a parent's Me view): refresh it from the server
+      }
+      if (!$('view-welcome').hidden) {
+        say('msg-welcome', moved ? 'Moved ' + job.full + ' to ' + job.toName + '.' : 'Saved. ' + job.first + '’s update is in your hub.', 'ok');
+      }
       renderJobs();
     }
 
@@ -2760,8 +2883,16 @@
       dropJob(job);
       retryIds[job.key] = job.requestId; // unchanged, it goes with the same id
       h.people = h.people.map(function (x) { return x.id === job.personId ? JSON.parse(JSON.stringify(job.before)) : x; });
+      if (job.change.credit_to) { // a move that didn't save: back on this list, and off the other person's
+        if (!h.people.some(function (x) { return x.id === job.personId; })) h.people.push(JSON.parse(JSON.stringify(job.before)));
+        h.people.sort(byContact);
+        recount(h);
+        var dest = hubOf(state.hub, job.change.credit_to);
+        if (dest) { dest.hub.people = dest.hub.people.filter(function (x) { return x.id !== job.personId; }); recount(dest.hub); }
+      }
       h.counts.said_yes = saidYesCount(h);
       syncFamilyCard(state.hub, job.actorId);
+      if (job.change.credit_to) syncFamilyCard(state.hub, job.change.credit_to);
       // Another update to this person still on its way (or failed) goes back on top.
       jobs.forEach(function (j) { if (j.kind === 'person' && j.actorId === job.actorId && j.personId === job.personId) applyChange(state.hub, j); });
       renderJobs();
@@ -2771,6 +2902,11 @@
       if (c.status_id && !$('person-status').hidden) setChip('pstatus', f.status);
       if (c.notes !== undefined) $('person-notes').value = f.notes;
       if (c.follow_up) { setChip('pmethod', f.method); $('person-date').value = f.date; $('person-note').value = f.note; }
+      if (c.credit_to && !$('person-credit-change').hidden) {
+        openOwnerPick();
+        if (isAdmin()) $('person-credit-sel').value = c.credit_to; else setChip('pcredit', c.credit_to);
+        moveNote();
+      }
       if (job.message) say('msg-person', job.message, 'error');
     }
     $('person-back').addEventListener('click', function () { cancelCalls(); showWelcome(true); });
@@ -5977,6 +6113,14 @@
     function saidYesCount(h) {
       return h.people.filter(function (p) { return p.counts_toward_goal && (p.stage === 'said_yes' || p.stage === 'registered'); }).length;
     }
+    function recount(h) {
+      var counted = h.people.filter(function (p) { return p.counts_toward_goal !== false; });
+      var n = function (stages) { return counted.filter(function (p) { return stages.indexOf(p.stage) >= 0; }).length; };
+      h.counts.asks = counted.length;
+      h.counts.said_yes = n(['said_yes', 'registered']);
+      h.counts.registered = n(['registered']);
+      h.counts.declined = n(['declined']);
+    }
     // Shows a person's update in the hub before the server answers (same fields the server's answer will carry).
     function applyChange(r, job) {
       var t = hubOf(r, job.actorId); // the hub's own asks, or a family student's in a parent's Me view
@@ -5999,7 +6143,18 @@
         h.people.sort(byContact);
       }
       h.counts.said_yes = saidYesCount(h);
+      if (c.credit_to && c.credit_to !== job.actorId) { // moved: off this list, and onto the new person's if it's shown
+        h.people = h.people.filter(function (x) { return x !== p; });
+        recount(h);
+        var dest = hubOf(r, c.credit_to);
+        if (dest && !dest.hub.people.some(function (x) { return x.id === p.id; })) {
+          dest.hub.people.push(p);
+          dest.hub.people.sort(byContact);
+          recount(dest.hub);
+        }
+      }
       syncFamilyCard(r, job.actorId);
+      if (c.credit_to) syncFamilyCard(r, c.credit_to);
     }
 
     function failBox(lines, buttons) {

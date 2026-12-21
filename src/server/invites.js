@@ -205,6 +205,14 @@ var InvitesApi = (function () {
     };
     // A parent recruiting as themselves (or an admin seeing the app as that parent) also sees each of their family's
     // students against the same goals.
+    // An admin may move an ask to any active student or parent: the list for the person page, grouped by family.
+    if (isAdmin(s.me)) {
+      var famNames = {};
+      Db.readTable('Families').forEach(function (f) { famNames[tid(f.id)] = String(f.name || '').trim(); });
+      out.credit_choices = Judges.referrers(s.roster).map(function (p) {
+        return { id: p.id, name: p.name, role: p.role, family: famNames[p.family_id] || '' };
+      });
+    }
     // Their asks show in the lists too, each with whose it is, so the parent can follow up without switching.
     if (actor && actor.role === 'parent') {
       out.family = familyStats(s, actorId, lk, goals, cfg, reg);
@@ -312,7 +320,15 @@ var InvitesApi = (function () {
       follow = Invites.validateFollowUp(c.follow_up, lk.methods, todayFor(cfg), cfg.recruiting_start);
       if (!follow.ok) return follow;
     }
-    if (!status && !follow && !notes) return refuse('Nothing to save.');
+    // Moving the ask to someone else (Owner, Dec 20 2026): an active student or parent this person may act for, so a
+    // parent within their family and an admin to anyone. Never an admin, and never anyone a student picks but themselves.
+    var credit = null;
+    if (c.credit_to !== undefined) {
+      var want = typeof c.credit_to === 'string' ? c.credit_to.trim() : '';
+      credit = Judges.referrers(g.s.roster).filter(function (p) { return p.id === want; })[0] || null;
+      if (!credit || !Access.canActFor(g.s.me, g.s.roster, want)) return refuse('Pick someone from the list to move this ask to.');
+    }
+    if (!status && !follow && !notes && !credit) return refuse('Nothing to save.');
     var remembered = false;
     var done;
     try {
@@ -327,11 +343,32 @@ var InvitesApi = (function () {
         if (status && status.id !== String(row.status_id || '').trim() && stageOf(lk.statuses, row.status_id) === 'registered' && !isAdmin(g.s.me)) {
           return refuse('The club confirmed this person registered, so only the club can change where things stand.');
         }
+        var from = tid(row.credited_to_id);
+        var moving = credit && credit.id !== from ? credit : null;
+        // A move goes by the roster as it is now, read under the lock: the mover may have lost admin, or the person
+        // picked may have left, since this session was read (the judges screens check the same way).
+        var admin = isAdmin(g.s.me);
+        if (moving) {
+          var roster = Db.readTable('Roster');
+          var meNow = roster.filter(function (r) { return tid(r.id) === tid(g.s.me.id); })[0];
+          if (!meNow || !Access.isValidMember(meNow)) return { ok: false, signedIn: false };
+          var still = Judges.referrers(roster).some(function (p) { return p.id === moving.id; });
+          if (!still || !Access.canActFor(meNow, roster, moving.id)) return refuse('Pick someone from the list to move this ask to.');
+          admin = isAdmin(meNow);
+        }
+        // Once the club links an ask to a registered judge, only the club moves it (the judge's slots move with it).
+        // Linked means Registered, or a judge on the list still credited through this ask (say the status was changed back).
+        if (moving && !admin && (stageOf(lk.statuses, row.status_id) === 'registered' || JudgesApi.linkedJudges(row.id, from).length)) {
+          return refuse('The club linked this person to a registered judge, so only the club can change who gets credit.');
+        }
+        if (!status && !follow && !notes && !moving) return { ok: true }; // already credited to that person
         var now = new Date(authNow_()).toISOString();
         var patch = { updated_at: now };
         if (status) patch.status_id = status.id;
         if (notes) patch.notes = notes.value;
+        if (moving) patch.credited_to_id = moving.id;
         if (!Db.update('Invites', 'id', wanted, patch)) return refuse('That invite wasn\u2019t found.');
+        var judgesMoved = moving && admin ? JudgesApi.moveCredit(row.id, from, moving.id, g.s.me.id, now) : 0;
         if (follow) {
           Db.append('Contacts', {
             id: 'ct-' + Utilities.getUuid(), invite_id: row.id, method_id: follow.value.method_id,
@@ -342,18 +379,22 @@ var InvitesApi = (function () {
         Db.append('AuditLog', {
           at: now, actor_id: g.s.me.id, action: 'invite_update', table: 'Invites', row_id: row.id,
           // Names the change only, never the note's words.
-          summary: [status ? 'Status ' + status.id : '', notes ? 'Note edited' : '', follow ? 'Follow-up ' + follow.value.method_id : ''].filter(String).join(', ')
+          summary: [status ? 'Status ' + status.id : '', notes ? 'Note edited' : '', follow ? 'Follow-up ' + follow.value.method_id : '',
+            moving ? 'Credit moved from ' + from + ' to ' + moving.id + (judgesMoved ? ' with ' + judgesMoved + ' judge(s)' : '') : ''].filter(String).join(', ')
         });
         SpreadsheetApp.flush(); // saved to the sheet before the id is kept (see logInvite)
         rememberRequest(rk, { ok: true });
         remembered = true;
-        return { ok: true };
+        return { ok: true, judges: judgesMoved };
       });
     } catch (e) {
       if (remembered) forgetRequest(rk); // the save didn't go through after all (the flush failed): not done
       throw e;
     }
-    return done.ok ? build(g.s, actorId) : done;
+    if (!done.ok) return done;
+    // A judge moved: the club board and public totals are read again, now that the sheet has the move (see logInvite).
+    if (done.judges) ['public-stats:v1', 'club-board:v1'].forEach(function (k) { CacheService.getScriptCache().remove(k); });
+    return build(g.s, actorId);
   }
 
   /** The club ask goal, as on the hub's Club goals tile: asks per student x active students (parents never change it). */

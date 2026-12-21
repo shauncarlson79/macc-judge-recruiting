@@ -336,6 +336,10 @@ const FAKE_SERVER = `
     return {
       family: fam,
       family_asks: famAsks,
+      credit_choices: signedInAs[0].role === 'admin' ? Judges.referrers(rosterRows).map(function (p) {
+        var f = rosterFamilies.filter(function (x) { return x.id === p.family_id; })[0];
+        return { id: p.id, name: p.name, role: p.role, family: f ? f.name : '' };
+      }) : undefined,
       ok: true, actor: actor, today: TODAY, recruiting_start: CONFIG.recruiting_start,
       can_confirm: signedInAs[0].role === 'admin',
       lookups: { judgeTypes: slim(LOOKUPS.judgeTypes), relationships: slim(LOOKUPS.relationships), methods: slim(LOOKUPS.methods), statuses: slim(LOOKUPS.statuses) },
@@ -650,8 +654,20 @@ const FAKE_SERVER = `
       if (n && !n.ok) return n;
       var f = change.follow_up ? Invites.validateFollowUp(change.follow_up, LOOKUPS.methods, TODAY, CONFIG.recruiting_start) : null;
       if (f && !f.ok) return f;
+      // Moving the ask (src/server/invites.js): to an active student or parent this person may act for; a Registered ask
+      // only by an admin, and its judge's credit moves with it.
+      var credit = null;
+      if (change.credit_to !== undefined) {
+        credit = Judges.referrers(rosterRows).filter(function (p) { return p.id === change.credit_to; })[0] || null;
+        if (!credit || !mayAct(token, credit.id)) return { ok: false, message: 'Pick someone from the list to move this ask to.' };
+        if (credit.id !== actorId && isReg(row.status_id) && !club) return { ok: false, message: 'The club linked this person to a registered judge, so only the club can change who gets credit.' };
+      }
       if (n) row.notes = n.value;
       if (change.status_id) row.status_id = change.status_id;
+      if (credit && credit.id !== actorId) {
+        judgeMatches.forEach(function (m) { if (m.invite_id === row.id && m.credited_to_id === actorId) m.credited_to_id = credit.id; });
+        row.credited_to_id = credit.id;
+      }
       if (f) contacts.push({ invite_id: inviteId, contact_date: f.value.contact_date, method_id: f.value.method_id, outcome: f.value.outcome });
       if (requestId) doneRequests[requestId] = true;
       return JSON.parse(JSON.stringify(hubFor(actorId)));
