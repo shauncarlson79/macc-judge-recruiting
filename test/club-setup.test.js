@@ -218,3 +218,27 @@ test('Update tabs and Open the hub: owner only, with plain messages', () => {
   online.context.setupMenuOpen();
   assert.equal(online.ui.dialogs[1].page.file, 'client/setup');
 });
+
+test('a refused trigger keeps the one already running and says so (Gemini review on #109)', () => {
+  const env = boundEnv();
+  env.context.setupMenuSave(input());
+  assert.equal(env.triggers.length, 1);
+  // Google refuses the next trigger (a quota, say).
+  env.context.ScriptApp.newTrigger = ((real) => (fn) => { const b = real(fn); b.create = () => { throw new Error('Too many triggers'); }; return b; })(env.context.ScriptApp.newTrigger);
+  const r = plain(env.context.setupMenuSave(input({ timezone: 'America/Denver' })));
+  assert.equal(r.ok, true);
+  assert.equal(r.trigger, false);
+  assert.deepEqual(plain(env.triggers).map((t) => t.tz), ['America/New_York']); // old one still there
+});
+
+test('a deleted Roster tab doesn\u2019t stop the setup screen from opening, and saving rebuilds it', () => {
+  const env = boundEnv();
+  env.context.setupMenuSave(input());
+  env.spreadsheet.deleteSheet(env.spreadsheet.getSheetByName('Roster'));
+  const d = plain(env.context.setupMenuData());
+  assert.equal(d.ok, true);
+  assert.equal(d.saved.club_short_name, 'Lakeside');
+  assert.equal(plain(env.context.setupMenuSave(input())).ok, true);
+  assert.ok(env.spreadsheet.getSheetByName('Roster'));
+  assert.equal(env.context.Db.readTable('Roster').filter((p) => p.role === 'admin').length, 1);
+});

@@ -130,6 +130,8 @@
     <div class="eyebrow">All set</div>
     <h2 tabindex="-1">Your hub is ready</h2>
     <ul class="done" id="done-list"></ul>
+    <p class="err" id="no-trigger" role="alert" hidden>Google didn’t turn on the daily judge check. Click <b>Judge Hub &rsaquo; Set up this
+      hub</b> again later, or ask the person who gave you the hub.</p>
     <div class="how" id="how">
       <h3>Last step: put it online (about 2 minutes)</h3>
       <ol>
@@ -236,8 +238,10 @@
   function stepOk(n) {
     var ids = FIELDS[n] || [];
     for (var i = 0; i < ids.length; i++) {
-      if (!value(ids[i]) && OPTIONAL.indexOf(ids[i]) < 0) { showError(ids[i], 'Please fill this in.'); return false; }
       var el = $(ids[i]);
+      // A half-typed date or a non-number reads as blank: say what's wrong, not "fill this in".
+      if (el.validity && el.validity.badInput) { showError(ids[i], BAD[el.type] || 'Please check this one.'); return false; }
+      if (!value(ids[i]) && OPTIONAL.indexOf(ids[i]) < 0) { showError(ids[i], 'Please fill this in.'); return false; }
       if (value(ids[i]) && el.checkValidity && !el.checkValidity()) { showError(ids[i], BAD[el.type] || 'Please check this one.'); return false; }
       if (el.type === 'url' && value(ids[i]) && !/^https:\/\//i.test(value(ids[i]))) { showError(ids[i], BAD.url); return false; }
     }
@@ -257,6 +261,7 @@
     var items = ['Built the hub’s ' + r.tabs + ' tabs in this sheet', r.adminAdded ? 'Added you as the first admin' : 'You’re an admin',
       'Saved your club, tournament and lead', 'Set the time zone to ' + r.timeZone];
     if (r.trigger) items.push('Turned on the daily judge check');
+    $('no-trigger').hidden = !!r.trigger;
     items.forEach(function (t) {
       var li = document.createElement('li');
       var tick = document.createElement('span'); tick.className = 'tick'; tick.setAttribute('aria-hidden', 'true'); tick.textContent = '✓';

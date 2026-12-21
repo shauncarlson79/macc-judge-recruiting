@@ -132,7 +132,8 @@ var SetupApi = (function () {
       ClubSetup.FIELDS.forEach(function (f) {
         if (cfg[f.key] !== undefined && cfg[f.key] !== null) saved[f.key] = String(cfg[f.key]);
       });
-      var me = Db.readTable('Roster').filter(function (r) { return Access.normalizeEmail(r.email) === who.email; })[0];
+      // A missing Roster tab mustn't stop the screen from opening: saving it again rebuilds the tab.
+      var me = hasTab(who.ss, 'Roster') ? Db.readTable('Roster').filter(function (r) { return Access.normalizeEmail(r.email) === who.email; })[0] : null;
       if (me) { saved.first_name = trimmed(me.first_name); saved.last_name = trimmed(me.last_name); }
     }
     return { ok: true, email: who.email, timeZones: ClubSetup.TIME_ZONES, saved: saved };
@@ -158,10 +159,14 @@ var SetupApi = (function () {
     return { id: id, added: true };
   }
 
-  /** The daily judge refresh, 5-6 AM in the club's time zone. Replaces an existing one, so a new time zone takes effect. */
+  /**
+   * The daily judge refresh, 5-6 AM in the club's time zone. Replaces an existing one, so a new time zone takes effect:
+   * the new one is made first, so if Google refuses it the old one keeps running (and this throws for the warning).
+   */
   function ensureTrigger(tz) {
-    ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === TRIGGER_FN) ScriptApp.deleteTrigger(t); });
+    var old = ScriptApp.getProjectTriggers().filter(function (t) { return t.getHandlerFunction() === TRIGGER_FN; });
     ScriptApp.newTrigger(TRIGGER_FN).timeBased().everyDays(1).atHour(5).inTimezone(tz).create();
+    old.forEach(function (t) { ScriptApp.deleteTrigger(t); });
     return true;
   }
 
