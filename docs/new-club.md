@@ -159,14 +159,16 @@ Do this in each Apps Script project, staging first.
 4. **Build the tabs:** go back to the editor and open **server/schema.gs** (not shared/schema.gs: the function menu
    only lists the open file's functions). Pick `setup` and click **Run**. It creates every tab and fills in starter
    settings and lists. It removes `ALLOW_SETUP` when it finishes.
-5. **Set the time zone** (skip this if your club is on Central time): open that copy's tracker sheet, go to the
+5. **Delete the empty Sheet1 tab:** open that copy's tracker sheet. At the bottom, right-click the **Sheet1** tab, click
+   **Delete**, then **OK**. The hub doesn't use it.
+6. **Set the time zone** (skip this if your club is on Central time): open that copy's tracker sheet, go to the
    **Config** tab, find the row whose `key` is `timezone`, and change its `value` to the same name you used in Step 5
    (for example `America/New_York`). The app may take up to 5 minutes to notice.
 
 `setup` never deletes or overwrites anything, so it's safe to run again later.
 
 The time zone is set in three places, and all three must match: the sheet (Step 2), the app's code (`HUB_TIME_ZONE`
-in Step 5, used by every deploy), and the Config tab (part 5 above).
+in Step 5, used by every deploy), and the Config tab (part 6 above).
 
 ## Step 9. Add yourself as the first admin
 
