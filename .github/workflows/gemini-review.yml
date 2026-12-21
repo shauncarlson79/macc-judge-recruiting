@@ -1,4 +1,5 @@
-# Adversarial AI code review with Gemini (Owner request, Nov 11 2026; one call per review, Dec 2 2026).
+# Adversarial AI code review with Gemini (Owner request, Nov 11 2026; one call per review, Dec 2 2026;
+# model routing by PR risk, Dec 21 2026).
 # Advisory only: posts one COMMENT review with findings ranked by severity. It never approves,
 # requests changes, merges, or pushes, and it is not a required check.
 #
@@ -8,10 +9,9 @@
 # token counts and estimated cost to the job summary (and a hidden marker on the review).
 #
 # Runs when:
-#   - a PR is opened as ready, or a draft is marked "Ready for review": one full review (GEMINI_MODEL_FULL).
-#   - a push to a ready PR (or marking it ready again) after that: a follow-up review of only the PR's own new changes
-#     (GEMINI_MODEL_FOLLOWUP, or GEMINI_MODEL_FULL when the change touches GEMINI_SENSITIVE_PATHS or the last review
-#     had a HIGH or CRITICAL finding), and ONLY if Gemini's latest review had a MEDIUM or worse finding. A clean
+#   - a PR is opened as ready, or a draft is marked "Ready for review": one full review.
+#   - a push to a ready PR (or marking it ready again) after that: a follow-up review of only the PR's own new
+#     changes, and ONLY if Gemini's latest review had a MEDIUM or worse finding. A clean
 #     review stops automatic re-reviews; the AI then asks the Owner before each further review (AGENTS.md "Gemini
 #     re-reviews"). Backstop (Owner request, Nov 30 2026): at most 3 follow-up reviews start automatically per PR (every follow-up counts,
 #     including /review comments). A push with no new changes of the PR's own (for example "update branch") is
@@ -19,9 +19,22 @@
 #     All of these are skipped when the PR only changes docs/** or Markdown (governance .md files still count),
 #     only lockfiles or build output, or carries the label "skip-gemini".
 #   - the Owner or a collaborator comments "@gemini-cli /review" on a PR: reviews the changes since Gemini's last
-#     review (a full review if there is none), or the whole PR with "@gemini-cli /review full". Any other text after
+#     review (a full review if there is none), or the whole PR with "@gemini-cli /review full". "/review deep" uses
+#     the escalation model; "/review audit" runs a security audit of the whole PR (see Models). Any other text after
 #     it is passed as extra focus.
-#   - "Run workflow" is used in the Actions tab with a PR number (full review).
+#   - "Run workflow" is used in the Actions tab with a PR number (full review, or mode "audit").
+#
+# Models (Owner request, Dec 21 2026):
+#   - Default pass (most PRs, about 80-90%): GEMINI_MODEL_DEFAULT on the flex tier (half price, slower, best effort).
+#   - Escalation pass (high-risk PRs, about 10-20%): GEMINI_MODEL_ESCALATE when the reviewed change touches
+#     GEMINI_SENSITIVE_PATHS, at least GEMINI_CORE_MIN_FILES of GEMINI_CORE_PATHS, at least GEMINI_REFACTOR_FILES
+#     non-test files with GEMINI_REFACTOR_LINES changed lines, or adds lines matching GEMINI_STATE_PATTERNS; or the
+#     last review had a HIGH or CRITICAL finding; or the PR has the "gemini-deep" label; or "/review deep".
+#   - Security audit: GEMINI_MODEL_AUDIT, only when asked for ("/review audit" or Run workflow mode "audit"). Audits
+#     don't count toward the follow-up backstop and don't start or stop automatic re-reviews.
+#   - Fallbacks, noted on the review: a busy or rejected flex request goes once to the standard tier; a model the API
+#     doesn't recognise falls back to GEMINI_MODEL_ESCALATE; a rejected thinking level uses the model default.
+#   - Batch tier is not used: it can take up to 24 hours and would need a second job to collect results.
 # Full reviews over GEMINI_MAX_DIFF_KB of reviewed diff are skipped with a note (the PR needs a split plan) unless
 # started with "/review full" or "Run workflow". A /review comment gets an "eyes" reaction when the run starts, and a
 # failed run posts a short comment on the PR with the run link, so a request is never silently dropped.
@@ -76,6 +89,12 @@ on:
         description: Pull request number to review
         required: true
         type: number
+      mode:
+        description: review = normal full review; audit = deep security audit (GEMINI_MODEL_AUDIT)
+        required: false
+        default: review
+        type: choice
+        options: [review, audit]
 
 permissions:
   contents: read
@@ -101,31 +120,50 @@ jobs:
       group: gemini-review-${{ github.event.pull_request.number || github.event.issue.number || inputs.pr_number }}
       cancel-in-progress: false
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # Flex requests can take several minutes; see the step timeout below.
+    timeout-minutes: 20
     permissions:
       contents: read
       pull-requests: write
     env:
       PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number || inputs.pr_number }}
-      # Models (Owner choice, Dec 2 2026). First full review on Neon; follow-ups on Hydrogen unless risky (see above).
-      GEMINI_MODEL_FULL: gemini-4-neon
-      GEMINI_MODEL_FOLLOWUP: gemini-4-hydrogen
-      # Thinking level per review kind, sent as generationConfig.thinkingConfig.thinkingLevel. Empty = model default.
-      # If the API rejects the value, the review runs with the model default and says so.
-      GEMINI_THINKING_FULL: ''
-      GEMINI_THINKING_FOLLOWUP: low
-      # USD per 1M tokens [input, output incl. thinking], for the cost estimate only (verified by the Owner, Dec 2026).
-      GEMINI_PRICES: '{"gemini-4-neon": [3, 15], "gemini-4-hydrogen": [1.5, 7.5]}'
+      # Models (Owner choice, Dec 21 2026; see "Models" above).
+      GEMINI_MODEL_DEFAULT: gemini-helium
+      GEMINI_MODEL_ESCALATE: gemini-4-neon
+      GEMINI_MODEL_AUDIT: gemini-4-carbon
+      # Thinking level per pass, sent as generationConfig.thinkingConfig.thinkingLevel (low, medium or high).
+      # Empty = model default. If the API rejects the value, the review runs with the model default and says so.
+      GEMINI_THINKING_DEFAULT_FULL: high
+      GEMINI_THINKING_DEFAULT_FOLLOWUP: medium
+      GEMINI_THINKING_ESCALATE: high
+      GEMINI_THINKING_AUDIT: high
+      # Service tier per pass: flex (half price, best effort, slower) or empty for standard.
+      GEMINI_TIER_DEFAULT: flex
+      GEMINI_TIER_ESCALATE: ''
+      GEMINI_TIER_AUDIT: flex
+      GEMINI_FLEX_TIMEOUT_SECONDS: '480'
+      # USD per 1M tokens [input, output incl. thinking] at the standard tier, for the cost estimate only; flex is
+      # counted at half. Helium and Carbon from Google's Dec 2026 list prices; Neon verified by the Owner, Dec 2026.
+      GEMINI_PRICES: '{"gemini-helium": [1.5, 7.5], "gemini-4-neon": [3, 15], "gemini-4-carbon": [4, 20]}'
       # Limits: reviewed diff (excluded files don't count), hard limit even with an override, full files sent for
       # context, and output tokens (a cap on runaway answers, not a target).
       GEMINI_MAX_DIFF_KB: '100'
       GEMINI_HARD_MAX_DIFF_KB: '400'
       GEMINI_CONTEXT_KB: '100'
       GEMINI_MAX_OUTPUT_TOKENS: '32768'
-      # A follow-up touching any of these (shell-style patterns; * also matches /) uses GEMINI_MODEL_FULL.
+      # Escalation rules (shell-style patterns; * also matches /). A change touching any sensitive path, or at least
+      # GEMINI_CORE_MIN_FILES core files, goes to GEMINI_MODEL_ESCALATE.
       GEMINI_SENSITIVE_PATHS: >-
         AGENTS.md GOVERNANCE.md ADDENDA.md CLAUDE.md GEMINI.md SECURITY.md LICENSE .mcp.json .github/* .claude/*
         *migration* *.sql *auth* *login* *session* *password* *secret* *token* *crypto* *permission* *middleware*
+      GEMINI_CORE_PATHS: >-
+        src/server/db.js src/server/schema.js src/shared/schema.js src/shared/access.js src/server/main.js src/appsscript.json scripts/deploy.mjs
+      GEMINI_CORE_MIN_FILES: '2'
+      GEMINI_REFACTOR_FILES: '8'
+      GEMINI_REFACTOR_LINES: '400'
+      # Added lines matching this regex (state, locking, concurrency) go to GEMINI_MODEL_ESCALATE. Empty = the
+      # script's default list (Apps Script, browser, Workers, Python and Go patterns).
+      GEMINI_STATE_PATTERNS: ''
     steps:
       # Always check out the default branch, never the PR's code, so a PR can't change the review script it is
       # reviewed by. The PR diff comes from the GitHub API instead.
@@ -145,7 +183,7 @@ jobs:
 
       - name: Run Gemini review
         # Below the job limit: a step timeout is a failure (so the step below reports it); a job timeout is a silent cancel.
-        timeout-minutes: 9
+        timeout-minutes: 19
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GH_TOKEN: ${{ github.token }}
@@ -153,6 +191,7 @@ jobs:
           EVENT: ${{ github.event_name }}
           ACTION: ${{ github.event.action }}
           COMMENT: ${{ github.event.comment.body }}
+          DISPATCH_MODE: ${{ inputs.mode }}
           REVIEW_PROMPT: |-
             You are an adversarial senior reviewer for the MACC Judge Recruiting Hub project. Your job is to find real
             problems before this PR reaches production. Assume the code is wrong until you have checked it.
