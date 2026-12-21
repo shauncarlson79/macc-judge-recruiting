@@ -466,8 +466,7 @@ var JudgesApi = (function () {
       Db.update('Matches', 'registered_judge_id', jid, { credited_to_id: to, method: 'manual', decided_by_id: me, decided_at: now }, { all: true });
       Db.update('RegisteredJudges', 'id', jid, { referred_by_text: names[to] || '', updated_at: now });
     });
-    CACHES.forEach(function (k) { CacheService.getScriptCache().remove(k); });
-    return moved.length;
+    return moved.length; // the caller clears CACHES once the sheet has the move (after SpreadsheetApp.flush)
   }
 
   return {

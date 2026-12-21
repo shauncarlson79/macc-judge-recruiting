@@ -468,6 +468,26 @@ test('updateInvite credit_to: a judge still linked to an ask keeps a parent out;
   assert.equal(env.context.Db.readTable('Matches')[1].credited_to_id, 'r-s1', 'a parent never writes Matches');
 });
 
+test('updateInvite credit_to: a move checks the roster again under the lock (Owner, Dec 20 2026)', () => {
+  const env = setupEnv();
+  const parent = env.signIn('parent@example.com');
+  const admin = env.signIn('admin@example.com');
+  env.context.logInvite(parent, 'r-s1', ENTRY);
+  const id = env.context.Db.readTable('Invites')[0].id;
+  env.context.Db.update('Invites', 'id', id, { status_id: 'st-registered' });
+  env.context.Db.forgetAll();
+  // A roster change that lands while the move waits for the lock (after the session was read).
+  const later = (patch) => {
+    const lock = env.context.Db.withLock;
+    env.context.Db.withLock = (fn) => { env.context.Db.withLock = lock; patch(); env.context.Db.forgetAll(); return lock(fn); };
+  };
+  later(() => env.context.Db.update('Roster', 'id', 'r-s3', { active: 'FALSE' })); // the person picked left
+  assert.match(env.context.updateInvite(admin, 'r-s1', id, { credit_to: 'r-s3' }).message, /Pick someone/);
+  later(() => env.context.Db.update('Roster', 'id', 'r-admin', { role: 'parent', family_id: 'fam-z' })); // no longer an admin
+  assert.match(env.context.updateInvite(admin, 'r-s1', id, { credit_to: 'r-pa' }).message, /Pick someone|only the club/);
+  assert.equal(env.context.Db.readTable('Invites')[0].credited_to_id, 'r-s1');
+});
+
 test('hubData/logInvite: an admin recruiting as a parent sees that family and credits the parent', () => {
   const env = setupEnv();
   const admin = env.signIn('admin@example.com');
