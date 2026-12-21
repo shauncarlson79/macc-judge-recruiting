@@ -53,6 +53,11 @@ expect(manifest.webapp?.access === 'ANYONE_ANONYMOUS', 'webapp.access must be AN
 const allowedScopes = new Set([
   'https://www.googleapis.com/auth/spreadsheets',
   'https://www.googleapis.com/auth/script.send_mail',
+  // The club template's Judge Hub menu and setup screen (src/server/admin-setup.js): the menu and dialog in the sheet,
+  // the daily refresh trigger it turns on, and the caller's email for its owner-only check.
+  'https://www.googleapis.com/auth/script.container.ui',
+  'https://www.googleapis.com/auth/script.scriptapp',
+  'https://www.googleapis.com/auth/userinfo.email',
 ]);
 // A missing list makes Apps Script infer broad scopes on its own, so it must be explicit.
 expect(Array.isArray(manifest.oauthScopes) && manifest.oauthScopes.length > 0, 'oauthScopes must be an explicit, non-empty list');

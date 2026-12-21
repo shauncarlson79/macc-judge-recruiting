@@ -162,8 +162,10 @@ test('public surface: only the reviewed functions can be called from a browser',
   const callable = Object.keys(env.context).filter((k) => typeof env.context[k] === 'function' && !k.endsWith('_'));
   // Adding to this list is a security review item: every entry must check the session or return public data only.
   assert.deepEqual(callable.sort(), ['clubBoard', 'dailyRegisteredRefresh', 'doGet', 'health', 'helpPage', 'hubData', 'judgeRemove', 'judgeReview', 'judgeSave', 'judgesAssign', 'judgesData', 'judgesRefresh', 'libraryData', 'librarySave', 'logInvite', 'memberContent', 'memberWarmup',
-    'myScriptSave', 'orgData', 'orgSave', 'publicStats',
-    'requestCode', 'rosterData', 'rosterImportAdd', 'rosterImportCheck', 'rosterSave', 'rosterTemplate', 'settingsData', 'settingsSave', 'setup', 'signOut', 'updateInvite',
+    'myScriptSave', 'onOpen', 'orgData', 'orgSave', 'publicStats',
+    'requestCode', 'rosterData', 'rosterImportAdd', 'rosterImportCheck', 'rosterSave', 'rosterTemplate', 'settingsData', 'settingsSave', 'setup',
+    // The club template's sheet menu and setup screen: each checks that the caller is the sheet's owner (test/club-setup.test.js).
+    'setupMenuData', 'setupMenuGuide', 'setupMenuOpen', 'setupMenuOpenHub', 'setupMenuSave', 'setupMenuUpdateTabs', 'signOut', 'updateInvite',
     'verifyCode', 'whoAmI']);
 });
 

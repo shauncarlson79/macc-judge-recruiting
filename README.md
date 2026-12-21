@@ -21,6 +21,9 @@ Google Cloud Shell. In short:
 
 **Follow the full step-by-step guide, with every command: [`docs/new-club.md`](docs/new-club.md).**
 
+**Easier: copy the club template.** Make a copy of one template sheet, answer its setup screen, and deploy once, with
+no Cloud Shell: [`docs/club-template.md`](docs/club-template.md).
+
 Already running the hub? To install a newer version, see
 [Updating to a newer version](docs/new-club.md#updating-to-a-newer-version-redeploying).
 
@@ -33,6 +36,7 @@ Already running the hub? To install a newer version, see
 - `docs/branch-protection.md`: GitHub settings the Owner applies.
 - `docs/architecture.md`, `docs/data-model.md`, `docs/no-ai-policy.md`: how the app works and how judge data is protected.
 - `docs/new-club.md`: step-by-step setup of a new copy of the hub for another club, and how to redeploy updates.
+- `docs/club-template.md`: the club template (make a copy, setup screen), making the template, and updating copies.
 
 ## Develop
 

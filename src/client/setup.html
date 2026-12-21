@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <!-- The sheet's "Judge Hub > Set up this hub" screen (src/server/admin-setup.js). Opens in a Google Sheets dialog,
+       for the sheet's owner only; the server checks that again on every call. Approved mockup: Dec 20 2026. -->
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap">
+  <style>
+    :root {
+      --bg: #ffffff; --fg: #16324f; --muted: #52657d; --line: #dfe6ef; --gold: #e9c46a; --on-gold: #16324f;
+      --blue: #1f6fb2; --on-blue: #ffffff; --soft: #f3f7fb; --error: #a12b2b; --ok: #1d6b45; --ok-bg: #e3f3ea;
+      --display: "Fraunces", Georgia, "Times New Roman", serif;
+      --body: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      color-scheme: light dark;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0f1a27; --fg: #eaf1f8; --muted: #a9b7c8; --line: #253549; --blue: #6fb1ee; --on-blue: #0f1a27;
+        --soft: #1a2a3e; --error: #ff9b9b; --ok: #7fd3a6; --ok-bg: #16352a;
+      }
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--fg); font: 400 17px/1.45 var(--body); }
+    main, form { display: flex; flex-direction: column; gap: 14px; }
+    main { padding: 4px 6px 12px; }
+    [hidden] { display: none !important; }
+    .eyebrow { font-size: 13px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+    h2 { font-family: var(--display); font-size: 26px; line-height: 1.15; margin: 0; outline: none; }
+    .lead { margin: 0; color: var(--muted); font-size: 16px; }
+    .bars { display: flex; gap: 6px; }
+    .bars i { flex: 1; height: 6px; border-radius: 3px; background: var(--line); }
+    .bars i.on { background: var(--gold); }
+    .step { display: flex; flex-direction: column; gap: 14px; }
+    .field { display: flex; flex-direction: column; gap: 5px; }
+    .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    label { font-weight: 600; font-size: 16px; }
+    .hint { font-size: 14px; color: var(--muted); font-weight: 400; }
+    input, select { width: 100%; min-height: 46px; border: 2px solid var(--line); border-radius: 12px; padding: 9px 13px;
+      font: 500 17px var(--body); color: var(--fg); background: var(--bg); }
+    input:focus, select:focus, .btn:focus-visible { outline: 3px solid var(--blue); outline-offset: 1px; }
+    input[readonly] { background: var(--soft); }
+    input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--error); }
+    .err { color: var(--error); font-size: 15px; font-weight: 600; margin: 0; }
+    .acts { display: flex; gap: 10px; margin-top: 6px; }
+    .btn { display: flex; align-items: center; justify-content: center; min-height: 48px; border-radius: 12px; font: 700 17px var(--body);
+      padding: 0 18px; border: 0; cursor: pointer; flex: 1; background: var(--blue); color: var(--on-blue); }
+    .btn.ghost { background: transparent; color: var(--fg); border: 2px solid var(--line); flex: 0 0 120px; }
+    .btn:disabled { opacity: .6; cursor: default; }
+    .review { border: 1px solid var(--line); border-radius: 12px; padding: 6px 14px; font-size: 15px; margin: 0; }
+    .review div { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+    .review div:last-child { border: 0; }
+    .review dt { color: var(--muted); }
+    .review dd { margin: 0; font-weight: 600; text-align: right; overflow-wrap: anywhere; }
+    .done { margin: 0; padding: 0; list-style: none; }
+    .done li { display: flex; gap: 10px; align-items: center; padding: 3px 0; font-size: 16px; }
+    .tick { flex: 0 0 22px; height: 22px; border-radius: 50%; background: var(--ok-bg); color: var(--ok); display: grid; place-items: center;
+      font-weight: 700; font-size: 14px; }
+    .how { background: var(--soft); border-radius: 12px; padding: 14px 16px; font-size: 15.5px; }
+    .how h3 { margin: 0 0 6px; font: 700 17px var(--body); }
+    .how ol { margin: 0; padding: 0; list-style: none; counter-reset: n; }
+    .how li { counter-increment: n; display: flex; gap: 10px; padding: 3px 0; }
+    .how li::before { content: counter(n); flex: 0 0 22px; height: 22px; border-radius: 50%; background: var(--gold); color: var(--on-gold);
+      display: grid; place-items: center; font-weight: 700; font-size: 13px; }
+  </style>
+</head>
+<body>
+<main>
+  <p class="lead" id="loading" role="status">Loading…</p>
+  <p class="err" id="fatal" role="alert" hidden></p>
+
+  <form id="form" novalidate hidden>
+    <div class="eyebrow" id="count">Step 1 of 4</div>
+    <div class="bars" aria-hidden="true"><i class="on"></i><i></i><i></i><i></i></div>
+
+    <section class="step" data-step="1">
+      <h2 tabindex="-1">Your club</h2>
+      <p class="lead">You can change any of this later in Admin home &rsaquo; Settings.</p>
+      <div class="field"><label for="club_short_name">Club short name <span class="hint">(up to 20 letters: title and header)</span></label>
+        <input id="club_short_name" maxlength="20" autocomplete="off" required></div>
+      <div class="field"><label for="club_full_name">Club full name <span class="hint">(sign-in email)</span></label>
+        <input id="club_full_name" maxlength="100" autocomplete="off" required></div>
+    </section>
+
+    <section class="step" data-step="2" hidden>
+      <h2 tabindex="-1">Your tournament</h2>
+      <div class="field"><label for="tournament_name">Tournament name</label><input id="tournament_name" maxlength="200" required></div>
+      <div class="two">
+        <div class="field"><label for="tournament_start">First day</label><input id="tournament_start" type="date" required></div>
+        <div class="field"><label for="tournament_end">Last day</label><input id="tournament_end" type="date" required></div>
+      </div>
+      <div class="field"><label for="venue">Venue <span class="hint">(name, street, city)</span></label><input id="venue" maxlength="200" required></div>
+      <div class="two">
+        <div class="field"><label for="timezone">Time zone</label><select id="timezone" required><option value="">Pick one</option></select></div>
+        <div class="field"><label for="slot_need">Judge slots needed</label><input id="slot_need" type="number" min="1" step="1" inputmode="numeric" required></div>
+      </div>
+      <div class="field"><label for="judge_signup_url">Judge sign-up link <span class="hint">(NCFCA "Judge Tournament")</span></label>
+        <input id="judge_signup_url" type="url" maxlength="200" placeholder="https://myplace.ncfca.org/…" required></div>
+    </section>
+
+    <section class="step" data-step="3" hidden>
+      <h2 tabindex="-1">Recruitment lead and first admin</h2>
+      <div class="field"><label for="lead_name">Lead name</label><input id="lead_name" maxlength="60" autocomplete="name" required></div>
+      <div class="field"><label for="contact_email">Lead email <span class="hint">(public contact)</span></label>
+        <input id="contact_email" type="email" maxlength="200" required></div>
+      <div class="field"><label for="lead_phone">Lead phone <span class="hint">(optional, public)</span></label>
+        <input id="lead_phone" type="tel" maxlength="30" placeholder="Leave blank to hide"></div>
+      <div class="field"><label for="owner_email">You’ll be the first admin</label><input id="owner_email" readonly></div>
+      <div class="two">
+        <div class="field"><label for="first_name">Your first name</label><input id="first_name" maxlength="40" autocomplete="given-name" required></div>
+        <div class="field"><label for="last_name">Your last name</label><input id="last_name" maxlength="40" autocomplete="family-name" required></div>
+      </div>
+    </section>
+
+    <section class="step" data-step="4" hidden>
+      <h2 tabindex="-1">Check and set up</h2>
+      <dl class="review" id="review"></dl>
+      <p class="lead">Setup builds the hub’s tabs in this sheet and turns on the daily judge check (each morning, 5–6 AM). Google
+        will ask you to allow it the first time.</p>
+    </section>
+
+    <p class="err" id="err" role="alert" hidden></p>
+    <div class="acts">
+      <button type="button" class="btn ghost" id="back" hidden>Back</button>
+      <button type="submit" class="btn" id="next">Next</button>
+    </div>
+  </form>
+
+  <section class="step" id="finished" hidden>
+    <div class="eyebrow">All set</div>
+    <h2 tabindex="-1">Your hub is ready</h2>
+    <ul class="done" id="done-list"></ul>
+    <p class="err" id="no-trigger" role="alert" hidden>Google didn’t turn on the daily judge check. Click <b>Judge Hub &rsaquo; Set up this
+      hub</b> again later, or ask the person who gave you the hub.</p>
+    <div class="how" id="how">
+      <h3>Last step: put it online (about 2 minutes)</h3>
+      <ol>
+        <li><span>Click <b>Extensions &rsaquo; Apps Script</b>.</span></li>
+        <li><span>Click <b>Deploy &rsaquo; New deployment</b>, then the gear and <b>Web app</b>.</span></li>
+        <li><span>Set <b>Execute as: Me</b> and <b>Who has access: Anyone</b>. Click <b>Deploy</b>, then allow what Google asks.</span></li>
+        <li><span>Come back here and click <b>Judge Hub &rsaquo; Open the hub</b>.</span></li>
+      </ol>
+    </div>
+    <p class="lead">Already online? Reload the hub to see your changes.</p>
+    <div class="acts"><button type="button" class="btn" id="close">Close</button></div>
+  </section>
+</main>
+<script>
+(function () {
+  'use strict';
+  var STEPS = 4;
+  var FIELDS = {
+    1: ['club_short_name', 'club_full_name'],
+    2: ['tournament_name', 'tournament_start', 'tournament_end', 'venue', 'timezone', 'slot_need', 'judge_signup_url'],
+    3: ['lead_name', 'contact_email', 'lead_phone', 'first_name', 'last_name']
+  };
+  var OPTIONAL = ['lead_phone'];
+  var step = 1, zones = [], saving = false;
+  var $ = function (id) { return document.getElementById(id); };
+  var form = $('form'), err = $('err');
+
+  function run() { return google.script.run; }
+  function value(id) { return String($(id).value || '').trim(); }
+
+  function fatal(message) {
+    $('loading').hidden = true;
+    form.hidden = true;
+    $('fatal').textContent = message;
+    $('fatal').hidden = false;
+  }
+
+  function clearErrors() {
+    err.hidden = true;
+    err.textContent = '';
+    Array.prototype.forEach.call(form.querySelectorAll('[aria-invalid]'), function (el) { el.removeAttribute('aria-invalid'); el.removeAttribute('aria-describedby'); });
+  }
+
+  function showError(field, message) {
+    err.textContent = message;
+    err.hidden = false;
+    var el = field && $(field);
+    if (el) { el.setAttribute('aria-invalid', 'true'); el.setAttribute('aria-describedby', 'err'); el.focus(); }
+  }
+
+  function show(n) {
+    step = n;
+    clearErrors();
+    Array.prototype.forEach.call(form.querySelectorAll('.step'), function (s) { s.hidden = Number(s.getAttribute('data-step')) !== n; });
+    $('count').textContent = 'Step ' + n + ' of ' + STEPS;
+    Array.prototype.forEach.call(form.querySelectorAll('.bars i'), function (b, i) { b.className = i < n ? 'on' : ''; });
+    $('back').hidden = n === 1;
+    $('next').textContent = n === STEPS ? 'Set up the hub' : 'Next';
+    if (n === STEPS) review();
+    var h = form.querySelector('.step[data-step="' + n + '"] h2');
+    if (h) h.focus();
+  }
+
+  function shortDate(iso) {
+    var p = String(iso).split('-').map(Number);
+    if (p.length !== 3 || !p[0]) return iso;
+    var d = new Date(Date.UTC(p[0], p[1] - 1, p[2]));
+    return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+  }
+
+  function zoneLabel(id) {
+    var z = zones.filter(function (t) { return t.id === id; })[0];
+    return z ? z.label : id;
+  }
+
+  function review() {
+    var list = $('review');
+    while (list.firstChild) list.removeChild(list.firstChild);
+    var start = value('tournament_start'), end = value('tournament_end');
+    var rows = [
+      ['Club', value('club_short_name')],
+      ['Tournament', value('tournament_name') + ', ' + (start === end ? shortDate(start) : shortDate(start) + ' – ' + shortDate(end))],
+      ['Venue', value('venue').split(',')[0]],
+      ['Time zone', zoneLabel(value('timezone'))],
+      ['Judge slots needed', value('slot_need')],
+      ['Lead', value('lead_name') + ', ' + value('contact_email')],
+      ['First admin', value('owner_email')]
+    ];
+    rows.forEach(function (r) {
+      var div = document.createElement('div');
+      var dt = document.createElement('dt'); dt.textContent = r[0];
+      var dd = document.createElement('dd'); dd.textContent = r[1];
+      div.appendChild(dt); div.appendChild(dd); list.appendChild(div);
+    });
+  }
+
+  // What to say when the browser's own check (type, min, step) fails on a field, by its type.
+  var BAD = {
+    email: 'Please enter a valid email address.', url: 'Please enter a link that starts with https://',
+    number: 'Please enter a whole number, 1 or more.', date: 'Please enter a real date.', tel: 'That phone number doesn’t look right.'
+  };
+
+  /** Quick checks before moving on; the server checks everything again. */
+  function stepOk(n) {
+    var ids = FIELDS[n] || [];
+    for (var i = 0; i < ids.length; i++) {
+      var el = $(ids[i]);
+      // A half-typed date or a non-number reads as blank: say what's wrong, not "fill this in".
+      if (el.validity && el.validity.badInput) { showError(ids[i], BAD[el.type] || 'Please check this one.'); return false; }
+      if (!value(ids[i]) && OPTIONAL.indexOf(ids[i]) < 0) { showError(ids[i], 'Please fill this in.'); return false; }
+      if (value(ids[i]) && el.checkValidity && !el.checkValidity()) { showError(ids[i], BAD[el.type] || 'Please check this one.'); return false; }
+      if (el.type === 'url' && value(ids[i]) && !/^https:\/\//i.test(value(ids[i]))) { showError(ids[i], BAD.url); return false; }
+    }
+    if (n === 2 && value('tournament_end') < value('tournament_start')) { showError('tournament_end', 'The last day can’t be before the first day.'); return false; }
+    return true;
+  }
+
+  function collect() {
+    var out = {};
+    [1, 2, 3].forEach(function (n) { FIELDS[n].forEach(function (id) { out[id] = value(id); }); });
+    return out;
+  }
+
+  function finished(r) {
+    form.hidden = true;
+    var list = $('done-list');
+    var items = ['Built the hub’s ' + r.tabs + ' tabs in this sheet', r.adminAdded ? 'Added you as the first admin' : 'You’re an admin',
+      'Saved your club, tournament and lead', 'Set the time zone to ' + r.timeZone];
+    if (r.trigger) items.push('Turned on the daily judge check');
+    $('no-trigger').hidden = !!r.trigger;
+    items.forEach(function (t) {
+      var li = document.createElement('li');
+      var tick = document.createElement('span'); tick.className = 'tick'; tick.setAttribute('aria-hidden', 'true'); tick.textContent = '✓';
+      var span = document.createElement('span'); span.textContent = t;
+      li.appendChild(tick); li.appendChild(span); list.appendChild(li);
+    });
+    $('finished').hidden = false;
+    $('finished').querySelector('h2').focus();
+  }
+
+  function save() {
+    if (saving) return;
+    saving = true;
+    var btn = $('next');
+    btn.disabled = true;
+    btn.textContent = 'Setting up… (up to a minute)';
+    run().withSuccessHandler(function (r) {
+      saving = false;
+      btn.disabled = false;
+      if (r && r.ok) { finished(r); return; }
+      btn.textContent = 'Set up the hub';
+      if (r && r.step && r.step !== step) show(r.step);
+      showError(r && r.field, (r && r.message) || 'Something went wrong. Please try again.');
+    }).withFailureHandler(function () {
+      saving = false;
+      btn.disabled = false;
+      btn.textContent = 'Set up the hub';
+      showError('', 'Google couldn’t finish. Please check your connection and try again.');
+    }).setupMenuSave(collect());
+  }
+
+  form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    clearErrors();
+    if (step < STEPS) { if (stepOk(step)) show(step + 1); return; }
+    save();
+  });
+  $('back').addEventListener('click', function () { if (!saving && step > 1) show(step - 1); });
+  $('close').addEventListener('click', function () { google.script.host.close(); });
+
+  run().withSuccessHandler(function (r) {
+    if (!r || !r.ok) { fatal((r && r.message) || 'Something went wrong. Please reload the sheet and try again.'); return; }
+    zones = r.timeZones || [];
+    var sel = $('timezone');
+    zones.forEach(function (z) { var o = document.createElement('option'); o.value = z.id; o.textContent = z.label; sel.appendChild(o); });
+    $('owner_email').value = r.email || '';
+    Object.keys(r.saved || {}).forEach(function (k) { if ($(k)) $(k).value = r.saved[k]; });
+    $('loading').hidden = true;
+    form.hidden = false;
+    show(1);
+  }).withFailureHandler(function () {
+    fatal('Google couldn’t load the setup screen. Please reload the sheet and try again.');
+  }).setupMenuData();
+})();
+</script>
+</body>
+</html>

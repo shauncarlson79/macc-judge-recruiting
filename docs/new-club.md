@@ -1,5 +1,9 @@
 # Setting up the Judge Hub for a new club
 
+> **Easier way:** most clubs should use the club template instead: make a copy of one sheet, answer a short setup
+> screen, and deploy once, with no Cloud Shell. See [`club-template.md`](club-template.md). This guide is the older,
+> manual way.
+
 This guide sets up your own copy of the Judge Hub from scratch and shows how to update it later. Follow it in order.
 Every command is meant to be copied and pasted exactly, except words in CAPITALS, which you replace with your own
 values.

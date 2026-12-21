@@ -3,6 +3,8 @@
 //
 // Usage (CI runs this; see docs/deploy.md):
 //   CLASPRC_PATH=/path/to/.clasprc.json SCRIPT_ID=... DEPLOYMENT_ID=... node scripts/deploy.mjs --description "abc123"
+//   SCRIPT_ID=... node scripts/deploy.mjs --upload-only   (the club template sheet: new copies take the uploaded code,
+//                                                          so it needs no version and no web-app deployment)
 //
 // The credential file comes from a one-time `clasp login` in Google Cloud Shell. This script never prints tokens.
 import { readFileSync, readdirSync, statSync, realpathSync } from 'node:fs';
@@ -77,11 +79,11 @@ async function call(fetchImpl, url, init, step, timeoutMs) {
   return body;
 }
 
-/** Runs the three Apps Script API steps. Returns the new version number. */
+/** Runs the three Apps Script API steps. Returns the new version number (null with uploadOnly: the upload step only). */
 export async function deploy({ fetchImpl = fetch, creds, scriptId, deploymentId, files, description, timeoutMs = DEFAULT_TIMEOUT_MS,
-  versionTimeoutMs = VERSION_TIMEOUT_MS }) {
+  versionTimeoutMs = VERSION_TIMEOUT_MS, uploadOnly = false }) {
   if (!ID_RE.test(scriptId || '')) throw new DeployError('SCRIPT_ID is missing or not a valid ID.');
-  if (!ID_RE.test(deploymentId || '')) throw new DeployError('DEPLOYMENT_ID is missing or not a valid ID.');
+  if (!uploadOnly && !ID_RE.test(deploymentId || '')) throw new DeployError('DEPLOYMENT_ID is missing or not a valid ID.');
   const desc = String(description || 'deploy').slice(0, 100);
 
   const token = await call(fetchImpl, TOKEN_URL, {
@@ -100,6 +102,7 @@ export async function deploy({ fetchImpl = fetch, creds, scriptId, deploymentId,
   await call(fetchImpl, `${API}/${scriptId}/content`, {
     method: 'PUT', headers, body: JSON.stringify({ files }),
   }, 'Uploading code', timeoutMs);
+  if (uploadOnly) return null;
 
   const version = await call(fetchImpl, `${API}/${scriptId}/versions`, {
     method: 'POST', headers, body: JSON.stringify({ description: desc }),
@@ -121,6 +124,7 @@ async function main() {
   const args = process.argv.slice(2);
   const i = args.indexOf('--description');
   const description = i >= 0 ? args[i + 1] : 'manual deploy';
+  const uploadOnly = args.includes('--upload-only');
   const credPath = process.env.CLASPRC_PATH || join(homedir(), '.clasprc.json');
   let text;
   try {
@@ -134,8 +138,9 @@ async function main() {
     deploymentId: process.env.DEPLOYMENT_ID,
     files: collectFiles(fileURLToPath(new URL('../src', import.meta.url))),
     description,
+    uploadOnly,
   });
-  process.stdout.write(`Deployed version ${version}.\n`);
+  process.stdout.write(uploadOnly ? 'Uploaded the code (no version or deployment).\n' : `Deployed version ${version}.\n`);
 }
 
 const invokedPath = process.argv[1] ? pathToFileURL(realpathSync(process.argv[1])).href : '';
