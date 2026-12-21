@@ -1028,6 +1028,15 @@ async function signIn(page, email) {
   const famText = await page.textContent('#family-cards');
   check(/slots filled/i.test(famText) && /from 2 judges/.test(famText) && /Barbara L\. is registered but hasn.t signed up/.test(famText), `admin: family card slots or 0-slot note missing ${famText}`);
   check(await page.isHidden('#change-person'), 'admin: parent view offers the family switch');
+  // Seen as a parent, Log an invite offers that parent and their family's active students (Sky is inactive by now),
+  // nothing picked, as on the parent's own screen; never the admin.
+  await page.click('#go-log');
+  await page.waitForSelector('#view-log1:not([hidden])');
+  const viewCredit = await page.locator('#log-credit .chip').allTextContents();
+  check(JSON.stringify(viewCredit) === '["Pat Evans (me)","Sam Evans"]', `admin: Recruit as a parent offered credit to ${viewCredit}`);
+  check(await page.locator('#log-credit input:checked').count() === 0, 'admin: Recruit as a parent picked someone for credit already');
+  await page.click('#form-log1 [data-log-back="0"]');
+  await page.waitForSelector('#hub:not([hidden])');
   await page.click('#viewas-back');
   await page.waitForSelector('#view-admin:not([hidden])');
   await page.click('#admin-recruit-as');
