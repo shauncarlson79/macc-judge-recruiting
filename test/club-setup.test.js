@@ -206,17 +206,73 @@ test('Update tabs and Open the hub: owner only, with plain messages', () => {
   env.context.setupMenuUpdateTabs();
   assert.match(env.ui.alerts.pop(), /already up to date/);
   env.context.setupMenuOpenHub();
-  assert.match(env.ui.dialogs.pop().page.html, /Manage deployments/);
-  // From the sheet, Google gives the editors-only test address (/dev): never shown as the hub's address (Gemini review on #109).
-  const dev = boundEnv({ url: 'https://script.google.com/macros/s/example/dev' });
-  dev.context.setupMenuOpenHub();
-  assert.doesNotMatch(dev.ui.dialogs[0].page.html, /example\/dev/);
-  assert.match(dev.ui.dialogs[0].page.html, /Manage deployments/);
-  const online = boundEnv({ url: 'https://script.google.com/macros/s/example/exec' });
-  online.context.setupMenuOpenHub();
-  assert.match(online.ui.dialogs[0].page.html, /macros\/s\/example\/exec/);
-  online.context.setupMenuOpen();
-  assert.equal(online.ui.dialogs[1].page.file, 'client/setup');
+  assert.equal(env.ui.dialogs.pop().page.file, 'client/open-hub');
+  // Google's own guess at the address (a dead ID, Google bug 235862472) is never used: nothing is saved until the owner pastes it.
+  const guess = boundEnv({ url: 'https://script.google.com/macros/s/example-guess-id/exec' });
+  assert.deepEqual(plain(guess.context.setupMenuHubUrl()), { ok: true, url: '' });
+  // Someone else in the sheet sees only the owner message.
+  const other = boundEnv({ user: 'helper@example.com' });
+  other.context.setupMenuOpenHub();
+  assert.equal(other.ui.dialogs.length, 0);
+  assert.match(other.ui.alerts.pop(), /Only the sheet’s owner/);
+});
+
+test('hubUrl: accepts only a Web app URL ending in /exec', () => {
+  const id = 'AKfycbzEXAMPLE_example-0123456789';
+  for (const good of [`https://script.google.com/macros/s/${id}/exec`, `  https://script.google.com/macros/s/${id}/exec  `,
+    `https://script.google.com/a/macros/example.org/s/${id}/exec`, `https://script.google.com/a/macros/sub.example.co.uk/s/${id}/exec`]) {
+    assert.deepEqual(ClubSetup.hubUrl(good), { ok: true, url: good.trim() }, good);
+  }
+  // Pasted without https:// in front, as the box's example shows it: added (Gemini review on #112).
+  assert.deepEqual(ClubSetup.hubUrl(`script.google.com/macros/s/${id}/exec`), { ok: true, url: `https://script.google.com/macros/s/${id}/exec` });
+  // Capitals in the scheme or host are fine; the deployment ID keeps its case (Gemini follow-up on #112).
+  for (const typed of [`Script.google.com/macros/s/${id}/exec`, `HTTPS://Script.Google.com/macros/s/${id}/exec`]) {
+    assert.deepEqual(ClubSetup.hubUrl(typed), { ok: true, url: `https://script.google.com/macros/s/${id}/exec` }, typed);
+  }
+  assert.match(ClubSetup.hubUrl(`Script.google.com/macros/s/${id}/dev`).message, /private test address/);
+  assert.equal(ClubSetup.hubUrl(42).ok, false);
+  assert.match(ClubSetup.hubUrl('').message, /Paste your hub/);
+  assert.match(ClubSetup.hubUrl(`https://script.google.com/macros/s/${id}/dev`).message, /private test address/);
+  for (const bad of [`http://script.google.com/macros/s/${id}/exec`, `https://example.org/macros/s/${id}/exec`,
+    `https://script.google.com.example.org/macros/s/${id}/exec`, `https://script.google.com/macros/s/${id}/exec?x=1`,
+    `https://script.google.com/macros/s/${id}/exec"><script>`, `https://script.google.com/macros/s/a b/exec`,
+    'https://script.google.com/macros/s/short/exec', `https://docs.google.com/spreadsheets/d/${id}/edit`, 'javascript:alert(1)',
+    // Workspace form: only a real domain, never dot segments (Gemini review on #112).
+    `https://script.google.com/a/macros/../s/${id}/exec`, `https://script.google.com/a/macros/./s/${id}/exec`,
+    `https://script.google.com/a/macros/-example.org/s/${id}/exec`, `https://script.google.com/a/macros/example/s/${id}/exec`]) {
+    assert.equal(ClubSetup.hubUrl(bad).ok, false, bad);
+    assert.match(ClubSetup.hubUrl(bad).message, /isn’t a hub address/, bad);
+  }
+});
+
+test('Open the hub: the owner pastes the address once, then it is shown; owner only', () => {
+  const url = 'https://script.google.com/macros/s/AKfycbzEXAMPLE_example-0123456789/exec';
+  const env = boundEnv();
+  assert.deepEqual(plain(env.context.setupMenuHubUrlSave('https://script.google.com/macros/s/AKfycbzEXAMPLE/dev')).ok, false);
+  assert.equal(env.props.has('HUB_URL'), false);
+  assert.deepEqual(plain(env.context.setupMenuHubUrlSave(` ${url} `)), { ok: true, url });
+  assert.deepEqual(plain(env.context.setupMenuHubUrl()), { ok: true, url });
+  // Change address: a new one replaces it.
+  const url2 = url.replace('0123456789', '9876543210');
+  env.context.setupMenuHubUrlSave(url2);
+  assert.equal(plain(env.context.setupMenuHubUrl()).url, url2);
+  // Not the owner (or a web visitor): refused, and nothing changes.
+  const other = boundEnv({ user: 'helper@example.com' });
+  other.props.set('HUB_URL', JSON.stringify({ sheet: 'club-copy-1', url }));
+  assert.equal(plain(other.context.setupMenuHubUrl()).ok, false);
+  assert.equal(plain(other.context.setupMenuHubUrlSave(url2)).ok, false);
+  assert.equal(JSON.parse(other.props.get('HUB_URL')).url, url);
+  // A copy of a sheet carries the script's properties: an address saved for another sheet isn't this hub's.
+  const copy = boundEnv();
+  copy.props.set('HUB_URL', JSON.stringify({ sheet: 'template-sheet', url }));
+  assert.deepEqual(plain(copy.context.setupMenuHubUrl()), { ok: true, url: '' });
+  copy.props.set('HUB_URL', 'not json');
+  assert.deepEqual(plain(copy.context.setupMenuHubUrl()), { ok: true, url: '' });
+  // Read back trimmed and as text only (Gemini review on #112).
+  copy.props.set('HUB_URL', JSON.stringify({ sheet: 'club-copy-1', url: ` ${url} ` }));
+  assert.deepEqual(plain(copy.context.setupMenuHubUrl()), { ok: true, url });
+  copy.props.set('HUB_URL', JSON.stringify({ sheet: 'club-copy-1', url: [url] }));
+  assert.deepEqual(plain(copy.context.setupMenuHubUrl()), { ok: true, url: '' });
 });
 
 test('a refused trigger keeps the one already running and says so (Gemini review on #109)', () => {

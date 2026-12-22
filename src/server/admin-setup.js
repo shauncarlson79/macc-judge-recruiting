@@ -13,7 +13,7 @@
  * there: onOpen never fires, and every function refuses because there is no active spreadsheet.
  *
  * Browser-callable: onOpen, setupMenuOpen, setupMenuData, setupMenuSave, setupMenuUpdateTabs, setupMenuOpenHub,
- * setupMenuGuide.
+ * setupMenuGuide, setupMenuHubUrl, setupMenuHubUrlSave.
  */
 var SetupApi = (function () {
   'use strict';
@@ -23,6 +23,9 @@ var SetupApi = (function () {
   var TRIGGER_FN = 'dailyRegisteredRefresh';
   var CACHES = ['public-stats:v1', 'club-board:v1'];
   var DONE_KEY = 'CLUB_SETUP_AT'; // Script Property: when the setup screen last finished (ISO time)
+  // Script Property: the hub's address the owner pasted in Open the hub, as JSON { sheet, url }. Tied to this sheet's ID
+  // because a copy of the sheet carries the script's properties, and the copy's hub has another address.
+  var URL_KEY = 'HUB_URL';
 
   function trimmed(v) { return String(v == null ? '' : v).trim(); }
   function refuse(message) { return { ok: false, message: message }; }
@@ -101,16 +104,6 @@ var SetupApi = (function () {
 
   function alert(message) {
     try { SpreadsheetApp.getUi().alert(message); } catch (e) { /* no sheet on screen: nothing to show it on */ }
-  }
-
-  /**
-   * The hub's shareable address, or ''. From the sheet's menu Google gives the private test address (ending in /dev),
-   * which only editors can open, so only an /exec address counts.
-   */
-  function webAppUrl() {
-    var url = '';
-    try { url = trimmed(ScriptApp.getService().getUrl()); } catch (e) { url = ''; }
-    return /^https:\/\/[^\s"'<>]+\/exec$/.test(url) ? url : '';
   }
 
   function openDialog() {
@@ -221,38 +214,58 @@ var SetupApi = (function () {
 
   function esc(v) { return String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
 
-  /** A small dialog: paragraphs of plain text, then an optional link (a menu can't open a browser tab by itself). */
-  function textDialog(title, paragraphs, url, height) {
+  /** A small dialog of plain-text paragraphs. */
+  function textDialog(title, paragraphs, height) {
     var html = '<div style="font:16px/1.5 Arial,sans-serif;color:#16324f">' +
       paragraphs.map(function (p) { return '<p>' + esc(p) + '</p>'; }).join('') +
-      (url ? '<p><a href="' + esc(url) + '" target="_blank" rel="noopener" style="font-weight:700;color:#1f6fb2">' + esc(url) + '</a></p>' : '') +
       '</div>';
     SpreadsheetApp.getUi().showModalDialog(HtmlService.createHtmlOutput(html).setWidth(520).setHeight(height || 200), title);
   }
 
+  /** The address saved for this sheet's hub, or ''. One saved in the sheet a copy came from doesn't count. */
+  function savedUrl(ss) {
+    var saved = null;
+    try { saved = JSON.parse(PropertiesService.getScriptProperties().getProperty(URL_KEY) || 'null'); } catch (e) { saved = null; }
+    if (!saved || saved.sheet !== ss.getId()) return '';
+    var c = ClubSetup.hubUrl(saved.url);
+    return c.ok ? c.url : '';
+  }
+
+  /** Judge Hub > Open the hub: the saved address, or a box to paste it once (src/client/open-hub.html). */
   function openHub() {
     var who = owner();
     if (who.error) { alert(who.error.message); return; }
-    var url = webAppUrl();
-    if (!url) {
-      textDialog('Open the hub', [
-        'To find your hub’s address: click Extensions > Apps Script, then Deploy > Manage deployments, and copy the Web app URL (it ends in /exec).',
-        'No deployment yet? Click Deploy > New deployment, click the gear and pick Web app, set Execute as: Me and Who has access: Anyone, then Deploy.'
-      ], '', 280);
-      return;
-    }
-    textDialog('Open the hub', ['Your hub’s address. Share it with your club, and sign in with your email.'], url);
+    var page = HtmlService.createHtmlOutputFromFile('client/open-hub').setWidth(560).setHeight(560);
+    SpreadsheetApp.getUi().showModalDialog(page, 'Open the hub');
+  }
+
+  /** The Open the hub box's first call: { ok, url } ('' until the owner pastes one). Owner only. */
+  function hubUrlData() {
+    var who = owner();
+    if (who.error) return who.error;
+    return { ok: true, url: savedUrl(who.ss) };
+  }
+
+  /** Saves the pasted address after the same check the box runs. Owner only. */
+  function hubUrlSave(value) {
+    var who = owner();
+    if (who.error) return who.error;
+    var c = ClubSetup.hubUrl(value);
+    if (!c.ok) return c;
+    PropertiesService.getScriptProperties().setProperty(URL_KEY, JSON.stringify({ sheet: who.ss.getId(), url: c.url }));
+    return { ok: true, url: c.url };
   }
 
   function guide() {
     if (!boundSheet()) return refuse('This works only in a hub copied from the club template.');
     textDialog('How to set up', [
       '1. Click Judge Hub > Set up this hub and answer the questions. Only the sheet’s owner can do this.',
-      '2. Put the hub online: Extensions > Apps Script, then Deploy > New deployment. Click the gear, pick Web app, set ' +
-        'Execute as: Me and Who has access: Anyone, then Deploy. Allow the permissions Google asks for.',
-      '3. Click Judge Hub > Open the hub, sign in with your email, and add your families from Admin home > Club roster.',
+      '2. Put the hub online: Extensions > Apps Script, then Deploy > New deployment. Check it says Web app, ' +
+        'Execute as: Me and Who has access: Anyone, then Deploy. Allow the permissions Google asks for, then copy the Web app URL.',
+      '3. Click Judge Hub > Open the hub and paste that address (once). Sign in with your email, and add your families ' +
+        'from Admin home > Club roster.',
       'After the hub gets an update, click Judge Hub > Update tabs once.'
-    ], '', 380);
+    ], 400);
   }
 
   /** Runs a menu item; an unexpected error shows a plain message (or nothing, with no sheet on screen). */
@@ -260,7 +273,7 @@ var SetupApi = (function () {
     try { fn(); } catch (e) { alert('Something went wrong. Please reload the sheet and try again.'); }
   }
 
-  return { menu: menu, buildMenu: buildMenu, openDialog: openDialog, data: data, save: save, updateTabs: updateTabs, openHub: openHub, guide: guide };
+  return { menu: menu, buildMenu: buildMenu, openDialog: openDialog, data: data, save: save, updateTabs: updateTabs, openHub: openHub, hubUrlData: hubUrlData, hubUrlSave: hubUrlSave, guide: guide };
 })();
 
 /** Simple trigger: adds the Judge Hub menu when the sheet opens. Does nothing outside a sheet. */
@@ -273,3 +286,6 @@ function setupMenuGuide() { SetupApi.menu(SetupApi.guide); }
 // The setup screen's two calls (src/client/setup.html).
 function setupMenuData() { return publicCall_(function () { return SetupApi.data(); }); }
 function setupMenuSave(input) { return publicCall_(function () { return SetupApi.save(input); }); }
+// The Open the hub box's two calls (src/client/open-hub.html).
+function setupMenuHubUrl() { return publicCall_(function () { return SetupApi.hubUrlData(); }); }
+function setupMenuHubUrlSave(url) { return publicCall_(function () { return SetupApi.hubUrlSave(url); }); }

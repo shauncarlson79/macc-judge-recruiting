@@ -165,7 +165,7 @@ test('public surface: only the reviewed functions can be called from a browser',
     'myScriptSave', 'onOpen', 'orgData', 'orgSave', 'publicStats',
     'requestCode', 'rosterData', 'rosterImportAdd', 'rosterImportCheck', 'rosterSave', 'rosterTemplate', 'settingsData', 'settingsSave', 'setup',
     // The club template's sheet menu and setup screen: each checks that the caller is the sheet's owner (test/club-setup.test.js).
-    'setupMenuData', 'setupMenuGuide', 'setupMenuOpen', 'setupMenuOpenHub', 'setupMenuSave', 'setupMenuUpdateTabs', 'signOut', 'updateInvite',
+    'setupMenuData', 'setupMenuGuide', 'setupMenuHubUrl', 'setupMenuHubUrlSave', 'setupMenuOpen', 'setupMenuOpenHub', 'setupMenuSave', 'setupMenuUpdateTabs', 'signOut', 'updateInvite',
     'verifyCode', 'whoAmI']);
 });
 
