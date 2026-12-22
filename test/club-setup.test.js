@@ -225,6 +225,11 @@ test('hubUrl: accepts only a Web app URL ending in /exec', () => {
   }
   // Pasted without https:// in front, as the box's example shows it: added (Gemini review on #112).
   assert.deepEqual(ClubSetup.hubUrl(`script.google.com/macros/s/${id}/exec`), { ok: true, url: `https://script.google.com/macros/s/${id}/exec` });
+  // Capitals in the scheme or host are fine; the deployment ID keeps its case (Gemini follow-up on #112).
+  for (const typed of [`Script.google.com/macros/s/${id}/exec`, `HTTPS://Script.Google.com/macros/s/${id}/exec`]) {
+    assert.deepEqual(ClubSetup.hubUrl(typed), { ok: true, url: `https://script.google.com/macros/s/${id}/exec` }, typed);
+  }
+  assert.match(ClubSetup.hubUrl(`Script.google.com/macros/s/${id}/dev`).message, /private test address/);
   assert.equal(ClubSetup.hubUrl(42).ok, false);
   assert.match(ClubSetup.hubUrl('').message, /Paste your hub/);
   assert.match(ClubSetup.hubUrl(`https://script.google.com/macros/s/${id}/dev`).message, /private test address/);

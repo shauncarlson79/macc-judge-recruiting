@@ -103,8 +103,12 @@ var ClubSetup = (function () {
    */
   function hubUrl(value) {
     var url = typeof value === 'string' ? value.trim() : '';
-    // Pasted without the https:// in front (as the box's example shows it): add it.
-    if (/^script\.google\.com\//i.test(url)) url = 'https://' + url;
+    // Capitals in the scheme or host (a phone's autocapitalize) are fine, and so is a missing https:// in front (as the
+    // box's example shows it): both become the lower-case address start the checks below expect.
+    url = url.replace(/^(?:https:\/\/)?script\.google\.com\//i, function (m) {
+      var p = m.toLowerCase();
+      return p.indexOf('https:') === 0 ? p : 'https://' + p;
+    });
     if (!url) return { ok: false, message: 'Paste your hub\u2019s Web app URL. It ends in /exec.' };
     if (/^https:\/\/script\.google\.com\/\S*\/dev$/.test(url)) {
       return { ok: false, message: 'That\u2019s the private test address (it ends in /dev). Copy the Web app URL from Manage deployments; it ends in /exec.' };
