@@ -39,10 +39,13 @@ check (each morning, 5 to 6 AM). You can change every answer later in the hub's 
 ### Step 3. Put the hub online
 
 1. Click **Extensions → Apps Script**.
-2. Click **Deploy → New deployment**. Click the gear next to **Select type** and pick **Web app**.
+2. Click **Deploy → New deployment**. Check it says **Web app** (if not, click the gear next to **Select type** and
+   pick **Web app**).
 3. Set **Execute as** to **Me** and **Who has access** to **Anyone**. Click **Deploy**, and **Authorize access** if
-   Google asks.
-4. Back in the sheet, click **Judge Hub → Open the hub**. That's your hub's address: share it with your club.
+   Google asks. Click **Copy** under **Web app URL**.
+4. Back in the sheet, click **Judge Hub → Open the hub**, paste that address and click **Save** (only the first time;
+   Google can't tell a copied sheet its own address). After that, the menu shows your hub's address: share it with
+   your club. Pasted the wrong one? Click **Change address**.
 
 ### Step 4. Sign in and add your club
 

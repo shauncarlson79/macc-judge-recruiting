@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <!-- The sheet's "Judge Hub > Open the hub" box (src/server/admin-setup.js). Google can't tell a copied sheet its own
+       web address, so the owner pastes the Web app URL once; after that the box shows it. Owner only: the server checks
+       on every call. Approved mockup: Dec 21 2026 (project files screenshots/open-hub-mockups/). -->
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap">
+  <style>
+    :root {
+      --bg: #ffffff; --fg: #16324f; --muted: #52657d; --line: #dfe6ef; --gold: #e9c46a; --on-gold: #16324f;
+      --blue: #1f6fb2; --on-blue: #ffffff; --soft: #f3f7fb; --error: #a12b2b; --ok: #1d6b45; --ok-bg: #e3f3ea;
+      --display: "Fraunces", Georgia, "Times New Roman", serif;
+      --body: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      color-scheme: light dark;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0f1a27; --fg: #eaf1f8; --muted: #a9b7c8; --line: #253549; --blue: #6fb1ee; --on-blue: #0f1a27;
+        --soft: #1a2a3e; --error: #ff9b9b; --ok: #7fd3a6; --ok-bg: #16352a;
+      }
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--fg); font: 400 17px/1.45 var(--body); }
+    main, form { display: flex; flex-direction: column; gap: 14px; }
+    main { padding: 4px 6px 12px; }
+    [hidden] { display: none !important; }
+    .eyebrow { font-size: 13px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+    h2 { font-family: var(--display); font-size: 26px; line-height: 1.15; margin: 0; outline: none; }
+    .lead { margin: 0; color: var(--muted); font-size: 16px; }
+    .step { display: flex; flex-direction: column; gap: 14px; }
+    .field { display: flex; flex-direction: column; gap: 5px; }
+    label { font-weight: 600; font-size: 16px; }
+    .hint { font-size: 14px; color: var(--muted); font-weight: 400; }
+    input { width: 100%; min-height: 46px; border: 2px solid var(--line); border-radius: 12px; padding: 9px 13px;
+      font: 500 17px var(--body); color: var(--fg); background: var(--bg); }
+    input:focus, .btn:focus-visible { outline: 3px solid var(--blue); outline-offset: 1px; }
+    input[aria-invalid="true"] { border-color: var(--error); }
+    .err { color: var(--error); font-size: 15px; font-weight: 600; margin: 0; }
+    .acts { display: flex; gap: 10px; margin-top: 6px; }
+    .btn { display: flex; align-items: center; justify-content: center; min-height: 48px; border-radius: 12px; font: 700 17px var(--body);
+      padding: 0 18px; border: 0; cursor: pointer; flex: 1; background: var(--blue); color: var(--on-blue); }
+    .btn.ghost { background: transparent; color: var(--fg); border: 2px solid var(--line); flex: 0 0 120px; }
+    .btn:disabled { opacity: .6; cursor: default; }
+    .how { background: var(--soft); border-radius: 12px; padding: 14px 16px; font-size: 15.5px; }
+    .how ol { margin: 8px 0 0; padding: 0; list-style: none; counter-reset: n; }
+    .how li { counter-increment: n; display: flex; gap: 10px; padding: 3px 0; }
+    .how li::before { content: counter(n); flex: 0 0 22px; height: 22px; border-radius: 50%; background: var(--gold); color: var(--on-gold);
+      display: grid; place-items: center; font-weight: 700; font-size: 13px; }
+    .how summary { font-weight: 700; cursor: pointer; }
+    .how summary:focus-visible, .linkbtn:focus-visible, .link:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+    .urlbox { border: 2px solid var(--line); border-radius: 12px; padding: 12px 14px; background: var(--soft); }
+    .link { font-weight: 700; color: var(--blue); overflow-wrap: anywhere; font-size: 16px; }
+    .linkbtn { background: none; border: 0; color: var(--blue); font: 600 16px var(--body); text-decoration: underline; padding: 0;
+      cursor: pointer; align-self: flex-start; }
+    a.btn { text-decoration: none; }
+  </style>
+</head>
+<body>
+<main>
+  <p class="lead" id="loading">Loading…</p>
+  <p class="err" id="fatal" role="alert" hidden></p>
+
+  <form class="step" id="form" novalidate hidden>
+    <div class="eyebrow">One time only</div>
+    <h2 tabindex="-1">Paste your hub’s address</h2>
+    <p class="lead">Google can’t tell this sheet its own web address, so paste it here once. After that, this menu shows it for you.</p>
+    <div class="field">
+      <label for="url">Web app URL <span class="hint">(it ends in /exec)</span></label>
+      <input id="url" type="url" inputmode="url" autocomplete="off" spellcheck="false" maxlength="400"
+        placeholder="script.google.com/macros/s/…/exec">
+    </div>
+    <p class="err" id="err" role="alert" hidden></p>
+    <p class="hint" style="margin:0">Find it in <b>Extensions &rsaquo; Apps Script</b>, then <b>Deploy &rsaquo; Manage deployments</b>.
+      Click <b>Copy</b> under Web app URL.</p>
+    <details class="how">
+      <summary>Not online yet? (about 2 minutes)</summary>
+      <ol>
+        <li><span>Click <b>Extensions &rsaquo; Apps Script</b>.</span></li>
+        <li><span>Click <b>Deploy &rsaquo; New deployment</b>. Check it says <b>Web app</b>, <b>Execute as: Me</b> and
+          <b>Who has access: Anyone</b>.</span></li>
+        <li><span>Click <b>Deploy</b>, allow what Google asks, then copy the <b>Web app URL</b>.</span></li>
+      </ol>
+    </details>
+    <div class="acts">
+      <button type="button" class="btn ghost" id="cancel">Cancel</button>
+      <button type="submit" class="btn" id="save">Save</button>
+    </div>
+  </form>
+
+  <section class="step" id="saved" hidden>
+    <div class="eyebrow">Your hub</div>
+    <h2 tabindex="-1">Your hub’s address</h2>
+    <p class="lead">Share this link with your club. Everyone signs in with their email.</p>
+    <div class="urlbox"><a class="link" id="link" target="_blank" rel="noopener"></a></div>
+    <button type="button" class="linkbtn" id="change">Change address</button>
+    <div class="acts"><a class="btn" id="open" target="_blank" rel="noopener">Open the hub</a></div>
+  </section>
+</main>
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var form = $('form'), err = $('err'), input = $('url'), saving = false, current = '';
+
+  function run() { return google.script.run; }
+
+  function fatal(message) {
+    $('loading').hidden = true;
+    form.hidden = true;
+    $('saved').hidden = true;
+    $('fatal').textContent = message;
+    $('fatal').hidden = false;
+  }
+
+  function clearError() {
+    err.hidden = true;
+    err.textContent = '';
+    input.removeAttribute('aria-invalid');
+    input.removeAttribute('aria-describedby');
+  }
+
+  function showError(message) {
+    err.textContent = message;
+    err.hidden = false;
+    input.setAttribute('aria-invalid', 'true');
+    input.setAttribute('aria-describedby', 'err');
+    input.focus();
+  }
+
+  function showForm() {
+    $('loading').hidden = true;
+    $('saved').hidden = true;
+    form.hidden = false;
+    clearError();
+    input.value = current;
+    $('cancel').textContent = current ? 'Back' : 'Cancel';
+    form.querySelector('h2').focus();
+  }
+
+  // Only an address the server accepted gets here, and it goes in as text and an href (never as HTML).
+  function showSaved(url) {
+    current = url;
+    $('loading').hidden = true;
+    form.hidden = true;
+    $('link').textContent = url;
+    $('link').href = url;
+    $('open').href = url;
+    $('saved').hidden = false;
+    $('saved').querySelector('h2').focus();
+  }
+
+  form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    if (saving) return;
+    clearError();
+    var value = String(input.value || '').trim();
+    if (!value) { showError('Paste your hub\u2019s Web app URL. It ends in /exec.'); return; }
+    saving = true;
+    $('save').disabled = true;
+    $('save').textContent = 'Saving…';
+    var done = function () { saving = false; $('save').disabled = false; $('save').textContent = 'Save'; };
+    run()
+      .withSuccessHandler(function (r) {
+        done();
+        if (r && r.ok) showSaved(r.url);
+        else showError((r && r.message) || 'Something went wrong. Please try again.');
+      })
+      .withFailureHandler(function () { done(); showError('Something went wrong. Please reload the sheet and try again.'); })
+      .setupMenuHubUrlSave(value);
+  });
+  input.addEventListener('input', clearError);
+  $('cancel').addEventListener('click', function () { if (current) showSaved(current); else google.script.host.close(); });
+  $('change').addEventListener('click', showForm);
+
+  run()
+    .withSuccessHandler(function (r) {
+      if (!r || !r.ok) { fatal((r && r.message) || 'Something went wrong. Please reload the sheet and try again.'); return; }
+      if (r.url) showSaved(r.url); else showForm();
+    })
+    .withFailureHandler(function () { fatal('Something went wrong. Please reload the sheet and try again.'); })
+    .setupMenuHubUrl();
+})();
+</script>
+</body>
+</html>

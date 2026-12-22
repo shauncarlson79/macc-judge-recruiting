@@ -91,7 +91,28 @@ var ClubSetup = (function () {
     return { ok: true, config: config, admin: { email: email, first_name: first, last_name: last, last_initial: last.charAt(0).toUpperCase() } };
   }
 
-  return { TIME_ZONES: TIME_ZONES, FIELDS: FIELDS, check: check, zoneLabel: zoneLabel };
+  // A hub's shareable address as Manage deployments shows it (Web app URL): Google's own host, a deployment ID, /exec.
+  // Workspace accounts get the /a/macros/<domain>/ form. Never the editors-only test address (/dev).
+  var HUB_URL_RE = /^https:\/\/script\.google\.com\/(?:a\/macros\/[A-Za-z0-9.-]{1,100}\/|macros\/)s\/[A-Za-z0-9_-]{10,200}\/exec$/;
+
+  /**
+   * Checks an address pasted into Judge Hub > Open the hub. Google can't tell a copied sheet its own web address
+   * (ScriptApp.getService().getUrl() gives one that opens nothing), so the owner pastes it once.
+   * Returns { ok: true, url } or { ok: false, message }.
+   */
+  function hubUrl(value) {
+    var url = trimmed(value);
+    if (!url) return { ok: false, message: 'Paste your hub\u2019s Web app URL. It ends in /exec.' };
+    if (/^https:\/\/script\.google\.com\/\S*\/dev$/.test(url)) {
+      return { ok: false, message: 'That\u2019s the private test address (it ends in /dev). Copy the Web app URL from Manage deployments; it ends in /exec.' };
+    }
+    if (!HUB_URL_RE.test(url)) {
+      return { ok: false, message: 'That isn\u2019t a hub address. Copy the Web app URL from Manage deployments: a script.google.com address that ends in /exec.' };
+    }
+    return { ok: true, url: url };
+  }
+
+  return { TIME_ZONES: TIME_ZONES, FIELDS: FIELDS, check: check, zoneLabel: zoneLabel, hubUrl: hubUrl };
 })();
 
 if (typeof module !== 'undefined' && module.exports) {
