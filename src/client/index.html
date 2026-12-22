@@ -2089,18 +2089,29 @@
     function beginLog(actor, r) {
       draft = blankDraft(actor.id, r);
       setupChoices(r);
-      // Seen as a student, only that student, as on their family's screen; never credited to the admin.
-      var credits = viewingAs() ? [currentActor()] : state.actors;
+      var credits = logCredits(actor, r);
       fillCredit(credits);
       // A parent recruiting as "Me" picks who gets credit each time (Owner, Dec 20 2026); as a student, it's that student.
-      if (credits.length > 1 && actor.id === state.me.id) draft.credit = '';
+      if (credits.length > 1 && actor.id === logSelfId()) draft.credit = '';
       showStep(1, true);
+    }
+
+    // Who the person on screen is: the signed-in member, or the student or parent an admin is seeing the app as.
+    function logSelfId() { return viewingAs() ? currentActor().id : state.me.id; }
+
+    // Who Log an invite may credit. Seen as a student, only that student, as on their family's screen. Seen as a
+    // parent, that parent and their family's students, as the parent's own screen shows (from the hub's family_asks).
+    // Never the admin.
+    function logCredits(actor, r) {
+      if (!viewingAs()) return state.actors;
+      if (actor.role !== 'parent') return [actor];
+      return [actor].concat(((r && r.family_asks) || []).map(function (f) { return f.actor; }).filter(Boolean));
     }
 
     // One button per person this recruiter may credit, between the box's note and its message. Hidden with one choice.
     function fillCredit(credits) {
       clearCredit();
-      var box = $('log-credit'), before = $('msg-credit');
+      var box = $('log-credit'), before = $('msg-credit'), self = logSelfId();
       credits.forEach(function (a) {
         var label = document.createElement('label');
         label.className = 'chip';
@@ -2110,7 +2121,7 @@
         input.value = a.id;
         input.addEventListener('change', function () { say('msg-credit', ''); });
         label.appendChild(input);
-        label.appendChild(text('span', fullName(a) + (a.id === state.me.id ? ' (me)' : '')));
+        label.appendChild(text('span', fullName(a) + (a.id === self ? ' (me)' : '')));
         box.insertBefore(label, before);
       });
       box.hidden = credits.length <= 1;
