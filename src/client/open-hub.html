@@ -158,9 +158,11 @@
     var value = String(input.value || '').trim();
     if (!value) { showError('Paste your hub\u2019s Web app URL. It ends in /exec.'); return; }
     saving = true;
+    // Cancel/Back wait too, so the box never shows one address while another is being saved.
     $('save').disabled = true;
+    $('cancel').disabled = true;
     $('save').textContent = 'Saving…';
-    var done = function () { saving = false; $('save').disabled = false; $('save').textContent = 'Save'; };
+    var done = function () { saving = false; $('save').disabled = false; $('cancel').disabled = false; $('save').textContent = 'Save'; };
     run()
       .withSuccessHandler(function (r) {
         done();
@@ -171,7 +173,10 @@
       .setupMenuHubUrlSave(value);
   });
   input.addEventListener('input', clearError);
-  $('cancel').addEventListener('click', function () { if (current) showSaved(current); else google.script.host.close(); });
+  $('cancel').addEventListener('click', function () {
+    if (saving) return;
+    if (current) showSaved(current); else google.script.host.close();
+  });
   $('change').addEventListener('click', showForm);
 
   run()

@@ -93,7 +93,8 @@ var ClubSetup = (function () {
 
   // A hub's shareable address as Manage deployments shows it (Web app URL): Google's own host, a deployment ID, /exec.
   // Workspace accounts get the /a/macros/<domain>/ form. Never the editors-only test address (/dev).
-  var HUB_URL_RE = /^https:\/\/script\.google\.com\/(?:a\/macros\/[A-Za-z0-9.-]{1,100}\/|macros\/)s\/[A-Za-z0-9_-]{10,200}\/exec$/;
+  var DOMAIN = '(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\\.)+[A-Za-z]{2,63}'; // a real domain: no empty, '.' or '..' labels
+  var HUB_URL_RE = new RegExp(/^https:\/\/script\.google\.com\//.source + '(?:a/macros/' + DOMAIN + '/|macros/)s/[A-Za-z0-9_-]{10,200}/exec$');
 
   /**
    * Checks an address pasted into Judge Hub > Open the hub. Google can't tell a copied sheet its own web address
@@ -101,7 +102,9 @@ var ClubSetup = (function () {
    * Returns { ok: true, url } or { ok: false, message }.
    */
   function hubUrl(value) {
-    var url = trimmed(value);
+    var url = typeof value === 'string' ? value.trim() : '';
+    // Pasted without the https:// in front (as the box's example shows it): add it.
+    if (/^script\.google\.com\//i.test(url)) url = 'https://' + url;
     if (!url) return { ok: false, message: 'Paste your hub\u2019s Web app URL. It ends in /exec.' };
     if (/^https:\/\/script\.google\.com\/\S*\/dev$/.test(url)) {
       return { ok: false, message: 'That\u2019s the private test address (it ends in /dev). Copy the Web app URL from Manage deployments; it ends in /exec.' };

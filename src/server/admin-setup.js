@@ -227,7 +227,8 @@ var SetupApi = (function () {
     var saved = null;
     try { saved = JSON.parse(PropertiesService.getScriptProperties().getProperty(URL_KEY) || 'null'); } catch (e) { saved = null; }
     if (!saved || saved.sheet !== ss.getId()) return '';
-    return ClubSetup.hubUrl(saved.url).ok ? saved.url : '';
+    var c = ClubSetup.hubUrl(saved.url);
+    return c.ok ? c.url : '';
   }
 
   /** Judge Hub > Open the hub: the saved address, or a box to paste it once (src/client/open-hub.html). */

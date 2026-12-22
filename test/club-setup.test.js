@@ -220,15 +220,21 @@ test('Update tabs and Open the hub: owner only, with plain messages', () => {
 test('hubUrl: accepts only a Web app URL ending in /exec', () => {
   const id = 'AKfycbzEXAMPLE_example-0123456789';
   for (const good of [`https://script.google.com/macros/s/${id}/exec`, `  https://script.google.com/macros/s/${id}/exec  `,
-    `https://script.google.com/a/macros/example.org/s/${id}/exec`]) {
+    `https://script.google.com/a/macros/example.org/s/${id}/exec`, `https://script.google.com/a/macros/sub.example.co.uk/s/${id}/exec`]) {
     assert.deepEqual(ClubSetup.hubUrl(good), { ok: true, url: good.trim() }, good);
   }
+  // Pasted without https:// in front, as the box's example shows it: added (Gemini review on #112).
+  assert.deepEqual(ClubSetup.hubUrl(`script.google.com/macros/s/${id}/exec`), { ok: true, url: `https://script.google.com/macros/s/${id}/exec` });
+  assert.equal(ClubSetup.hubUrl(42).ok, false);
   assert.match(ClubSetup.hubUrl('').message, /Paste your hub/);
   assert.match(ClubSetup.hubUrl(`https://script.google.com/macros/s/${id}/dev`).message, /private test address/);
   for (const bad of [`http://script.google.com/macros/s/${id}/exec`, `https://example.org/macros/s/${id}/exec`,
     `https://script.google.com.example.org/macros/s/${id}/exec`, `https://script.google.com/macros/s/${id}/exec?x=1`,
     `https://script.google.com/macros/s/${id}/exec"><script>`, `https://script.google.com/macros/s/a b/exec`,
-    'https://script.google.com/macros/s/short/exec', `https://docs.google.com/spreadsheets/d/${id}/edit`, 'javascript:alert(1)']) {
+    'https://script.google.com/macros/s/short/exec', `https://docs.google.com/spreadsheets/d/${id}/edit`, 'javascript:alert(1)',
+    // Workspace form: only a real domain, never dot segments (Gemini review on #112).
+    `https://script.google.com/a/macros/../s/${id}/exec`, `https://script.google.com/a/macros/./s/${id}/exec`,
+    `https://script.google.com/a/macros/-example.org/s/${id}/exec`, `https://script.google.com/a/macros/example/s/${id}/exec`]) {
     assert.equal(ClubSetup.hubUrl(bad).ok, false, bad);
     assert.match(ClubSetup.hubUrl(bad).message, /isn’t a hub address/, bad);
   }
@@ -256,6 +262,11 @@ test('Open the hub: the owner pastes the address once, then it is shown; owner o
   copy.props.set('HUB_URL', JSON.stringify({ sheet: 'template-sheet', url }));
   assert.deepEqual(plain(copy.context.setupMenuHubUrl()), { ok: true, url: '' });
   copy.props.set('HUB_URL', 'not json');
+  assert.deepEqual(plain(copy.context.setupMenuHubUrl()), { ok: true, url: '' });
+  // Read back trimmed and as text only (Gemini review on #112).
+  copy.props.set('HUB_URL', JSON.stringify({ sheet: 'club-copy-1', url: ` ${url} ` }));
+  assert.deepEqual(plain(copy.context.setupMenuHubUrl()), { ok: true, url });
+  copy.props.set('HUB_URL', JSON.stringify({ sheet: 'club-copy-1', url: [url] }));
   assert.deepEqual(plain(copy.context.setupMenuHubUrl()), { ok: true, url: '' });
 });
 
