@@ -1032,6 +1032,7 @@ async function signIn(page, email) {
   // nothing picked, as on the parent's own screen; never the admin.
   await page.click('#go-log');
   await page.waitForSelector('#view-log1:not([hidden])');
+  check(await page.locator('#log-credit').evaluate((el) => !el.hidden), 'admin: Recruit as a parent hid the credit box');
   const viewCredit = await page.locator('#log-credit .chip').allTextContents();
   check(JSON.stringify(viewCredit) === '["Pat Evans (me)","Sam Evans"]', `admin: Recruit as a parent offered credit to ${viewCredit}`);
   check(await page.locator('#log-credit input:checked').count() === 0, 'admin: Recruit as a parent picked someone for credit already');
