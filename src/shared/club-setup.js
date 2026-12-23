@@ -119,7 +119,42 @@ var ClubSetup = (function () {
     return { ok: true, url: url };
   }
 
-  return { TIME_ZONES: TIME_ZONES, FIELDS: FIELDS, check: check, zoneLabel: zoneLabel, hubUrl: hubUrl };
+  var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  var DAY_MS = 86400000;
+  function ymdOf(n) { return new Date(n * DAY_MS).toISOString().slice(0, 10); }
+  function dayNumber(ymd) { // a real calendar day only: Feb 30 doesn't roll over to Mar 2
+    var s = trimmed(ymd), m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+    if (!m) return NaN;
+    var n = Date.UTC(+m[1], +m[2] - 1, +m[3]) / DAY_MS;
+    return ymdOf(n) === s ? n : NaN;
+  }
+
+  /**
+   * The two starter milestones (Schema.SEEDS.Milestones) carry fixed dates, so on a copy's first setup they move to fit
+   * the club's own season: the first 40% of the way from recruiting start to the tournament, the second a week before
+   * it. rows: the Milestones tab as read. Returns [{ id, date, label }] to write, or null to leave the tab alone: a
+   * milestone the club has changed (or added) is never touched, and a season under 14 days keeps the starters.
+   */
+  function starterMilestones(rows, seeds, recruitingStart, tournamentStart) {
+    if (!seeds || seeds.length !== 2) return null;
+    var live = (rows || []).filter(function (r) { return trimmed(r && r.id); });
+    if (live.length !== seeds.length) return null;
+    var untouched = seeds.every(function (s) {
+      var r = live.filter(function (x) { return trimmed(x.id) === s.id; })[0];
+      return r && ['date', 'pct', 'label', 'active'].every(function (k) { return trimmed(r[k]).toUpperCase() === trimmed(s[k]).toUpperCase(); });
+    });
+    if (!untouched) return null;
+    var start = dayNumber(recruitingStart), end = dayNumber(tournamentStart);
+    if (!(end - start >= 14)) return null;
+    var first = start + Math.floor((end - start) * 0.4), second = end - 7;
+    var f = new Date(first * DAY_MS);
+    return [
+      { id: seeds[0].id, date: ymdOf(first), label: Math.round(Number(seeds[0].pct) * 100) + '% by ' + MONTHS[f.getUTCMonth()] + ' ' + f.getUTCDate() },
+      { id: seeds[1].id, date: ymdOf(second), label: seeds[1].label }
+    ];
+  }
+
+  return { TIME_ZONES: TIME_ZONES, FIELDS: FIELDS, check: check, zoneLabel: zoneLabel, hubUrl: hubUrl, starterMilestones: starterMilestones };
 })();
 
 if (typeof module !== 'undefined' && module.exports) {

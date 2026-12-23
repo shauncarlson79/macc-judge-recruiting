@@ -51,7 +51,8 @@ check (each morning, 5 to 6 AM). You can change every answer later in the hub's 
 
 1. Open the hub, tap **Recruiter sign-in**, and type your email. Enter the code from your email (check spam).
 2. Add your families from **Admin home → Club roster** (or **Import from a Google Sheet**).
-3. Check **Admin home → Settings** once: the milestones, scripts and printables start with neutral examples.
+3. Check **Admin home → Settings** once: the scripts and printables start with neutral examples. The two starter
+   milestones are already placed for your dates (30% about 40% of the way to the tournament, 90% a week before it).
 
 ### After an update
 
@@ -99,6 +100,8 @@ Each copy has its own Script ID (in its Apps Script project, **Project Settings 
 
 3. Ask the club to click **Judge Hub → Update tabs** once (it's owner only), and **Allow** if Google asks. Their web
    address stays the same.
+4. To check which version a copy runs, look at the bottom of any hub page: it shows **Version** with the number from
+   `package.json` (the GitHub release of the same number).
 
 The time zone line in `src/appsscript.json` doesn't need changing for template copies: the hub uses the time zone saved
 by the setup screen.

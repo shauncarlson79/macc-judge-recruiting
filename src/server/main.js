@@ -5,7 +5,7 @@
  * "Anyone". This skeleton only serves the placeholder page; sign-in, the
  * roster, and data access arrive in Phase 1. The page itself reads only the club's short name from Settings.
  */
-var APP_VERSION = '0.1.0';
+var APP_VERSION = '1.0.0';
 
 /**
  * What the page shows before any numbers load, from the cached Settings: the club's short name (title and header), the
