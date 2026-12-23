@@ -298,3 +298,37 @@ test('a deleted Roster tab doesn\u2019t stop the setup screen from opening, and 
   assert.ok(env.spreadsheet.getSheetByName('Roster'));
   assert.equal(env.context.Db.readTable('Roster').filter((p) => p.role === 'admin').length, 1);
 });
+
+// Starter milestones follow the club's own season on the first setup (Dec 21 2026 to Feb 18 2027 = 59 days here).
+const SEED_MS = require('../src/shared/schema.js').SEEDS.Milestones;
+const seedRows = () => SEED_MS.map((m) => ({ ...m }));
+
+test('starterMilestones: 40% of the way to the tournament, and a week before it', () => {
+  assert.deepEqual(ClubSetup.starterMilestones(seedRows(), SEED_MS, '2026-12-21', '2027-02-18'), [
+    { id: 'ms-30', date: '2027-01-13', label: '30% by Jan 13' },
+    { id: 'ms-90', date: '2027-02-11', label: '90% by tournament week' },
+  ]);
+  // A spring tournament, across a month end.
+  assert.deepEqual(ClubSetup.starterMilestones(seedRows(), SEED_MS, '2026-12-23', '2027-03-18').map((m) => m.date), ['2027-01-26', '2027-03-11']);
+});
+
+test('starterMilestones: a changed, added or retired milestone, or a short season, leaves the tab alone', () => {
+  const at = (fn) => { const rows = seedRows(); fn(rows); return ClubSetup.starterMilestones(rows, SEED_MS, '2026-12-21', '2027-02-18'); };
+  assert.equal(at((r) => { r[0].date = '2027-01-01'; }), null);
+  assert.equal(at((r) => { r[1].label = 'Almost there'; }), null);
+  assert.equal(at((r) => { r[0].active = 'FALSE'; }), null);
+  assert.equal(at((r) => { r.push({ id: 'ms-50', date: '2027-01-20', pct: '0.5', label: 'Halfway', active: 'TRUE' }); }), null);
+  assert.equal(ClubSetup.starterMilestones(seedRows(), SEED_MS, '2026-12-21', '2027-01-03'), null); // 13 days
+  assert.equal(ClubSetup.starterMilestones(seedRows(), SEED_MS, '2026-12-21', 'soon'), null);
+  assert.ok(ClubSetup.starterMilestones(seedRows(), SEED_MS, '2026-12-21', '2027-01-04')); // 14 days fits both
+});
+
+test('save: the first run moves the starter milestones; a second run never does', () => {
+  const env = boundEnv();
+  env.context.setupMenuSave(input());
+  const { Db } = env.context;
+  const dates = () => Db.readTable('Milestones').map((m) => [m.id, m.date, m.label]);
+  assert.deepEqual(dates(), [['ms-30', '2027-01-13', '30% by Jan 13'], ['ms-90', '2027-02-11', '90% by tournament week']]);
+  env.context.setupMenuSave(input({ tournament_start: '2027-03-18', tournament_end: '2027-03-20' }));
+  assert.deepEqual(dates(), [['ms-30', '2027-01-13', '30% by Jan 13'], ['ms-90', '2027-02-11', '90% by tournament week']]);
+});

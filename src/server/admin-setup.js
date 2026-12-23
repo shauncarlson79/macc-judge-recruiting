@@ -188,6 +188,10 @@ var SetupApi = (function () {
     Db.withLock(function () {
       saveConfig(c.config);
       admin = saveAdmin(c.admin);
+      // First run only: the starter milestones move to fit this club's dates (left alone once the club changes them).
+      var ms = previous ? null : ClubSetup.starterMilestones(Db.readTable('Milestones'), Schema.SEEDS.Milestones,
+        c.config.recruiting_start, c.config.tournament_start);
+      (ms || []).forEach(function (m) { Db.update('Milestones', 'id', m.id, { date: m.date, label: m.label }); });
       Db.append('AuditLog', { at: new Date(authNow_()).toISOString(), actor_id: admin.id, action: 'club_setup', table: 'Config', row_id: '',
         summary: 'setup screen: ' + Object.keys(c.config).length + ' settings' + (admin.added ? ', first admin added' : '') });
     });
