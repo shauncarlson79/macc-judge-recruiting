@@ -320,6 +320,7 @@ test('starterMilestones: a changed, added or retired milestone, or a short seaso
   assert.equal(at((r) => { r.push({ id: 'ms-50', date: '2027-01-20', pct: '0.5', label: 'Halfway', active: 'TRUE' }); }), null);
   assert.equal(ClubSetup.starterMilestones(seedRows(), SEED_MS, '2026-12-21', '2027-01-03'), null); // 13 days
   assert.equal(ClubSetup.starterMilestones(seedRows(), SEED_MS, '2026-12-21', 'soon'), null);
+  assert.equal(ClubSetup.starterMilestones(seedRows(), SEED_MS, '2026-12-21', '2027-02-30'), null); // not a real day (Gemini review on #113)
   assert.ok(ClubSetup.starterMilestones(seedRows(), SEED_MS, '2026-12-21', '2027-01-04')); // 14 days fits both
 });
 

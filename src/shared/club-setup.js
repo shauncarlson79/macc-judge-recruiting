@@ -121,11 +121,13 @@ var ClubSetup = (function () {
 
   var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   var DAY_MS = 86400000;
-  function dayNumber(ymd) {
-    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed(ymd));
-    return m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) / DAY_MS : NaN;
-  }
   function ymdOf(n) { return new Date(n * DAY_MS).toISOString().slice(0, 10); }
+  function dayNumber(ymd) { // a real calendar day only: Feb 30 doesn't roll over to Mar 2
+    var s = trimmed(ymd), m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+    if (!m) return NaN;
+    var n = Date.UTC(+m[1], +m[2] - 1, +m[3]) / DAY_MS;
+    return ymdOf(n) === s ? n : NaN;
+  }
 
   /**
    * The two starter milestones (Schema.SEEDS.Milestones) carry fixed dates, so on a copy's first setup they move to fit
