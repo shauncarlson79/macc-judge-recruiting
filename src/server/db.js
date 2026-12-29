@@ -21,6 +21,8 @@
  *   hub is built from (everything but sign-ins, the log, organizations, and the scripts library), so a saved copy of a
  *   hub can tell it is out of date (speed review 3, Dec 29 2026). It changes after the write is flushed, so a copy made
  *   from the old rows is never stamped with the new version. A hand edit in the sheet doesn't change it.
+ *   Db.readVersion() is the version from before the request's first read, so rows read before a save elsewhere are
+ *   never stamped with the version that save made (review of PR 114).
  */
 var Db = (function () {
   'use strict';
@@ -45,7 +47,9 @@ var Db = (function () {
   // grids: each tab's cells as last read or written by this request, so a run of writes to one tab reads it once.
   // raw: something outside Db asked for the spreadsheet or a tab under the lock, so it may have written to it directly.
   // batch: the writes Db.batch is holding back, per tab (null outside a batch).
-  var memo = { ss: null, sheets: Object.create(null), tables: Object.create(null), grids: Object.create(null), cached: null, dirty: Object.create(null), raw: false, batch: null, batchBroken: false, changed: false };
+  // seen: the data version from before this request's first read, so everything it read is at least that new (see
+  // readVersion).
+  var memo = { ss: null, sheets: Object.create(null), tables: Object.create(null), grids: Object.create(null), cached: null, dirty: Object.create(null), raw: false, batch: null, batchBroken: false, changed: false, seen: null };
 
   /** Forgets every tab read (not the open spreadsheet). Called when the lock begins, and when it ends after raw access. */
   // The cached lookups go too: one fetched before the lock may be one another request has since changed and dropped.
@@ -54,6 +58,7 @@ var Db = (function () {
   /** Every cell of a tab (header row first), read once and then kept in step with this request's own writes. */
   function gridOf(name) {
     if (!memo.grids[name]) {
+      stamp();
       memo.grids[name] = sheet(name).getDataRange().getValues();
       // Rows a batch is holding back for this tab join the grid, still unwritten, so a failed batch writes none of them
       // (review of PR 102).
@@ -83,13 +88,14 @@ var Db = (function () {
   function locked(fn) { return lockDepth > 0 ? fn() : withLock(fn); }
 
   /** Forgets everything, as a new request would. Tests call it between browser calls. */
-  function forgetAll() { memo = { ss: null, sheets: Object.create(null), tables: Object.create(null), grids: Object.create(null), cached: null, dirty: Object.create(null), raw: false, batch: null, batchBroken: false, changed: false }; }
+  function forgetAll() { memo = { ss: null, sheets: Object.create(null), tables: Object.create(null), grids: Object.create(null), cached: null, dirty: Object.create(null), raw: false, batch: null, batchBroken: false, changed: false, seen: null }; }
 
   function isLookup(name) { return LOOKUP_TABS.indexOf(name) >= 0; }
 
   /** Every lookup tab's cached rows, from one cache call per request. A damaged entry counts as missing. */
   function cachedLookups() {
     if (memo.cached) return memo.cached;
+    stamp();
     memo.cached = Object.create(null);
     var hits = CacheService.getScriptCache().getAll(LOOKUP_TABS.map(function (n) { return LOOKUP_CACHE_PREFIX + n; })) || {};
     LOOKUP_TABS.forEach(function (n) {
@@ -192,6 +198,12 @@ var Db = (function () {
     lockDepth = 1;
     forgetTables(); // someone else may have written while we waited
     memo.raw = false;
+    // Rows this request read before the lock (a session's roster, say) are still in use after it. They match the
+    // version now only if no one saved since this request's first read (review of PR 114).
+    var before = memo.seen, now = '';
+    try { now = dataVersion(); } catch (e) { now = ''; }
+    var inStep = !!now && (before === null || before === now);
+    if (inStep) memo.seen = now;
     try {
       return fn();
     } finally {
@@ -211,7 +223,13 @@ var Db = (function () {
         var changed = memo.changed;
         memo.changed = false;
         try { dropLookupCache(dirty); } finally {
-          try { if (changed) newVersion(); } finally { lock.releaseLock(); }
+          try {
+            if (changed) {
+              var made = newVersion();
+              // This request's rows are now those of its own version, if they were in step before its writes.
+              if (inStep && made) memo.seen = made;
+            }
+          } finally { lock.releaseLock(); }
         }
       }
     }
@@ -491,6 +509,7 @@ var Db = (function () {
 
   /** Typed settings from the Config tab, cached for 5 minutes. */
   function config() {
+    stamp();
     var cache = CacheService.getScriptCache();
     var hit = cache.get(CONFIG_CACHE_KEY);
     if (hit) return JSON.parse(hit);
@@ -511,10 +530,27 @@ var Db = (function () {
 
   /** A new data version. If the cache refuses it, the old one is dropped instead, so no saved hub still matches. */
   function newVersion() {
-    var c = CacheService.getScriptCache();
-    try { c.put(VERSION_KEY, Utilities.getUuid(), VERSION_SECONDS); } catch (e) {
+    var c = CacheService.getScriptCache(), v = Utilities.getUuid();
+    try { c.put(VERSION_KEY, v, VERSION_SECONDS); return v; } catch (e) {
       try { c.remove(VERSION_KEY); } catch (e2) { /* the saved hubs expire within 5 minutes */ }
+      return '';
     }
+  }
+
+  /** Notes the data version before this request's first read (see seen). */
+  function stamp() {
+    if (memo.seen !== null) return;
+    try { memo.seen = dataVersion(); } catch (e) { memo.seen = ''; }
+  }
+
+  /**
+   * The version every row this request has read is at least as new as: the one from before its first read, or its
+   * own after a save it was in step for. A copy built from those rows and stamped with it can't look newer than it is
+   * (review of PR 114). Empty when the version couldn't be read: then nothing is saved.
+   */
+  function readVersion() {
+    stamp();
+    return memo.seen;
   }
 
   /** Drops the cached Config and lookup tabs (setup and settings saves call it). */
@@ -548,6 +584,7 @@ var Db = (function () {
     config: config,
     clearConfigCache: clearConfigCache,
     dataVersion: dataVersion,
+    readVersion: readVersion,
     forgetAll: forgetAll
   };
 })();

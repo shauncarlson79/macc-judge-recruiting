@@ -232,12 +232,14 @@ var InvitesApi = (function () {
 
   /**
    * The hub, from the saved copy when nothing it is built from has changed since, else built and saved. The version is
-   * read before the rows, so a copy built from rows a save then replaced carries the old version and is never used.
+   * the one from before this request's first read (Db.readVersion), so a copy built from rows a save then replaced
+   * carries the old version and is never used, also when the save came between this request's reads (review of PR 114).
    */
   function cachedBuild(s, actorId) {
     var c = CacheService.getScriptCache(), key = '', version = '', today = '';
     try {
-      version = Db.dataVersion();
+      version = Db.readVersion(); // from before this request read anything, the session's roster included
+      if (!version) throw new Error('no version');
       today = todayFor(Db.config().values);
       key = HUB_PREFIX + Auth.sha256Hex(String(s.me.id) + ':' + actorId);
       var hit = c.get(key);

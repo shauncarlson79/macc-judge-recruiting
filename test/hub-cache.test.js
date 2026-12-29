@@ -138,3 +138,41 @@ test('Db: the data version moves only after the write is flushed, before the loc
   env.context.Db.append('Contacts', { id: 'ct-x', invite_id: 'i-x', method_id: 'cm-email', contact_date: '2026-11-30' });
   assert.deepEqual(order, ['flush', 'version', 'release']);
 });
+
+// Review of PR 114: rows read before another person's save must never be saved under the version that save made.
+test('hubData: a save elsewhere between reading the session and building leaves no saved hub that looks current', () => {
+  const env = setupEnv();
+  const robin = env.verify('robin@example.com');
+  env.context.Db.forgetAll(); // one request: the session (and its roster) is read first…
+  const s = env.context.Auth.session(robin);
+  env.cache.set('data-ver:v1', 'someone-else-saved'); // …then an admin saves the roster…
+  env.context.InvitesApi.hubFor(s, 'r-s3'); // …then the hub is built from the roster read before it
+  const before = env.invitesReads;
+  env.context.hubData(robin, 'r-s3');
+  assert.ok(env.invitesReads > before, 'built again from the new rows');
+});
+
+test('logInvite: a save elsewhere right after this one leaves no saved hub that looks current', () => {
+  const env = setupEnv();
+  const robin = env.verify('robin@example.com');
+  const realLock = env.context.LockService.getScriptLock;
+  // Someone else saves the moment each lock is let go.
+  env.context.LockService.getScriptLock = () => {
+    const l = realLock();
+    return { ...l, waitLock: l.waitLock, releaseLock: () => { l.releaseLock(); env.cache.set('data-ver:v1', 'someone-else-saved'); } };
+  };
+  env.context.logInvite(robin, 'r-s3', ENTRY, false, 'req-race-00001');
+  env.context.LockService.getScriptLock = realLock;
+  const before = env.invitesReads;
+  env.context.hubData(robin, 'r-s3');
+  assert.ok(env.invitesReads > before, 'built again from the new rows');
+});
+
+test('logInvite: its own save is saved under its own version, so the next open reuses it', () => {
+  const env = setupEnv();
+  const robin = env.verify('robin@example.com');
+  env.context.logInvite(robin, 'r-s3', ENTRY, false, 'req-own-000001');
+  const before = env.invitesReads;
+  assert.equal(plain(env.context.hubData(robin, 'r-s3')).hub.people.length, 1);
+  assert.equal(env.invitesReads, before, 'no Invites read');
+});

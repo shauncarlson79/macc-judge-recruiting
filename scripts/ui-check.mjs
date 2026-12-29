@@ -2855,6 +2855,39 @@ for (const [width, theme] of [[390, 'light'], [390, 'dark'], [1280, 'light'], [1
   await page.waitForTimeout(100);
   check(await page.isVisible('#view-roster') && (await pill('roster')) === 'Updating…', 'admin copy: roster did not open at once with Updating');
   await page.waitForFunction(() => /Up to date/.test((document.getElementById('upd-roster') || {}).textContent || ''), null, { timeout: 4000 });
+  // Review of PR 114: a save's fresh list takes away a "Couldn't update" note left from a failed refresh.
+  await page.goBack();
+  await page.waitForSelector('#view-admin:not([hidden])');
+  await page.evaluate(() => {
+    const real = window.google.script.run;
+    window.google.script.run = { withSuccessHandler: () => ({ withFailureHandler: (f) => {
+      window.google.script.run = real; // only this one refresh fails
+      return { settingsData: () => setTimeout(() => f(new Error('offline')), 100) };
+    } }) };
+  });
+  await page.click('#go-settings');
+  await page.waitForFunction(() => /Couldn’t update/.test((document.getElementById('upd-settings') || {}).textContent || ''), null, { timeout: 4000 });
+  await page.click('#set-list label.chip:has-text("How they know us")');
+  const ups = await page.locator('#set-items button.mv[aria-label^="Move "][aria-label$=" up"]:not([disabled])').evaluateAll((bs) => bs.map((b) => b.getAttribute('aria-label')));
+  const mover = ups[ups.length - 1];
+  await page.click(`#set-items button[aria-label="${mover}"]`);
+  await page.waitForFunction(() => /Moved/.test(document.querySelector('#msg-settings').textContent));
+  check((await pill('settings')) === '', `admin save: the "Couldn't update" note stayed after the save (${await pill('settings')})`);
+  await page.click(`#set-items button[aria-label="${mover.replace(/ up$/, ' down')}"]`); // put the list back
+  await page.waitForTimeout(800);
+  // Review of PR 114: back on the Admin home after Viewing as, the device keeps no student's hub.
+  await page.goBack();
+  await page.waitForSelector('#view-admin:not([hidden])');
+  await page.click('#admin-recruit-as');
+  await page.waitForSelector('#view-picker:not([hidden])');
+  await page.click('.person:has-text("Sam")');
+  await page.waitForSelector('#hub:not([hidden])', { timeout: 6000 });
+  await page.waitForTimeout(1200);
+  const kept = () => page.evaluate(() => { const c = JSON.parse(localStorage.getItem('macc.open') || 'null'); return c ? !!c.hub : null; });
+  check((await kept()) === true, 'viewing as: the student\'s hub was not kept while viewing');
+  await page.click('#viewas-back');
+  await page.waitForSelector('#view-admin:not([hidden])');
+  check((await kept()) === false, 'admin home: the device still keeps the student\'s hub after Back to admin');
   // Leaving a first open before its list came leaves no grey blocks behind.
   await page.goBack();
   await page.evaluate(() => { window.previewDelay = 2000; });

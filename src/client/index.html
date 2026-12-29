@@ -1584,7 +1584,7 @@
       // Only land on a step whose earlier steps are filled in, so an older history entry can't skip ahead.
       if (/^log[2-4]$/.test(view)) view = 'log' + Math.min(Number(view.slice(3)), firstOpenStep());
       if (view === 'admin' && !isAdmin()) view = state.me ? 'welcome' : 'public';
-      if (view === 'admin') { store.del(VIEWAS_KEY); state.person = null; draft = null; showAdmin(false); }
+      if (view === 'admin') { store.del(VIEWAS_KEY); keepOpenCopy(); state.person = null; draft = null; showAdmin(false); }
       else if (view === 'picker') showPicker(false);
       else if (view === 'welcome') showWelcome(false);
       else if (/^log[1-4]$/.test(view)) showStep(Number(view.slice(3)), false);
@@ -1955,6 +1955,7 @@
     function backToAdmin() {
       cancelCalls();
       store.del(VIEWAS_KEY);
+      keepOpenCopy(); // the student's hub leaves the device (review of PR 114)
       state.person = null;
       state.big = null; // the big screen opens in the admin's own mode again
       draft = null;
@@ -1981,7 +1982,8 @@
     function keepOpenCopy() {
       var token = store.get(TOKEN_KEY), actor = currentActor() || state.actors[0];
       if (!token || !state.me) return;
-      var hub = actor && hubMemo[actor.id] ? hubMemo[actor.id] : null;
+      // An admin on their own Admin home keeps no student's hub on the device (review of PR 114).
+      var hub = actor && hubMemo[actor.id] && !(isAdmin() && !viewingAs()) ? hubMemo[actor.id] : null;
       try {
         store.set(OPEN_KEY, JSON.stringify({ tok: token.slice(-16), me: state.me, actors: state.actors, hub: hub, at: hub ? hubAt[actor.id] : 0 }));
       } catch (e) { /* too big or blocked: the next open uses the frame */ }
@@ -2006,7 +2008,7 @@
     // The first screen for the signed-in person: Admin home, their hub, or the picker.
     function routeHome(push) {
       if (isAdmin()) {
-        if (viewingAs()) showWelcome(push); else { store.del(VIEWAS_KEY); showAdmin(push); }
+        if (viewingAs()) showWelcome(push); else { store.del(VIEWAS_KEY); keepOpenCopy(); showAdmin(push); }
         return;
       }
       if (state.actors.length <= 1) {
@@ -2033,7 +2035,12 @@
     // Admin screens' lists, kept in this page's memory only (never on the device: they hold the club's contact details),
     // so the next visit opens at once from the copy and then refreshes (speed review 3, Dec 29 2026).
     var copyAt = {};
-    function setCopy(k, r) { ver[k]++; state[k] = r; copyAt[k] = Date.now(); }
+    // A fresh list (a save's answer, or a load) also takes away an older "Couldn't update" note (review of PR 114).
+    var COPY_VIEWS = { roster: ['roster'], settings: ['settings'], library: ['library'], judges: ['judges', 'jtable'] };
+    function setCopy(k, r) {
+      ver[k]++; state[k] = r; copyAt[k] = Date.now();
+      (COPY_VIEWS[k] || []).forEach(function (v) { updPill(v, ''); });
+    }
 
     // A screen opened for the first time, before its list has come: grey blocks and "Loading …" (speed review 3).
     function firstOpen(view, label) {
@@ -7541,9 +7548,15 @@
           takeHub(r);
           state.me = r.me;
           state.actors = r.actors || [];
+          // Copies of anyone this person may no longer recruit as go, and a screen of theirs closes (review of PR 114).
+          var allowed = Object.create(null);
+          state.actors.forEach(function (a) { allowed[a.id] = true; });
+          Object.keys(hubMemo).forEach(function (id) { if (!allowed[id]) { delete hubMemo[id]; delete hubAt[id]; } });
+          var lost = !!(state.hub && state.hub.actor && !allowed[state.hub.actor.id]);
+          if (lost) { state.hub = null; state.person = null; }
           keepOpenCopy();
           prefetch();
-          var stay = $('view-admin').hidden && $('view-welcome').hidden && $('view-picker').hidden;
+          var stay = !lost && $('view-admin').hidden && $('view-welcome').hidden && $('view-picker').hidden;
           if (!stay) routeHome(false); // a hub that didn't come with the check is asked for there
           if ($('view-welcome').hidden || hubIsFresh()) copyPill('ok');
           return;
