@@ -415,6 +415,19 @@
     .spin { width: 14px; height: 14px; flex: none; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--muted) 35%, transparent); border-top-color: var(--muted); animation: spin .9s linear infinite; }
     @keyframes spin { to { transform: rotate(360deg); } }
     @media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
+    /* Activity signs (speed review 3, Owner approved Dec 29 2026): a thin moving bar at the very top while the hub waits
+       on Google, a spinner and a plain verb on a busy button, and an "Updating…" pill on a screen shown from a copy. */
+    .activity { position: fixed; top: 0; left: 0; right: 0; height: 4px; z-index: 60; overflow: hidden; pointer-events: none; background: color-mix(in srgb, var(--blue) 18%, transparent); }
+    .activity[hidden] { display: none; }
+    .activity i { position: absolute; top: 0; bottom: 0; left: -40%; width: 40%; border-radius: 4px; background: linear-gradient(90deg, var(--gold), var(--blue)); animation: activity 1.3s ease-in-out infinite; }
+    @keyframes activity { from { left: -40%; } to { left: 100%; } }
+    @media (prefers-reduced-motion: reduce) { .activity i { animation: none; left: 0; width: 100%; opacity: .5; } }
+    .btn .spin { display: inline-block; margin-right: 8px; vertical-align: -2px; border-color: color-mix(in srgb, currentColor 35%, transparent); border-top-color: currentColor; }
+    .save-pill.warn { color: var(--fg); border-color: color-mix(in srgb, var(--error) 55%, transparent); background: var(--bad-bg); flex-wrap: wrap; border-radius: 14px; }
+    .save-pill .link { white-space: nowrap; margin-left: 2px; font-weight: 700; min-height: 0; }
+    .upd[hidden] { display: none; }
+    .first-skel { display: grid; gap: 10px; }
+    .first-skel[hidden] { display: none; }
     .save-fail { border: 2px solid var(--error); border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; margin: 4px 0; }
     .save-fail p { margin: 0; }
     .save-fail b { color: var(--error); }
@@ -687,6 +700,7 @@
   </style>
 </head>
 <body>
+  <div class="activity" id="activity" aria-hidden="true" hidden><i></i></div>
   <header class="band">
     <div class="wrap">
       <span class="eyebrow" id="band-tournament"><?= tournament ?></span>
@@ -771,7 +785,7 @@
             <label for="email">Use the email the club has on file. Students can use a parent's email.</label>
             <input id="email" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" required>
             <p class="msg" id="msg-email" role="status" aria-live="polite"></p>
-            <button type="submit" class="btn btn-primary">Send my code</button>
+            <button type="submit" class="btn btn-primary" data-busy="Sending your code…">Send my code</button>
           </div>
         </form>
         <div class="links"><button type="button" class="link" data-back="public">Back</button></div>
@@ -786,7 +800,7 @@
             <label for="code">Sign-in code</label>
             <input id="code" class="code-input" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required>
             <p class="msg" id="msg-code" role="status" aria-live="polite"></p>
-            <button type="submit" class="btn btn-primary">Sign in</button>
+            <button type="submit" class="btn btn-primary" data-busy="Checking your code…">Sign in</button>
           </div>
         </form>
         <div class="links">
@@ -1124,7 +1138,7 @@
           <p class="note" id="oa-for"></p>
           <p class="msg" id="msg-orgadd" role="status" aria-live="polite"></p>
           <button type="button" class="btn btn-secondary" id="oa-view-dup" hidden>See the one already listed</button>
-          <div class="wiz-nav"><button type="button" class="btn btn-secondary" id="orgadd-back">Back</button><button type="submit" class="btn btn-primary">Add and claim</button></div>
+          <div class="wiz-nav"><button type="button" class="btn btn-secondary" id="orgadd-back">Back</button><button type="submit" class="btn btn-primary" data-busy="Adding…">Add and claim</button></div>
         </form>
       </section>
 
@@ -1289,7 +1303,7 @@
           </details>
           <h3>2. Paste the sheet&rsquo;s link</h3>
           <div class="field"><label for="ri-url">Google Sheet link</label><input id="ri-url" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="500" placeholder="Paste the link from your browser&rsquo;s address bar"></div>
-          <div class="wiz-nav"><button type="button" class="btn btn-secondary" id="rimport-back">Back</button><button type="submit" class="btn btn-primary">Check the sheet</button></div>
+          <div class="wiz-nav"><button type="button" class="btn btn-secondary" id="rimport-back">Back</button><button type="submit" class="btn btn-primary" data-busy="Checking the sheet…">Check the sheet</button></div>
         </form>
         <div class="stack" id="ri-preview" hidden>
           <p class="msg ok" id="ri-read"></p>
@@ -1491,6 +1505,9 @@
     var ACTOR_KEY = 'macc.actor';
     var VIEWAS_KEY = 'macc.viewas'; // '1' while an admin is seeing the app as a student
     var STATS_KEY = 'macc.stats';
+    // This device's last copy of the signed-in screens (who's signed in, who they recruit as, and the last hub), so the
+    // app opens with it at once, marked Updating (Owner approved Dec 29 2026). Wiped at sign-out and when the sign-in ends.
+    var OPEN_KEY = 'macc.open';
     var THEME_KEY = 'macc.theme'; // 'light' or 'dark'; missing = System. Kept on sign-out: it belongs to the device.
     var draft = null; // the invite being logged; kept while moving between steps
     var lastLog = null; // method, date and credit kept for "Log another" after a save
@@ -1531,6 +1548,7 @@
     function show(name, push) {
       if (VIEWS.indexOf(name) < 0) name = 'public';
       VIEWS.forEach(function (v) { $('view-' + v).hidden = v !== name; });
+      drawActivity(); // the moving bar is off on the Big screen
       var asWho = viewingAs() ? currentActor() : null;
       $('viewas-bar').hidden = !asWho || ['public', 'email', 'code', 'picker', 'admin', 'big'].indexOf(name) >= 0; // the big screen is full-screen
       $('viewas-name').textContent = asWho ? fullName(asWho) : '';
@@ -1625,7 +1643,70 @@
       var submit = $('view-' + section).querySelector('button[type="submit"]');
       if (submit) {
         if (!submit.dataset.label) submit.dataset.label = submit.textContent;
-        submit.textContent = busy ? 'Working…' : submit.dataset.label;
+        submit.textContent = busy ? busyVerb(submit) : submit.dataset.label;
+        if (busy) { var sp = document.createElement('span'); sp.className = 'spin'; sp.setAttribute('aria-hidden', 'true'); submit.insertBefore(sp, submit.firstChild); }
+        if (busy) submit.setAttribute('aria-busy', 'true'); else submit.removeAttribute('aria-busy');
+      }
+    }
+
+    // What a busy button says: its own data-busy words, "Saving…" for a Save button, else "Working…".
+    function busyVerb(b) { return b.dataset.busy || (/^save/i.test(b.dataset.label || '') ? 'Saving…' : 'Working…'); }
+
+    // The moving bar at the top: on while any call the person is waiting on is out (not on the Big screen, which has its
+    // own "Updating…" pill). It shows after a short pause, so an answer that comes at once doesn't flash it.
+    var activeCalls = 0, activityTimer = null;
+    function busyOn() {
+      var done = false;
+      activeCalls++;
+      if (activeCalls === 1 && !activityTimer) activityTimer = setTimeout(function () { activityTimer = null; drawActivity(); }, 150);
+      return function () {
+        if (done) return;
+        done = true;
+        activeCalls = Math.max(0, activeCalls - 1);
+        if (!activeCalls) { clearTimeout(activityTimer); activityTimer = null; drawActivity(); }
+      };
+    }
+    function drawActivity() { $('activity').hidden = !activeCalls || !$('view-big').hidden; }
+
+    // The "Updating…" pill of a screen shown from a copy while a fresh one loads: phase 'busy', then 'ok' ("✓ Up to date"
+    // for 2 seconds) or 'fail' ("Couldn’t update…" with Try again). '' hides it. at: when the copy on screen came.
+    var updTimers = {};
+    var UPD_AFTER = { welcome: 'recruiting-as', public: 'updated' };
+    function updPill(view, phase, retry, at) {
+      var id = 'upd-' + view, el = $(id);
+      if (!el && !phase) return;
+      if (!el) {
+        el = document.createElement('p');
+        el.id = id;
+        el.setAttribute('role', 'status');
+        el.setAttribute('aria-live', 'polite');
+        // Below the heading's row (a heading can share a row with a button, as on Club progress).
+        var box = $('view-' + view), after = UPD_AFTER[view] ? $(UPD_AFTER[view]) : box.querySelector('h2');
+        while (!UPD_AFTER[view] && after.parentNode !== box) after = after.parentNode;
+        after.parentNode.insertBefore(el, after.nextSibling);
+      }
+      clearTimeout(updTimers[view]);
+      while (el.firstChild) el.removeChild(el.firstChild);
+      el.hidden = !phase;
+      el.className = 'save-pill upd' + (phase === 'ok' ? ' ok' : phase === 'fail' ? ' warn' : '');
+      if (!phase) return;
+      if (phase === 'busy') {
+        var sp = document.createElement('span'); sp.className = 'spin'; sp.setAttribute('aria-hidden', 'true'); el.appendChild(sp);
+        el.appendChild(document.createTextNode('Updating…'));
+      } else if (phase === 'ok') {
+        el.appendChild(document.createTextNode('\u2713 Up to date'));
+        updTimers[view] = setTimeout(function () { el.hidden = true; }, 2000);
+      } else {
+        var when = at ? ' from ' + new Date(at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : '';
+        el.appendChild(document.createTextNode('Couldn’t update. Showing your copy' + when + '.'));
+        if (retry) {
+          var b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'link';
+          b.textContent = 'Try again';
+          b.addEventListener('click', retry);
+          el.appendChild(b);
+        }
       }
     }
 
@@ -1635,7 +1716,9 @@
       var mine = ++state.seq;
       pending[section] = mine;
       setBusy(section, true);
+      var off = busyOn();
       function finish(result) {
+        off();
         if (pending[section] === mine) { delete pending[section]; setBusy(section, false); }
         if (mine === state.seq) onDone(result);
       }
@@ -1659,6 +1742,10 @@
       store.del(TOKEN_KEY);
       store.del(ACTOR_KEY);
       store.del(VIEWAS_KEY);
+      store.del(OPEN_KEY);
+      copyOpen = false;
+      copyShown = false;
+      ['welcome', 'admin', 'public'].forEach(function (v) { updPill(v, ''); });
       state.me = null;
       state.actors = [];
       state.email = '';
@@ -1887,28 +1974,146 @@
     // Each student's last hub, kept in this page's memory for the visit (never stored on the device), so switching back
     // to someone shows their hub at once while a fresh copy loads quietly (loading review, Dec 20 2026).
     var hubMemo = Object.create(null);
-    function rememberHub(r) { if (r && r.actor && r.actor.id) hubMemo[r.actor.id] = r; }
+    var hubAt = Object.create(null); // when each student's copy came, for "Showing your copy from …"
+    function rememberHub(r) { if (r && r.actor && r.actor.id) { hubMemo[r.actor.id] = r; hubAt[r.actor.id] = Date.now(); keepOpenCopy(); } }
+
+    // Saves this device's copy for the next open: the hub of the person recruited as now, if it has one.
+    function keepOpenCopy() {
+      var token = store.get(TOKEN_KEY), actor = currentActor() || state.actors[0];
+      if (!token || !state.me) return;
+      var hub = actor && hubMemo[actor.id] ? hubMemo[actor.id] : null;
+      try {
+        store.set(OPEN_KEY, JSON.stringify({ tok: token.slice(-16), me: state.me, actors: state.actors, hub: hub, at: hub ? hubAt[actor.id] : 0 }));
+      } catch (e) { /* too big or blocked: the next open uses the frame */ }
+    }
+
+    // copyShown: the screens on show came from this device's copy and haven't been checked yet; copyOpen: the sign-in
+    // check is on its way, so the hub isn't asked for separately (it comes with the check).
+    var copyShown = false, copyOpen = false;
+    function openFromCopy() {
+      var token = store.get(TOKEN_KEY), c = null;
+      try { c = JSON.parse(store.get(OPEN_KEY) || 'null'); } catch (e) { c = null; }
+      if (!token || !c || !c.me || c.tok !== token.slice(-16) || !Array.isArray(c.actors)) { store.del(OPEN_KEY); return false; }
+      state.me = c.me;
+      state.actors = c.actors;
+      if (c.hub && c.hub.ok && c.hub.actor && c.hub.actor.id) { state.hub = c.hub; hubMemo[c.hub.actor.id] = c.hub; hubAt[c.hub.actor.id] = c.at || 0; }
+      copyShown = true;
+      copyOpen = true;
+      routeHome('replace');
+      return true;
+    }
+
+    // The first screen for the signed-in person: Admin home, their hub, or the picker.
+    function routeHome(push) {
+      if (isAdmin()) {
+        if (viewingAs()) showWelcome(push); else { store.del(VIEWAS_KEY); showAdmin(push); }
+        return;
+      }
+      if (state.actors.length <= 1) {
+        if (state.actors[0]) store.set(ACTOR_KEY, state.actors[0].id);
+        showWelcome(push);
+      } else if (currentActor()) {
+        showWelcome(push);
+      } else {
+        showPicker(push);
+      }
+    }
+    // The pill on the first screen while the device's copy is being checked.
+    function copyPill(phase, retry) {
+      var v = !$('view-admin').hidden ? 'admin' : !$('view-welcome').hidden && hubIsCurrent() ? 'welcome' : '';
+      ['admin', 'welcome'].forEach(function (x) { if (x !== v) updPill(x, ''); });
+      if (v) updPill(v, phase, retry, v === 'welcome' ? hubAt[state.hub.actor.id] : 0);
+    }
     // A call that doesn't hold up the screen: no buttons wait and no message shows. Its answer is dropped if the person
     // signed out (or someone else signed in) meanwhile. Used to warm up screens and refresh ones shown from memory.
     var quietSeq = 0;
     // Each saved copy (orgs, board) has its own version: any write bumps it, so a background answer that started
     // before a newer save or load is thrown away instead of bringing back old data.
-    var ver = { orgs: 0, board: 0 };
+    var ver = { orgs: 0, board: 0, roster: 0, settings: 0, library: 0, judges: 0 };
+    // Admin screens' lists, kept in this page's memory only (never on the device: they hold the club's contact details),
+    // so the next visit opens at once from the copy and then refreshes (speed review 3, Dec 29 2026).
+    var copyAt = {};
+    function setCopy(k, r) { ver[k]++; state[k] = r; copyAt[k] = Date.now(); }
+
+    // A screen opened for the first time, before its list has come: grey blocks and "Loading …" (speed review 3).
+    function firstOpen(view, label) {
+      var v = $('view-' + view), sk = $('first-' + view);
+      if (!label) {
+        if (!sk) return;
+        sk.remove();
+        Array.prototype.forEach.call(v.children, function (c) { if (c.dataset.firstHid) { c.hidden = false; delete c.dataset.firstHid; } });
+        updPill(view, '');
+        return;
+      }
+      Array.prototype.forEach.call(v.children, function (c) { if (c.tagName !== 'H2' && !c.querySelector('h2') && !c.hidden && !c.classList.contains('upd')) { c.hidden = true; c.dataset.firstHid = '1'; } });
+      if (!sk) {
+        sk = document.createElement('div');
+        sk.id = 'first-' + view;
+        sk.className = 'first-skel';
+        sk.setAttribute('aria-hidden', 'true');
+        [44, 64, 64, 64, 64].forEach(function (h) { var b = document.createElement('div'); b.className = 'skel'; b.style.height = h + 'px'; sk.appendChild(b); });
+        v.appendChild(sk);
+      }
+      updPill(view, 'busy');
+      var el = $('upd-' + view);
+      el.lastChild.textContent = label;
+    }
+
+    // Opens an admin screen: from the last copy at once (then refreshed, redrawn if still shown), or the first time with
+    // grey blocks while it loads. draw(opening) fills the screen from state[key].
+    function openCopy(view, key, fn, failed, draw, push) {
+      firstOpen(view, ''); // a first open left before its list came (Back drops that answer)
+      if (state[key]) {
+        draw(true);
+        say('msg-' + view, '');
+        show(view, push);
+        quietCall(fn, [], function (r) { setCopy(key, r); if (!$('view-' + view).hidden && !pending[view]) draw(false); }, key, view, copyAt[key]);
+        return;
+      }
+      say('msg-' + view, '');
+      firstOpen(view, 'Loading ' + VIEW_NAMES[view] + '…');
+      show(view, push);
+      var v0 = ver[key];
+      call(view, fn, [store.get(TOKEN_KEY)], function (r) {
+        firstOpen(view, '');
+        if (authFailed(r)) return;
+        if (!r.ok) { say('msg-' + view, r.message || failed, 'error'); return; }
+        if (ver[key] === v0) setCopy(key, r);
+        draw(true);
+      });
+    }
+    var VIEW_NAMES = { roster: 'the club roster', settings: 'settings', library: 'the library', judges: 'registered judges', jtable: 'registered judges' };
+
+    // After an admin signs in, their lists load quietly, so even the first visit to each opens at once (speed review 3).
+    function prefetchAdmin() {
+      if (!isAdmin()) return;
+      [['rosterData', 'roster'], ['settingsData', 'settings'], ['libraryData', 'library'], ['judgesData', 'judges']].forEach(function (x) {
+        if (!state[x[1]]) quietCall(x[0], [], function (r) { if (!state[x[1]]) setCopy(x[1], r); }, x[1]);
+      });
+    }
     // The list as the server sent it, with org saves still on their way put on top (instant org saves).
-    function setOrgs(r) { ver.orgs++; orgBase = r; state.orgs = withOrgJobs(r); }
+    var orgsAt = 0;
+    function setOrgs(r) { ver.orgs++; orgBase = r; state.orgs = withOrgJobs(r); orgsAt = Date.now(); }
     var boardAt = 0; // when the club board copy came, for the big screen's "Updated" time when it opens from it
     function setBoard(r) { ver.board++; state.board = r; boardAt = Date.now(); }
-    function quietCall(fn, args, onOk, key) {
+    // view: the screen showing the copy this call refreshes, which gets the "Updating…" pill and the moving bar (speed
+    // review 3); at: when that copy came, for "Showing your copy from …" if it fails.
+    function quietCall(fn, args, onOk, key, view, at) {
       var mine = quietSeq, token = store.get(TOKEN_KEY), v = key ? ver[key] : 0;
       if (!token) return;
+      var off = view ? busyOn() : function () {};
+      var retry = function () { quietCall(fn, args, onOk, key, view, at); };
+      var mark = function (phase) { if (view && mine === quietSeq && !$('view-' + view).hidden) updPill(view, phase, retry, at); else if (view) updPill(view, ''); };
+      mark('busy');
       var runner = google.script.run
         .withSuccessHandler(function (r) {
+          off();
           if (mine !== quietSeq || !r || store.get(TOKEN_KEY) !== token) return; // signed out or someone else now
           if (authFailed(r)) return; // the sign-in ended: same as any other screen
-          if (key && ver[key] !== v) return; // a newer copy arrived while this one was on its way
-          if (r.ok) onOk(r);
+          if (key && ver[key] !== v) { mark('ok'); return; } // a newer copy arrived while this one was on its way
+          if (r.ok) { onOk(r); mark('ok'); } else mark('fail');
         })
-        .withFailureHandler(function () { /* the next visit loads it */ });
+        .withFailureHandler(function () { off(); mark('fail'); }); // the next visit loads it
       runner[fn].apply(runner, [token].concat(args || []));
     }
 
@@ -1919,8 +2124,10 @@
       var me = state.me;
       setTimeout(function () {
         if (state.me === me) prefetchHelp(); // when the browser is idle, after the calls below
-        if (state.me !== me || (state.guide && state.orgs && state.board)) return;
+        if (state.me !== me) return;
+        if (state.guide && state.orgs && state.board) { prefetchAdmin(); return; }
         var v = { orgs: ver.orgs, board: ver.board };
+        prefetchAdmin();
         quietCall('memberWarmup', [], function (r) {
           var c = r.content;
           if (c && c.ok && c.guide && !state.guide) { state.guide = c.guide; state.mine = c.mine || {}; renderGuide(c.guide); }
@@ -1942,19 +2149,9 @@
     function signedIn(result, push) {
       state.me = result.me;
       state.actors = result.actors || [];
+      keepOpenCopy();
       prefetch();
-      if (isAdmin()) {
-        if (viewingAs()) showWelcome(push); else { store.del(VIEWAS_KEY); showAdmin(push); }
-        return;
-      }
-      if (state.actors.length <= 1) {
-        if (state.actors[0]) store.set(ACTOR_KEY, state.actors[0].id);
-        showWelcome(push);
-      } else if (currentActor()) {
-        showWelcome(push);
-      } else {
-        showPicker(push);
-      }
+      routeHome(push);
     }
 
     function showPicker(push) {
@@ -2008,7 +2205,8 @@
       doneJob = null; // "Got it!" is left behind, so its save shows here (also after the browser's Back)
       show('welcome', push);
       renderJobs(); // after show(): a save still on its way, or one that failed
-      if (!hubIsFresh()) loadHub();
+      if (copyOpen && hubIsCurrent()) updPill('welcome', 'busy'); // the copy is checked with the sign-in
+      else if (!hubIsFresh() && !copyOpen) loadHub();
     }
 
     // ---- Log an invite (4 steps). Lookups and the hub come from hubData; the server checks everything again. ----
@@ -2235,25 +2433,33 @@
       if (!actor) return;
       // A save on its way (or a person's update kept on screen after it failed) would vanish under an older copy.
       if (hubIsCurrent() && savingFor(actor.id)) return;
-      var mine = ++hubSeq;
+      var mine = ++hubSeq, off = busyOn();
+      // A hub already on screen is a copy: it says it's updating (speed review 3).
+      var mark = function (phase) { updPill('welcome', mine === hubSeq && hubIsCurrent() && !$('view-welcome').hidden ? phase : '', loadHub, hubAt[actor.id]); };
+      mark('busy');
       google.script.run
         .withSuccessHandler(function (r) {
+          off();
           if (mine !== hubSeq || !state.me) return;
           r = r || {};
           if (authFailed(r)) return;
-          if (hubIsCurrent() && savingFor(actor.id)) return; // a save started meanwhile
+          if (hubIsCurrent() && savingFor(actor.id)) { mark(''); return; } // a save started meanwhile (its own pill shows)
           // Say so unless this student's hub is already on screen (a quiet refresh that failed).
-          if (!r.ok) { if (!hubIsCurrent()) { hubWait(null); say('msg-welcome', r.message || 'Your hub didn’t load. Please try again.', 'error'); } return; }
+          if (!r.ok) { if (!hubIsCurrent()) { hubWait(null); say('msg-welcome', r.message || 'Your hub didn’t load. Please try again.', 'error'); } else mark('fail'); return; }
           var shown = currentActor() || state.actors[0];
           if (!shown || shown.id !== actor.id) return;
           withPending(r); // an update still on its way, or kept after it failed, stays on screen
+          var wasCopy = hubIsCurrent();
           state.hub = r;
           rememberHub(r);
           hubWait(null); // here too, in case the hub isn't drawn now (another screen is open; review of PR 104)
           if (!$('view-welcome').hidden) renderHub(r);
+          if (wasCopy) mark('ok');
         })
         .withFailureHandler(function () {
+          off();
           if (mine === hubSeq && state.me && !hubIsCurrent()) { hubWait(null); say('msg-welcome', 'We could not reach the hub. Check your connection.', 'error'); }
+          else if (mine === hubSeq && state.me) mark('fail');
         })
         .hubData(store.get(TOKEN_KEY), actor.id);
     }
@@ -3122,9 +3328,10 @@
       if (from && from !== 'help') state.helpFrom = from;
       show('help', push);
       if (state.help) { renderHelp(); return; }
-      say('msg-help', 'Loading…');
-      var mine = ++helpSeq;
+      setPill($('msg-help'), true, 'Loading the help…');
+      var mine = ++helpSeq, off = busyOn();
       loadHelp(function (ok, offline) {
+        off();
         if (mine !== helpSeq) return;
         if (!ok) {
           say('msg-help', offline ? 'We could not reach the hub. Check your connection and try again.' : 'The help didn’t load. Please try again.', 'error');
@@ -3523,7 +3730,7 @@
       call('judges', 'judgeReview', [store.get(TOKEN_KEY), { judge_id: it.judge_id, key: it.key, action: action, invite_id: inviteId }], function (r) {
         if (authFailed(r)) return;
         if (!r.ok) { say('msg-judges', r.message || 'That didn\u2019t save. Please try again.', 'error'); return; }
-        state.judges = r;
+        setCopy('judges', r);
         renderJudges();
         say('msg-judges', done);
       });
@@ -3592,13 +3799,13 @@
       call(section, 'judgesData', [store.get(TOKEN_KEY)], function (r) {
         if (authFailed(r)) return;
         if (!r.ok) { say('msg-' + section, r.message || 'The judges didn’t load. Please try again.', 'error'); return; }
-        state.judges = r;
+        setCopy('judges', r);
         then();
       });
     }
 
     function showJudges(push) {
-      loadJudges(home(), function () { renderJudges(); say('msg-judges', ''); show('judges', push); });
+      openCopy('judges', 'judges', 'judgesData', 'The judges didn’t load. Please try again.', function () { renderJudges(); }, push);
     }
 
     function fillSelect(id, rows, selected) {
@@ -3642,7 +3849,7 @@
     }
 
     function afterJudges(r, msg) {
-      state.judges = r;
+      setCopy('judges', r);
       loadStats(); // the public numbers follow the list
       renderJudges();
       say('msg-judges', msg, 'ok');
@@ -3681,7 +3888,7 @@
       call('judges', 'judgesRefresh', [store.get(TOKEN_KEY)], function (r) {
         if (authFailed(r)) return;
         if (!r.ok) { say('msg-judges', r.message || 'That didn’t refresh. Please try again.', 'error'); return; }
-        state.judges = r;
+        setCopy('judges', r);
         renderJudges();
         var f = r.refresh || {};
         say('msg-judges', f.marked || f.linked ? 'Refreshed. ' + num(f.marked || 0) + (f.marked === 1 ? ' ask' : ' asks') + ' marked Registered, ' +
@@ -3691,7 +3898,11 @@
     ['judges-sort', 'judges-group', 'judges-unassigned', 'judges-unlinked', 'judges-needs-review'].forEach(function (id) { $(id).addEventListener('change', function () { if (state.judges) renderJudges(); }); });
     $('judges-filter').addEventListener('input', function () { if (state.judges) renderJudges(); });
     $('go-judges').addEventListener('click', function () { showJudges(true); });
-    $('judges-add').addEventListener('click', function () { loadJudges('admin', function () { showJudgeEdit('', true); }); });
+    // The form's lists come from the copy when there is one (the server checks the save again).
+    $('judges-add').addEventListener('click', function () {
+      if (state.judges) { showJudgeEdit('', true); quietCall('judgesData', [], function (r) { setCopy('judges', r); }, 'judges'); return; }
+      loadJudges('admin', function () { showJudgeEdit('', true); });
+    });
     $('judges-add2').addEventListener('click', function () { showJudgeEdit('', true); });
     $('judges-back').addEventListener('click', function () { showAdmin(true); });
     $('jedit-back').addEventListener('click', function () { cancelCalls(); if (state.judges) { renderJudges(); show('judges', true); } else showAdmin(true); });
@@ -3895,7 +4106,7 @@
 
     // After a save or removal: the fresh list from the server, redrawn in order; the public numbers follow it.
     function jtDone(r, msg, id) {
-      state.judges = r;
+      setCopy('judges', r);
       state.jt = { edit: '', adding: false, del: '' };
       loadStats();
       renderJTable();
@@ -3933,7 +4144,11 @@
     $('jt-sort-last').addEventListener('click', function () { setChip('jtsort', 'last'); if (state.judges) renderJTable(); });
     $('jt-sort-first').addEventListener('click', function () { setChip('jtsort', 'first'); if (state.judges) renderJTable(); });
     $('go-jtable').addEventListener('click', function () {
-      loadJudges('admin', function () { state.jt = { edit: '', adding: false, del: '' }; renderJTable(); say('msg-jtable', ''); show('jtable', true); });
+      state.jt = { edit: '', adding: false, del: '' };
+      // Redrawn by a refresh only while no line is being added, edited, or removed.
+      openCopy('jtable', 'judges', 'judgesData', 'The judges didn’t load. Please try again.', function (opening) {
+        if (opening || (!state.jt.edit && !state.jt.adding && !state.jt.del)) renderJTable();
+      }, true);
     });
     $('jtable-add').addEventListener('click', function () { state.jt = { edit: '', adding: true, del: '' }; say('msg-jtable', ''); renderJTable(); jtFocus(); });
     $('jtable-back').addEventListener('click', function () { cancelCalls(); showAdmin(true); });
@@ -4005,16 +4220,11 @@
     }
 
     function showRoster(push) {
-      call(home(), 'rosterData', [store.get(TOKEN_KEY)], function (r) {
-        if (authFailed(r)) return;
-        if (!r.ok) { say('msg-' + home(), r.message || 'The roster didn\u2019t load. Please try again.', 'error'); return; }
-        state.roster = r;
-        syncActors(r);
-        renderRoster(r);
-        say('msg-roster', '');
-        $('roster-import-report').hidden = true;
-        show('roster', push);
-      });
+      openCopy('roster', 'roster', 'rosterData', 'The roster didn\u2019t load. Please try again.', function (opening) {
+        syncActors(state.roster);
+        renderRoster(state.roster);
+        if (opening) $('roster-import-report').hidden = true;
+      }, push);
     }
 
     function fillFamilies(selected) {
@@ -4175,7 +4385,7 @@
       call('rimport', 'rosterImportAdd', [store.get(TOKEN_KEY), state.rimport.url, String(shown.check || '')], function (r) {
         if (authFailed(r)) return;
         if (!r.ok || !r.imported) { say('msg-rimport', r.message || 'Nobody was added. Please try again.', 'error'); return; }
-        state.roster = r;
+        setCopy('roster', r);
         syncActors(r);
         renderRoster(r);
         state.rimport.preview = null;
@@ -4205,7 +4415,7 @@
       call('rperson', 'rosterSave', [store.get(TOKEN_KEY), person], function (r) {
         if (authFailed(r)) return;
         if (!r.ok) { say('msg-rperson', r.message || 'That didn\u2019t save. Please try again.', 'error'); return; }
-        state.roster = r;
+        setCopy('roster', r);
         syncActors(r);
         renderRoster(r);
         show('roster', true);
@@ -4286,14 +4496,7 @@
     }
 
     function showSettings(push) {
-      call(home(), 'settingsData', [store.get(TOKEN_KEY)], function (r) {
-        if (authFailed(r)) return;
-        if (!r.ok) { say('msg-' + home(), r.message || 'Settings didn\u2019t load. Please try again.', 'error'); return; }
-        state.settings = r;
-        renderSettings();
-        say('msg-settings', '');
-        show('settings', push);
-      });
+      openCopy('settings', 'settings', 'settingsData', 'Settings didn\u2019t load. Please try again.', function () { renderSettings(); }, push);
     }
 
     // Saves one change; the server checks it again and answers with every setting, so the list is redrawn from that.
@@ -4306,7 +4509,7 @@
           say(msgId, r.message || 'That didn\u2019t save. Please try again.', 'error');
           return;
         }
-        state.settings = r;
+        setCopy('settings', r);
         renderSettings();
         if (section !== 'settings') show('settings', true);
         say('msg-settings', done, 'ok');
@@ -4628,14 +4831,7 @@
     }
 
     function showLibrary(push) {
-      call(home(), 'libraryData', [store.get(TOKEN_KEY)], function (r) {
-        if (authFailed(r)) return;
-        if (!r.ok) { say('msg-' + home(), r.message || 'The library didn\u2019t load. Please try again.', 'error'); return; }
-        state.library = r;
-        renderLibrary();
-        say('msg-library', '');
-        show('library', push);
-      });
+      openCopy('library', 'library', 'libraryData', 'The library didn\u2019t load. Please try again.', function () { renderLibrary(); }, push);
     }
 
     // Saves one change; the server checks it again and answers with the whole library, so the list is redrawn from that.
@@ -4648,7 +4844,7 @@
           say(msgId, r.message || 'That didn\u2019t save. Please try again.', 'error');
           return;
         }
-        state.library = r;
+        setCopy('library', r);
         state.guide = null; // the Guide reloads with the change next time it opens
         renderLibrary();
         if (section !== 'library') show('library', true);
@@ -4801,7 +4997,7 @@
       renderOrgs();
       say('msg-orgs', '');
       show('orgs', push);
-      quietCall('orgData', [], function (r) { setOrgs(r); if (!$('view-orgs').hidden) renderOrgs(); }, 'orgs');
+      quietCall('orgData', [], function (r) { setOrgs(r); if (!$('view-orgs').hidden) renderOrgs(); }, 'orgs', 'orgs', orgsAt);
       loadViewedFamily();
     }
 
@@ -5000,7 +5196,9 @@
       var tries = ++job.tries;
       job.queued = false;
       orgSending = job;
+      var off = busyOn();
       var answered = function (r) {
+        off();
         if (orgSending === job) orgSending = null;
         var later = function () { setTimeout(nextOrgJob, 0); }; // the next save waited for this answer
         if (orgJobs.indexOf(job) < 0 || store.get(TOKEN_KEY) !== token || !state.me) { if (state.me) later(); return; } // dropped or signed out
@@ -5411,7 +5609,7 @@
         renderBoard();
         say('msg-board', '');
         show('board', push);
-        quietCall('clubBoard', [], function (r) { setBoard(r); if (!$('view-board').hidden) renderBoard(); }, 'board');
+        quietCall('clubBoard', [], function (r) { setBoard(r); if (!$('view-board').hidden) renderBoard(); }, 'board', 'board', boardAt);
         return;
       }
       call(home(), 'clubBoard', [store.get(TOKEN_KEY)], function (r) {
@@ -5905,7 +6103,7 @@
         if (authFailed(r)) return;
         if (!r.ok) { say('msg-big', r.message || 'The judges didn’t load. Please try again.', 'error'); return; }
         state.bigJudges = r;
-        state.judges = r;
+        setCopy('judges', r);
         if (state.big && state.big.mode === 'unassigned') { renderBig(); startBigTimers(); }
       });
     }
@@ -5955,7 +6153,7 @@
         if (authFailed(r)) return;
         if (!r.ok) { say('msg-big', r.message || 'That didn’t save. Please try again.', 'error'); return; }
         state.bigJudges = r;
-        state.judges = r;
+        setCopy('judges', r);
         loadStats();
         loadBig(false, true); // the leaderboard's slot credits follow the new referrers right away
         say('msg-big', 'Saved ' + num(changes.length) + (changes.length === 1 ? ' judge.' : ' judges.'), 'ok');
@@ -6068,7 +6266,9 @@
       job.status = 'saving';
       job.message = '';
       renderJobs();
+      var off = busyOn();
       var answered = function (r) {
+        off();
         // Dropped, signed out, or an older try that failed after a newer one was sent.
         if (jobs.indexOf(job) < 0 || store.get(TOKEN_KEY) !== token || !state.me) return;
         r = r || { ok: false };
@@ -7250,10 +7450,17 @@
         var saved = JSON.parse(store.get(STATS_KEY) || 'null');
         if (saved && !renderStats(saved)) store.del(STATS_KEY);
       } catch (e) { store.del(STATS_KEY); }
-      var unavailable = function () { if (!lastStats) $('meter-pct').textContent = 'Progress is unavailable right now.'; };
+      // Numbers from this device's copy say they're updating until the fresh ones come (speed review 3).
+      var fromCopy = !!lastStats, off = busyOn();
+      if (fromCopy) updPill('public', 'busy');
+      var unavailable = function () {
+        off();
+        if (!lastStats) $('meter-pct').textContent = 'Progress is unavailable right now.';
+        else if (fromCopy) updPill('public', 'fail', function () { loadStats(); });
+      };
       google.script.run
         .withSuccessHandler(function (r) {
-          if (r && r.ok && renderStats(r)) store.set(STATS_KEY, JSON.stringify(r)); else unavailable();
+          if (r && r.ok && renderStats(r)) { off(); store.set(STATS_KEY, JSON.stringify(r)); if (fromCopy) updPill('public', 'ok'); } else unavailable();
         })
         .withFailureHandler(unavailable)
         .publicStats();
@@ -7326,6 +7533,21 @@
       var done = function (r) {
         if (mine !== openSeq || gone()) return; // tried again, or signed out, meanwhile
         r = r || {};
+        var wasCopy = copyShown;
+        copyOpen = false;
+        if (r.ok && wasCopy) { // the screens are already up from the copy: bring them up to date where the person is
+          copyShown = false;
+          endOpening();
+          takeHub(r);
+          state.me = r.me;
+          state.actors = r.actors || [];
+          keepOpenCopy();
+          prefetch();
+          var stay = $('view-admin').hidden && $('view-welcome').hidden && $('view-picker').hidden;
+          if (!stay) routeHome(false); // a hub that didn't come with the check is asked for there
+          if ($('view-welcome').hidden || hubIsFresh()) copyPill('ok');
+          return;
+        }
         if (r.ok) {
           endOpening();
           takeHub(r);
@@ -7341,20 +7563,23 @@
       // The server couldn't be reached: say so, keep the sign-in, and offer Try again (and Sign out).
       var trouble = function (message) {
         if (mine !== openSeq || gone()) return;
+        copyOpen = false;
+        if (copyShown) { copyPill('fail', function () { copyOpen = true; copyPill('busy'); openSaved(); }); return; } // the copy stays up
         $('view-welcome').classList.add('trouble');
         $('hub-skel').hidden = true;
         $('open-retry').hidden = false;
         say('msg-welcome', message || 'We couldn’t reach the hub. Check your connection, then try again.', 'error');
       };
+      var off = busyOn();
       google.script.run
-        .withSuccessHandler(done)
-        .withFailureHandler(function () { trouble(''); })
+        .withSuccessHandler(function (r) { off(); done(r); })
+        .withFailureHandler(function () { off(); trouble(''); })
         .whoAmI(token, store.get(ACTOR_KEY) || '', store.get(VIEWAS_KEY) === '1');
     }
     $('open-retry').addEventListener('click', function () { showOpening(); openSaved(); });
     $('sign-out').addEventListener('click', endOpening); // signing out from the frame lands on the public page as usual
 
-    if (store.get(TOKEN_KEY)) { showOpening(); openSaved(); }
+    if (store.get(TOKEN_KEY)) { if (!openFromCopy()) showOpening(); else copyPill('busy'); openSaved(); }
   })();
   </script>
 </body>
