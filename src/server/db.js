@@ -17,6 +17,10 @@
  * - Db.batch(fn), under the lock: fn's writes change this request's copy at once (so its reads see them) and reach
  *   the sheet together when fn returns, a few grouped writes per tab instead of one per row (speed review S5,
  *   Dec 20 2026). If fn fails, none of its writes are made.
+ * - Db.dataVersion(): a stamp in the script cache that changes whenever a lock ends after a write to any tab a recruiter's
+ *   hub is built from (everything but sign-ins, the log, organizations, and the scripts library), so a saved copy of a
+ *   hub can tell it is out of date (speed review 3, Dec 29 2026). It changes after the write is flushed, so a copy made
+ *   from the old rows is never stamped with the new version. A hand edit in the sheet doesn't change it.
  */
 var Db = (function () {
   'use strict';
@@ -31,13 +35,17 @@ var Db = (function () {
   var LOOKUP_TABS = ['JudgeTypes', 'Relationships', 'ContactMethods', 'Statuses', 'OrgCategories', 'Families', 'Roster'];
   var LOOKUP_CACHE_PREFIX = 'tab:v1:';
   var LOOKUP_CACHE_SECONDS = 300;
+  var VERSION_KEY = 'data-ver:v1';
+  var VERSION_SECONDS = 6 * 60 * 60;
+  // Tabs no hub is built from: a write to one of them (every sign-in writes Sessions) leaves saved hubs as they are.
+  var HUB_FREE_TABS = ['Sessions', 'AuditLog', 'Organizations', 'OrgContacts', 'UserScripts', 'ScriptLibrary', 'Resources', 'Imports'];
 
   // Per-execution memory. Apps Script starts every request with fresh globals, so none of this outlives one request.
   // cached: the lookup tabs found in the script cache (null until first asked); dirty: lookup tabs written under the lock.
   // grids: each tab's cells as last read or written by this request, so a run of writes to one tab reads it once.
   // raw: something outside Db asked for the spreadsheet or a tab under the lock, so it may have written to it directly.
   // batch: the writes Db.batch is holding back, per tab (null outside a batch).
-  var memo = { ss: null, sheets: Object.create(null), tables: Object.create(null), grids: Object.create(null), cached: null, dirty: Object.create(null), raw: false, batch: null, batchBroken: false };
+  var memo = { ss: null, sheets: Object.create(null), tables: Object.create(null), grids: Object.create(null), cached: null, dirty: Object.create(null), raw: false, batch: null, batchBroken: false, changed: false };
 
   /** Forgets every tab read (not the open spreadsheet). Called when the lock begins, and when it ends after raw access. */
   // The cached lookups go too: one fetched before the lock may be one another request has since changed and dropped.
@@ -75,7 +83,7 @@ var Db = (function () {
   function locked(fn) { return lockDepth > 0 ? fn() : withLock(fn); }
 
   /** Forgets everything, as a new request would. Tests call it between browser calls. */
-  function forgetAll() { memo = { ss: null, sheets: Object.create(null), tables: Object.create(null), grids: Object.create(null), cached: null, dirty: Object.create(null), raw: false, batch: null, batchBroken: false }; }
+  function forgetAll() { memo = { ss: null, sheets: Object.create(null), tables: Object.create(null), grids: Object.create(null), cached: null, dirty: Object.create(null), raw: false, batch: null, batchBroken: false, changed: false }; }
 
   function isLookup(name) { return LOOKUP_TABS.indexOf(name) >= 0; }
 
@@ -97,6 +105,7 @@ var Db = (function () {
 
   /** A write to a lookup tab: forget its copies now, and drop the shared cache entry once the write is flushed. */
   function lookupWritten(name) {
+    if (HUB_FREE_TABS.indexOf(name) < 0) memo.changed = true; // every Db write passes here; the version moves at the lock's end
     if (!isLookup(name)) return;
     if (memo.cached) delete memo.cached[name];
     if (lockDepth > 0) memo.dirty[name] = true; // outside a lock the caller drops the shared entry itself
@@ -191,6 +200,7 @@ var Db = (function () {
       if (memo.raw) { // and their shared copies go too, after the flush below
         forgetTables();
         LOOKUP_TABS.forEach(function (n) { memo.dirty[n] = true; });
+        memo.changed = true;
       }
       memo.cached = null; // lookups come from the sheet or the shared cache again, as before the lock
       try { SpreadsheetApp.flush(); } finally {
@@ -198,7 +208,11 @@ var Db = (function () {
         // After the flush, so no one can cache the old rows again between our write and its save.
         var dirty = Object.keys(memo.dirty);
         memo.dirty = Object.create(null);
-        try { dropLookupCache(dirty); } finally { lock.releaseLock(); }
+        var changed = memo.changed;
+        memo.changed = false;
+        try { dropLookupCache(dirty); } finally {
+          try { if (changed) newVersion(); } finally { lock.releaseLock(); }
+        }
       }
     }
   }
@@ -485,6 +499,24 @@ var Db = (function () {
     return parsed;
   }
 
+  /** The current data version (see the top of this file); one is made when the cache has none. */
+  function dataVersion() {
+    var c = CacheService.getScriptCache();
+    var v = c.get(VERSION_KEY);
+    if (v) return v;
+    v = Utilities.getUuid();
+    c.put(VERSION_KEY, v, VERSION_SECONDS);
+    return v;
+  }
+
+  /** A new data version. If the cache refuses it, the old one is dropped instead, so no saved hub still matches. */
+  function newVersion() {
+    var c = CacheService.getScriptCache();
+    try { c.put(VERSION_KEY, Utilities.getUuid(), VERSION_SECONDS); } catch (e) {
+      try { c.remove(VERSION_KEY); } catch (e2) { /* the saved hubs expire within 5 minutes */ }
+    }
+  }
+
   /** Drops the cached Config and lookup tabs (setup and settings saves call it). */
   function clearConfigCache() {
     flushBatch(); // rows held back for these tabs live in the grids dropped below
@@ -515,6 +547,7 @@ var Db = (function () {
     batch: batch,
     config: config,
     clearConfigCache: clearConfigCache,
+    dataVersion: dataVersion,
     forgetAll: forgetAll
   };
 })();

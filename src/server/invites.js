@@ -17,6 +17,11 @@
  * save then fails, so a lost save is never reported as saved; if a repeat slips past the cache, the duplicate-person
  * warning still stops it.
  *
+ * Saved hubs (speed review 3, Dec 29 2026): each built hub is kept in the script cache for 5 minutes, gzipped, per signed-in
+ * person and person recruited as, stamped with Db.dataVersion() and the day. Any save to a tab the hub is built from
+ * changes the version, so the next call builds it again; a hand edit in the sheet shows within 5 minutes. A saved hub is
+ * only handed out after the same sign-in and "may act for" checks as a fresh one.
+ *
  * Contact details go only to people allowed to act for that student and are never written to the AuditLog.
  * Browser-callable: hubData, logInvite, updateInvite (pinned by test/schema.test.js).
  */
@@ -221,15 +226,46 @@ var InvitesApi = (function () {
     return out;
   }
 
+  var HUB_PREFIX = 'hub:v1:';
+  var HUB_SECONDS = 300;
+  var GZ = 'gz:';
+
+  /**
+   * The hub, from the saved copy when nothing it is built from has changed since, else built and saved. The version is
+   * read before the rows, so a copy built from rows a save then replaced carries the old version and is never used.
+   */
+  function cachedBuild(s, actorId) {
+    var c = CacheService.getScriptCache(), key = '', version = '', today = '';
+    try {
+      version = Db.dataVersion();
+      today = todayFor(Db.config().values);
+      key = HUB_PREFIX + Auth.sha256Hex(String(s.me.id) + ':' + actorId);
+      var hit = c.get(key);
+      if (hit && hit.indexOf(GZ) === 0) {
+        var saved = JSON.parse(Utilities.ungzip(Utilities.newBlob(Utilities.base64Decode(hit.slice(GZ.length)), 'application/x-gzip'))
+          .getDataAsString('UTF-8'));
+        if (saved && saved.version === version && saved.day === today && saved.hub && saved.hub.ok) return saved.hub;
+      }
+    } catch (e) { key = ''; /* build it as before */ }
+    var hub = build(s, actorId);
+    if (key && hub && hub.ok && hub.today === today) {
+      try {
+        var json = JSON.stringify({ version: version, day: today, hub: hub });
+        c.put(key, GZ + Utilities.base64Encode(Utilities.gzip(Utilities.newBlob(json, 'application/json')).getBytes()), HUB_SECONDS);
+      } catch (e) { /* too big to save, or the cache refused it: fine */ }
+    }
+    return hub;
+  }
+
   function hubData(token, actorId) {
     var g = gate(token, actorId);
-    return g.error || build(g.s, actorId);
+    return g.error || cachedBuild(g.s, actorId);
   }
 
   /** The hub for a session already checked (whoAmI, verifyCode), or null when this person may not act for actorId. */
   function hubFor(s, actorId) {
     if (typeof actorId !== 'string' || !Access.canActFor(s.me, s.roster, actorId)) return null;
-    return build(s, actorId);
+    return cachedBuild(s, actorId);
   }
 
   function logInvite(token, actorId, entry, confirmDuplicate, requestId) {
@@ -287,7 +323,7 @@ var InvitesApi = (function () {
     }
     if (!saved.ok) return saved;
     if (saved.registered) ['public-stats:v1', 'club-board:v1'].forEach(function (k) { CacheService.getScriptCache().remove(k); });
-    var out = build(g.s, actorId);
+    var out = cachedBuild(g.s, actorId);
     out.saved = saved.id;
     out.already_registered = saved.registered;
     return out;
@@ -394,7 +430,7 @@ var InvitesApi = (function () {
     if (!done.ok) return done;
     // A judge moved: the club board and public totals are read again, now that the sheet has the move (see logInvite).
     if (done.judges) ['public-stats:v1', 'club-board:v1'].forEach(function (k) { CacheService.getScriptCache().remove(k); });
-    return build(g.s, actorId);
+    return cachedBuild(g.s, actorId);
   }
 
   /** The club ask goal, as on the hub's Club goals tile: asks per student x active students (parents never change it). */
