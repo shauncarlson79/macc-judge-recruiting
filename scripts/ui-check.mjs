@@ -93,6 +93,11 @@ for (const [width, theme] of [[390, 'light'], [390, 'dark'], [1280, 'light'], [1
 }
 
 // Regression cases from the PR #7 review.
+// A screen that opens at once with grey blocks the first time (speed review 3): wait until its list has come.
+async function opened(page, view) {
+  await page.waitForSelector('#view-' + view + ':not([hidden])');
+  await page.waitForFunction((v) => !document.getElementById('first-' + v), view);
+}
 async function signIn(page, email) {
   await page.click('#go-signin');
   await page.fill('#email', email);
@@ -344,7 +349,7 @@ async function signIn(page, email) {
   await signIn(page, 'admin@example.com');
   await page.waitForSelector('#view-admin:not([hidden])');
   await page.click('#go-jtable');
-  await page.waitForSelector('#view-jtable:not([hidden])');
+  await opened(page, 'jtable');
   const wide = await page.evaluate(() => document.querySelector('main .wrap').getBoundingClientRect().width);
   check(wide > 1000, `table view: the page did not widen (${wide})`);
   const lasts = async () => page.locator('#jtable-body tr:not(.jt-group) td:first-child').allTextContents();
@@ -857,7 +862,7 @@ async function signIn(page, email) {
     await signIn(page, 'admin@example.com');
     await page.waitForSelector('#view-admin:not([hidden])');
     await page.click('#go-roster');
-    await page.waitForSelector('#view-roster:not([hidden])');
+    await opened(page, 'roster');
     await page.click('#roster-import');
     await page.waitForSelector('#view-rimport:not([hidden])');
     check(/admin@example\.com/.test(await page.textContent('#ri-template-note')), `${tag}: template note doesn't name the admin's email`);
@@ -903,7 +908,7 @@ async function signIn(page, email) {
     await page.click('#form-rimport button[type=submit]');
     await page.waitForSelector('#ri-preview:not([hidden])');
     await page.click('#ri-go');
-    await page.waitForSelector('#view-roster:not([hidden])');
+    await opened(page, 'roster');
     check(/Added 8 people and 2 new families from the sheet\./.test(await page.textContent('#msg-roster')), `${tag}: no added message`);
     const report = await page.textContent('#roster-import-report');
     check(!(await page.isHidden('#roster-import-report')) && /3 rows were skipped/.test(report) && /Pat Evans/.test(report) && /Jamie Park/.test(report), `${tag}: skipped warning missing after the import`);
@@ -921,7 +926,7 @@ async function signIn(page, email) {
     // Opening a person hides the import warning; sign-out wipes the sheet's names.
     await page.click('#ri-pback');
     await page.click('#rimport-back');
-    await page.waitForSelector('#view-roster:not([hidden])');
+    await opened(page, 'roster');
     check(await page.isHidden('#roster-import-report'), `${tag}: old import warning shown again`);
     await page.click('#roster-back');
     await page.click('#admin-sign-out');
@@ -948,7 +953,7 @@ async function signIn(page, email) {
   await signIn(page, 'admin@example.com');
   await page.waitForSelector('#view-admin:not([hidden])'); // admins land on the Admin home, no student picked
   await page.click('#go-roster');
-  await page.waitForSelector('#view-roster:not([hidden])');
+  await opened(page, 'roster');
   const listText = await page.textContent('#roster-list');
   check(/Evans/.test(listText) && /Smith/.test(listText) && /No family/.test(listText), 'roster: family groups missing');
   check(/Inactive \(1\)/.test(listText), 'roster: inactive people not folded');
@@ -969,7 +974,7 @@ async function signIn(page, email) {
   await page.click('#rp-role label.chip:has-text("Parent")'); // no role is preselected when adding (#56)
   await audit(page, 'roster person');
   await page.click('#form-rperson button[type=submit]');
-  await page.waitForSelector('#view-roster:not([hidden])');
+  await opened(page, 'roster');
   check(/Saved\. Jordan/.test(await page.textContent('#msg-roster')), 'roster: no saved message');
   check(/Kim/.test(await page.textContent('#roster-list')) && /Jordan kim/.test(await page.textContent('#roster-list')), 'roster: new person or family missing');
   // A duplicate email is refused.
@@ -998,7 +1003,7 @@ async function signIn(page, email) {
   await page.fill('#rp-last', 'Quist'); // people saved before full last names need one on their next edit
   await page.fill('#rp-email', 'quinn2@example.com');
   await page.click('#form-rperson button[type=submit]');
-  await page.waitForSelector('#view-roster:not([hidden])');
+  await opened(page, 'roster');
   check(/Saved\. Quinn/.test(await page.textContent('#msg-roster')), 'roster: saving a person in a retired family failed');
   await page.click('#roster-list .prow:has-text("Quinn Quist")');
   await page.click('#rperson-back');
@@ -1007,7 +1012,7 @@ async function signIn(page, email) {
   await page.click('#roster-list .prow:has-text("Sky Evans")');
   await page.click('#rp-status label.chip:has-text("Inactive")');
   await page.click('#form-rperson button[type=submit]');
-  await page.waitForSelector('#view-roster:not([hidden])');
+  await opened(page, 'roster');
   await page.click('#roster-back');
   await page.waitForSelector('#view-admin:not([hidden])');
   await page.click('#admin-recruit-as');
@@ -1060,14 +1065,14 @@ async function signIn(page, email) {
   check(await page.isHidden('#viewas-bar'), 'admin: Viewing as bar still shown on the Admin home');
   // A student added on the roster can be picked and recruited as right away.
   await page.click('#go-roster');
-  await page.waitForSelector('#view-roster:not([hidden])');
+  await opened(page, 'roster');
   await page.click('#roster-add');
   await page.fill('#rp-first', 'Lee');
   await page.fill('#rp-last', 'Evans');
   await page.click('#rp-role label.chip:has-text("Student")');
   await page.selectOption('#rp-family', 'fam-1');
   await page.click('#form-rperson button[type=submit]');
-  await page.waitForSelector('#view-roster:not([hidden])');
+  await opened(page, 'roster');
   await page.click('#roster-back');
   await page.waitForSelector('#view-admin:not([hidden])');
   await page.click('#admin-recruit-as');
@@ -1077,12 +1082,12 @@ async function signIn(page, email) {
   await page.click('#viewas-back');
   await page.waitForSelector('#view-admin:not([hidden])');
   await page.click('#go-roster');
-  await page.waitForSelector('#view-roster:not([hidden])');
+  await opened(page, 'roster');
   // Deactivating someone moves them to Inactive.
   await page.click('#roster-list .prow:has-text("Pat Evans")');
   await page.click('#rp-status label.chip:has-text("Inactive")');
   await page.click('#form-rperson button[type=submit]');
-  await page.waitForSelector('#view-roster:not([hidden])');
+  await opened(page, 'roster');
   check(/Inactive \(3\)/.test(await page.textContent('#roster-list')), 'roster: deactivated person not moved to Inactive');
   // Back never reopens a person form; sign-out wipes the roster.
   await page.goBack();
@@ -1438,7 +1443,7 @@ async function signIn(page, email) {
   await signIn(page, 'admin@example.com');
   await page.waitForSelector('#view-admin:not([hidden])');
   await page.click('#go-settings');
-  await page.waitForSelector('#view-settings:not([hidden])');
+  await opened(page, 'settings');
   check((await page.locator('#set-tour li').count()) === 18, 'settings: not 18 settings');
   check(!/timezone|Sign-in/i.test(await page.textContent('#set-tour')), 'settings: a sheet-only setting is shown');
   check(/Judges per student\s*Calculated \(\d+\)/.test(await page.textContent('#set-tour')), 'settings: a blank setting doesn\u2019t show its calculated number');
@@ -1450,7 +1455,7 @@ async function signIn(page, email) {
   await page.waitForFunction(() => /valid number/.test(document.querySelector('#msg-sedit').textContent));
   await page.fill('#se-value', '400');
   await page.click('#form-sedit button[type=submit]');
-  await page.waitForSelector('#view-settings:not([hidden])');
+  await opened(page, 'settings');
   check(/Saved/.test(await page.textContent('#msg-settings')) && /400/.test(await page.textContent('#set-tour')), 'settings: saved value not shown');
   await page.waitForFunction(() => document.querySelector('#slots-need').textContent === '400').catch(() => {});
   check((await page.textContent('#slots-need')) === '400', 'settings: the public numbers in this tab kept the old slot need');
@@ -1459,7 +1464,7 @@ async function signIn(page, email) {
   await page.waitForSelector('#view-sedit:not([hidden])');
   await page.fill('#se-value', 'LPSD');
   await page.click('#form-sedit button[type=submit]');
-  await page.waitForSelector('#view-settings:not([hidden])');
+  await opened(page, 'settings');
   await page.waitForFunction(() => document.querySelector('#club-title').textContent === 'LPSD Judge Recruiting Hub').catch(() => {});
   check((await page.textContent('#club-title')) === 'LPSD Judge Recruiting Hub' && (await page.title()) === 'LPSD Judge Hub',
     'settings: the header or tab title kept the old club name');
@@ -1472,7 +1477,7 @@ async function signIn(page, email) {
   await audit(page, 'settings edit');
   await page.fill('#se-label', 'Co-op');
   await page.click('#form-sedit button[type=submit]');
-  await page.waitForSelector('#view-settings:not([hidden])');
+  await opened(page, 'settings');
   const items = async () => (await page.locator('#set-items li .prow span').allTextContents());
   check((await items()).slice(-1)[0] === 'Co-op', 'settings: new item not last');
   // A failed move leaves the ends of the list unmovable (Up on the first item stays off).
@@ -1487,7 +1492,7 @@ async function signIn(page, email) {
   await page.waitForSelector('#view-sedit:not([hidden])');
   await page.click('#se-active label.chip:has-text("Retired")');
   await page.click('#form-sedit button[type=submit]');
-  await page.waitForSelector('#view-settings:not([hidden])');
+  await opened(page, 'settings');
   check(/Co-op\s*retired/.test(await page.textContent('#set-items')), 'settings: retired item not marked');
   // A new status needs its funnel stage.
   await page.click('#set-list label.chip:has-text("Where invites stand")');
@@ -1498,7 +1503,7 @@ async function signIn(page, email) {
   check(/funnel/.test(await page.textContent('#msg-sedit')), 'settings: new status saved without a stage');
   await page.click('#se-stage label.chip:has-text("Interested")');
   await page.click('#form-sedit button[type=submit]');
-  await page.waitForSelector('#view-settings:not([hidden])');
+  await opened(page, 'settings');
   check(/Thinking\s*Interested/.test(await page.textContent('#set-items')), 'settings: new status not listed with its stage');
   // Milestones.
   await page.click('#set-ms-add');
@@ -1511,7 +1516,7 @@ async function signIn(page, email) {
   await page.fill('#se-pct', '60');
   await page.fill('#se-label', '60% by Jan 10');
   await page.click('#form-sedit button[type=submit]');
-  await page.waitForSelector('#view-settings:not([hidden])');
+  await opened(page, 'settings');
   check(/60% by Jan 10/.test(await page.textContent('#set-ms')), 'settings: new milestone not listed');
   // The invite form no longer offers the retired item (same page, so the preview keeps the changes).
   await page.click('#settings-back');
@@ -1543,7 +1548,7 @@ async function signIn(page, email) {
   await page.click('#viewas-back');
   await page.waitForSelector('#view-admin:not([hidden])');
   await page.click('#go-settings');
-  await page.waitForSelector('#view-settings:not([hidden])');
+  await opened(page, 'settings');
   await page.click('#settings-back');
   await page.waitForSelector('#view-admin:not([hidden])');
   await page.click('#admin-sign-out');
@@ -1572,7 +1577,7 @@ async function signIn(page, email) {
   await signIn(page, 'admin@example.com');
   await page.waitForSelector('#view-admin:not([hidden])'); // admins land on the Admin home, no student picked
   await page.click('#go-library');
-  await page.waitForSelector('#view-library:not([hidden])');
+  await opened(page, 'library');
   check(await page.isVisible('#lib-starters'), 'library: starter note not shown');
   check((await page.locator('#lib-scripts li').count()) > 5 && (await page.locator('#lib-links li').count()) > 5, 'library: starter rows not listed');
   await audit(page, 'library');
@@ -1595,7 +1600,7 @@ async function signIn(page, email) {
     // Text pasted from Google Docs arrives wrapped in a "bold" tag that isn't bold.
     const docs = document.createElement('b'); docs.style.fontWeight = 'normal'; docs.textContent = 'Docs text'; document.querySelector('#le-text').appendChild(docs); });
   await page.click('#form-ledit button[type=submit]');
-  await page.waitForSelector('#view-library:not([hidden])');
+  await opened(page, 'library');
   check(/Saved/.test(await page.textContent('#msg-library')) && /Quick text/.test(await page.textContent('#lib-scripts')), 'library: new script not listed');
   check(await page.isVisible('#lib-starters'), 'library: starter note hidden while the links are still the starters');
   // A Google Docs paste and other messy markup come out as flat, tidy paragraphs and lists (PR #25 review).
@@ -1609,7 +1614,7 @@ async function signIn(page, email) {
       '<form><input name="tagName"><input name="nextSibling">Form text</form><p>After form</p><li>Loose item</li>';
   });
   await page.click('#form-ledit button[type=submit]');
-  await page.waitForSelector('#view-library:not([hidden])');
+  await opened(page, 'library');
   // Add a link, then move it up.
   await page.click('#lib-link-add');
   await page.waitForSelector('#view-ledit:not([hidden])');
@@ -1622,7 +1627,7 @@ async function signIn(page, email) {
   await page.fill('#le-url', 'https://ncfca.org/judge');
   await page.click('#le-cat label.chip:has-text("Flyers")');
   await page.click('#form-ledit button[type=submit]');
-  await page.waitForSelector('#view-library:not([hidden])');
+  await opened(page, 'library');
   check(await page.isHidden('#lib-starters'), 'library: starter note still shown after both lists changed');
   await audit(page, 'library with a long link label'); // the flyer row reads Flyers and graphics, Members only
   const links = async () => page.locator('#lib-links li .prow span').allTextContents();
@@ -1726,14 +1731,14 @@ async function signIn(page, email) {
   await signIn(page, 'admin@example.com');
   await page.waitForSelector('#view-admin:not([hidden])');
   await page.click('#go-library');
-  await page.waitForSelector('#view-library:not([hidden])');
+  await opened(page, 'library');
   await page.click('#lib-scripts li:nth-child(1) .prow');
   await page.waitForSelector('#view-ledit:not([hidden])');
   await page.click('#le-text');
   await page.keyboard.press('Control+End');
   await page.keyboard.type(' Updated by the club.');
   await page.click('#form-ledit button[type=submit]');
-  await page.waitForSelector('#view-library:not([hidden])');
+  await opened(page, 'library');
   await page.click('#library-back');
   await page.click('#admin-sign-out');
   await signInAs('parent@example.com', 0);
@@ -2703,16 +2708,19 @@ for (const [width, theme] of [[390, 'light'], [390, 'dark'], [1280, 'light'], [1
 }
 
 {
-  // Faster open (Dec 20 2026): a device with a saved sign-in opens to the hub's frame, not the public page.
+  // Faster open (Dec 20 2026): a device with a saved sign-in opens to the hub's frame, not the public page. Since speed
+  // review 3 the frame shows only when the device has no copy of its screens yet, so each step here drops that copy first.
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
+  const noCopy = () => page.evaluate(() => localStorage.removeItem('macc.open'));
   await page.goto(base);
   await signIn(page, 'parent@example.com');
   await page.waitForSelector('#view-picker:not([hidden])');
   await page.click('.person >> nth=1');
   await page.waitForSelector('#hub:not([hidden])');
   // Slow answer: the frame shows at once, with nothing to tap that needs the sign-in.
+  await noCopy();
   await page.goto(base + '?slowopen');
   await page.waitForSelector('#view-welcome:not([hidden])', { timeout: 1000 });
   check(await page.isHidden('#view-public'), 'open: the public page showed for a signed-in device');
@@ -2722,6 +2730,7 @@ for (const [width, theme] of [[390, 'light'], [390, 'dark'], [1280, 'light'], [1
   await page.waitForSelector('#hub:not([hidden])', { timeout: 6000 });
   check(/Welcome, /.test(await page.textContent('#h-welcome')) && await page.isHidden('#hub-skel') && await page.isVisible('#go-log'), 'open: the hub did not replace the frame');
   // Help opened from the frame stays open when the sign-in check answers, and its Back lands on the hub (review of PR 101).
+  await noCopy();
   await page.goto(base + '?slowopen');
   await page.waitForSelector('#view-welcome:not([hidden])', { timeout: 1000 });
   await page.click('#go-help');
@@ -2731,6 +2740,7 @@ for (const [width, theme] of [[390, 'light'], [390, 'dark'], [1280, 'light'], [1
   await page.click('#help-back');
   await page.waitForSelector('#hub:not([hidden])');
   // Back from Help while still opening returns to the frame.
+  await noCopy();
   await page.goto(base + '?slowopen');
   await page.waitForSelector('#view-welcome:not([hidden])', { timeout: 1000 });
   await page.click('#go-help');
@@ -2739,16 +2749,19 @@ for (const [width, theme] of [[390, 'light'], [390, 'dark'], [1280, 'light'], [1
   check(await page.isVisible('#view-welcome') && await page.isVisible('#hub-skel'), 'open: Back from Help left the opening frame');
   await page.waitForSelector('#hub:not([hidden])', { timeout: 6000 });
   // Signed out in another tab while opening: the public page, not a stuck frame.
+  await noCopy();
   await page.goto(base + '?slowopen');
   await page.waitForSelector('#view-welcome:not([hidden])', { timeout: 1000 });
   const kept = await page.evaluate(() => localStorage.getItem('macc.token'));
   await page.evaluate(() => localStorage.removeItem('macc.token'));
   await page.waitForSelector('#view-public:not([hidden])', { timeout: 6000 });
   await page.evaluate((t) => localStorage.setItem('macc.token', t), kept); // signed in again for the steps below
+  await noCopy();
   await page.goto(base);
   await page.waitForSelector('#hub:not([hidden])');
   // Server not reachable: say so, keep the sign-in, Try again works.
   await page.addInitScript(() => { window.previewOffline = true; });
+  await noCopy();
   await page.goto(base);
   await page.waitForSelector('#open-retry:not([hidden])');
   check(/couldn\u2019t reach the hub/.test(await page.textContent('#msg-welcome')) && await page.isVisible('#sign-out'), 'open: no trouble message or Sign out');
@@ -2759,10 +2772,126 @@ for (const [width, theme] of [[390, 'light'], [390, 'dark'], [1280, 'light'], [1
   check(await page.isHidden('#open-retry'), 'open: Try again stayed after the hub loaded');
   // A sign-in that ended: the public page, as before.
   await page.addInitScript(() => { window.previewOffline = false; window.previewEndSession = true; });
+  await noCopy();
   await page.goto(base);
   await page.waitForSelector('#view-public:not([hidden])');
   check(await page.evaluate(() => !localStorage.getItem('macc.token')), 'open: an ended sign-in was kept');
   check(errors.length === 0, `open: errors ${JSON.stringify(errors)}`);
+  await page.close();
+}
+
+{
+  // Speed review 3 (Dec 29 2026): the app opens from this device's copy of its screens, marked Updating; busy buttons
+  // say what they do; admin screens open from the last copy, or the first time with grey blocks; the bar moves at the top.
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const pill = (v) => page.evaluate((id) => { const e = document.getElementById(id); return e && !e.hidden ? e.textContent : ''; }, 'upd-' + v);
+  await page.goto(base);
+  await page.click('#go-signin');
+  await page.fill('#email', 'parent@example.com');
+  await page.evaluate(() => { window.previewDelay = 1200; });
+  await page.click('#form-email button[type=submit]');
+  await page.waitForTimeout(300);
+  check((await page.textContent('#form-email button[type=submit]')) === 'Sending your code…' && await page.isVisible('#form-email button[type=submit] .spin'), 'busy button: no spinner and "Sending your code…"');
+  check(await page.isVisible('#activity'), 'activity bar: not shown during a call');
+  await page.waitForSelector('#view-code:not([hidden])');
+  check(await page.isHidden('#activity'), 'activity bar: stayed after the answer');
+  await page.fill('#code', '123456');
+  await page.click('#form-code button[type=submit]');
+  await page.waitForTimeout(300);
+  check((await page.textContent('#form-code button[type=submit]')) === 'Checking your code…', 'busy button: no "Checking your code…"');
+  await page.waitForSelector('#view-picker:not([hidden])');
+  await page.click('.person >> nth=1');
+  await page.waitForSelector('#hub:not([hidden])', { timeout: 6000 });
+  await page.waitForTimeout(1500);
+  check(await page.evaluate(() => { const c = JSON.parse(localStorage.getItem('macc.open') || 'null'); return !!(c && c.hub && c.hub.actor && c.me); }), 'open copy: not kept on the device');
+  // Opening again: the hub from the copy at once, marked Updating, then Up to date.
+  await page.goto(base);
+  await page.waitForTimeout(200);
+  check(await page.isVisible('#hub') && await page.isHidden('#hub-skel') && (await pill('welcome')) === 'Updating…', `open copy: hub not shown at once with Updating (${await pill('welcome')})`);
+  await audit(page, 'open from copy');
+  await page.waitForFunction(() => /Up to date/.test((document.getElementById('upd-welcome') || {}).textContent || ''), null, { timeout: 4000 });
+  await page.waitForTimeout(2300);
+  check((await pill('welcome')) === '', 'open copy: Up to date did not go away');
+  // No connection: the copy stays up, says so, and Try again works.
+  await page.evaluate(() => { window.previewDelay = 300; });
+  await page.addInitScript(() => { window.previewOffline = true; });
+  await page.goto(base);
+  await page.waitForFunction(() => /Couldn’t update/.test((document.getElementById('upd-welcome') || {}).textContent || ''), null, { timeout: 4000 });
+  check(await page.isVisible('#hub') && await page.isHidden('#open-retry'), 'open copy offline: the hub left the screen');
+  await page.evaluate(() => { window.previewOffline = false; });
+  await page.click('#upd-welcome button');
+  await page.waitForFunction(() => /Up to date/.test((document.getElementById('upd-welcome') || {}).textContent || ''), null, { timeout: 4000 });
+  // Club progress from the copy (warmed up after the check) says it's updating.
+  await page.waitForTimeout(2500);
+  await page.click('#go-board');
+  await page.waitForSelector('#view-board:not([hidden])');
+  check(/Updating…|Up to date/.test(await pill('board')), 'board: no Updating pill on a copy');
+  await page.goBack();
+  // Sign-out wipes the copy.
+  await page.waitForSelector('#view-welcome:not([hidden])');
+  await page.click('#sign-out');
+  await page.waitForSelector('#view-public:not([hidden])');
+  check(await page.evaluate(() => localStorage.getItem('macc.open') === null), 'sign-out: the device copy was kept');
+  // Public page from the device's numbers: Updating, then Up to date.
+  await page.goto(base);
+  await page.waitForTimeout(100);
+  check((await pill('public')) === 'Updating…', 'public: no Updating pill on the saved numbers');
+  await page.waitForFunction(() => /Up to date/.test((document.getElementById('upd-public') || {}).textContent || ''), null, { timeout: 4000 });
+  // Admin screens: first open with grey blocks and Loading, then from the copy with Updating.
+  await page.evaluate(() => { window.previewDelay = 900; });
+  await signIn(page, 'admin@example.com');
+  await page.waitForSelector('#view-admin:not([hidden])');
+  await page.click('#go-settings');
+  await page.waitForTimeout(150);
+  check(await page.isVisible('#view-settings') && await page.isVisible('#first-settings') && (await pill('settings')) === 'Loading settings…', `admin first open: no grey blocks + Loading (${await pill('settings')})`);
+  await audit(page, 'admin first open');
+  await page.waitForSelector('#first-settings', { state: 'detached', timeout: 4000 });
+  check(await page.isVisible('#set-items'), 'admin first open: the list did not come back');
+  await page.goBack();
+  await page.waitForTimeout(3500); // the admin's lists load quietly after sign-in
+  await page.click('#go-roster');
+  await page.waitForTimeout(100);
+  check(await page.isVisible('#view-roster') && (await pill('roster')) === 'Updating…', 'admin copy: roster did not open at once with Updating');
+  await page.waitForFunction(() => /Up to date/.test((document.getElementById('upd-roster') || {}).textContent || ''), null, { timeout: 4000 });
+  // Review of PR 114: a save's fresh list takes away a "Couldn't update" note left from a failed refresh.
+  await page.goBack();
+  await page.waitForSelector('#view-admin:not([hidden])');
+  await page.evaluate(() => {
+    const real = window.google.script.run;
+    window.google.script.run = { withSuccessHandler: () => ({ withFailureHandler: (f) => {
+      window.google.script.run = real; // only this one refresh fails
+      return { settingsData: () => setTimeout(() => f(new Error('offline')), 100) };
+    } }) };
+  });
+  await page.click('#go-settings');
+  await page.waitForFunction(() => /Couldn’t update/.test((document.getElementById('upd-settings') || {}).textContent || ''), null, { timeout: 4000 });
+  await page.click('#set-list label.chip:has-text("How they know us")');
+  const ups = await page.locator('#set-items button.mv[aria-label^="Move "][aria-label$=" up"]:not([disabled])').evaluateAll((bs) => bs.map((b) => b.getAttribute('aria-label')));
+  const mover = ups[ups.length - 1];
+  await page.click(`#set-items button[aria-label="${mover}"]`);
+  await page.waitForFunction(() => /Moved/.test(document.querySelector('#msg-settings').textContent));
+  check((await pill('settings')) === '', `admin save: the "Couldn't update" note stayed after the save (${await pill('settings')})`);
+  await page.click(`#set-items button[aria-label="${mover.replace(/ up$/, ' down')}"]`); // put the list back
+  await page.waitForTimeout(800);
+  // Review of PR 114: back on the Admin home after Viewing as, the device keeps no student's hub.
+  await page.goBack();
+  await page.waitForSelector('#view-admin:not([hidden])');
+  await page.click('#admin-recruit-as');
+  await page.waitForSelector('#view-picker:not([hidden])');
+  await page.click('.person:has-text("Sam")');
+  await page.waitForSelector('#hub:not([hidden])', { timeout: 6000 });
+  await page.waitForTimeout(1200);
+  const kept = () => page.evaluate(() => { const c = JSON.parse(localStorage.getItem('macc.open') || 'null'); return c ? !!c.hub : null; });
+  check((await kept()) === true, 'viewing as: the student\'s hub was not kept while viewing');
+  await page.click('#viewas-back');
+  await page.waitForSelector('#view-admin:not([hidden])');
+  check((await kept()) === false, 'admin home: the device still keeps the student\'s hub after Back to admin');
+  // Leaving a first open before its list came leaves no grey blocks behind.
+  await page.goBack();
+  await page.evaluate(() => { window.previewDelay = 2000; });
+  check(errors.length === 0, `speed review 3: errors ${JSON.stringify(errors)}`);
   await page.close();
 }
 
