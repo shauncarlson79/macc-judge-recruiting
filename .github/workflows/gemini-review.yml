@@ -22,7 +22,8 @@
 #     review (a full review if there is none), or the whole PR with "@gemini-cli /review full". "/review deep" uses
 #     the escalation model; "/review audit" runs a security audit of the whole PR (see Models). Any other text after
 #     it is passed as extra focus.
-#   - "Run workflow" is used in the Actions tab with a PR number (full review, or mode "audit").
+#   - "Run workflow" is used in the Actions tab with a PR number (full review, or mode "audit"), and optionally a
+#     higher answer limit for that one run (for a large PR whose review stops with MAX_TOKENS).
 #
 # Models (Owner request, Dec 21 2026):
 #   - Default pass (most PRs, about 80-90%): GEMINI_MODEL_DEFAULT on the flex tier (half price, slower, best effort).
@@ -95,6 +96,12 @@ on:
         default: review
         type: choice
         options: [review, audit]
+      max_output_tokens:
+        description: Answer limit for this run only (thinking counts toward it); every other run keeps 32768
+        required: false
+        default: '32768'
+        type: choice
+        options: ['32768', '65536']
 
 permissions:
   contents: read
@@ -150,7 +157,7 @@ jobs:
       GEMINI_MAX_DIFF_KB: '100'
       GEMINI_HARD_MAX_DIFF_KB: '400'
       GEMINI_CONTEXT_KB: '100'
-      GEMINI_MAX_OUTPUT_TOKENS: '32768'
+      GEMINI_MAX_OUTPUT_TOKENS: ${{ inputs.max_output_tokens || '32768' }}
       # Escalation rules (shell-style patterns; * also matches /). A change touching any sensitive path, or at least
       # GEMINI_CORE_MIN_FILES core files, goes to GEMINI_MODEL_ESCALATE.
       GEMINI_SENSITIVE_PATHS: >-
